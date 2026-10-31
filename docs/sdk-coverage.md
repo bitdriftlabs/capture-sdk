@@ -12,7 +12,7 @@ Evidence keys, all relative to the owning repository: `A` = `capture-sdk/platfor
 
 ## Capability matrix
 
-Each row separates source evidence, executed or recorded verification, availability, semantic differences, and Web release disposition. A source reference alone does not prove behavior: `Gap` in Verification means no focused test is cited. Web SDK automated evidence refers to the 387/387 Jest run at `capture-es` `fe4b634` and 96 passing/3 skipped Chromium–Firefox–WebKit acceptance run at `acce225` on 2026-10-31. Frontend checks were run at `bdfe` `bd2dcad6f`; backend and native evidence may be source audit or the specific recorded tests/queries cited in a row. Native source inspection baseline is `capture-sdk` `357ef71b`, not a claim that a release passed the tests.
+Each row separates source evidence, executed or recorded verification, availability, semantic differences, and Web release disposition. A source reference alone does not prove behavior: `Gap` in Verification means no focused test is cited. Web SDK automated evidence refers to the 387/387 Jest run at `capture-es` `fe4b634` and 96 passing/3 skipped Chromium–Firefox–WebKit acceptance run on `capture-es` `fe4b634`, recorded at `0b722df` on 2026-10-31. Frontend checks were run at `bdfe` `bd2dcad6f`; backend and native evidence may be source audit or the specific recorded tests/queries cited in a row. Native source inspection baseline is `capture-sdk` `357ef71b`, not a claim that a release passed the tests.
 
 | ID | Capability / observable contract | Apple | Android | Web status | Availability / requirements | Platform differences | Evidence | Verification | Web disposition | Acceptance |
 | --- | --- | :---: | :---: | :---: | --- | --- | --- | --- | :---: | --- |
