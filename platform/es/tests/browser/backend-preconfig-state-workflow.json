@@ -1,0 +1,44 @@
+{
+  "name": "Browser preconfiguration feature state local verification",
+  "flows": [
+    {
+      "exclusive": {},
+      "steps": [
+        {
+          "match_rule": {
+            "match_id": "browser-preconfig-state-trigger",
+            "generic_match": {
+              "and_matcher": {
+                "matchers": [
+                  {
+                    "base_matcher": {
+                      "log_body": true,
+                      "operator": "EQUAL",
+                      "string_value": "preconfig-trigger"
+                    }
+                  },
+                  {
+                    "base_matcher": {
+                      "state_key": {
+                        "scope": "FEATURE_FLAG_EXPOSURE",
+                        "key": "preconfig_flag"
+                      },
+                      "operator": "EQUAL",
+                      "string_value": "enabled"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "rule_id": "browser-preconfig-capture",
+      "flush_rule": { "match_id": "browser-preconfig-state-trigger" }
+    }
+  ]
+}

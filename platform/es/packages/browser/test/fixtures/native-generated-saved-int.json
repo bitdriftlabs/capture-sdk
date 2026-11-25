@@ -1,0 +1,142 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {
+        "user": "7"
+      },
+      "message": "start",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {
+            "expected": "7"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:saved-int-hit:1"],
+      "fields": {
+        "user": "7.9"
+      },
+      "message": "check",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "7.9"
+      },
+      "message": "start",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {
+            "expected": "7.9"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "7"
+      },
+      "message": "check",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["A"], ["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [{}],
+        [
+          {
+            "expected": "7.9"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "13"
+      },
+      "message": "start",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {
+            "expected": "13"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:saved-int-hit:1"],
+      "fields": {
+        "user": "13.0"
+      },
+      "message": "check",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "0"
+      },
+      "message": "start",
+      "nowMs": 1672531200600,
+      "occurredAtMs": 1672531200600,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {
+            "expected": "0"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:saved-int-hit:1"],
+      "fields": {
+        "user": "NaN"
+      },
+      "message": "check",
+      "nowMs": 1672531200700,
+      "occurredAtMs": 1672531200700,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    }
+  ],
+  "id": "native-saved-int-match",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_saved_int_match_workflow_fixture",
+  "workflowBytesBase64": "CpcBChZuYXRpdmUtc2F2ZWQtaW50LW1hdGNoEjMKAUESLgoBQhIVChMKDwoNCgsKCQgDEgVzdGFydBABIhIaEAoIZXhwZWN0ZWQSBHVzZXISPwoBQhI6CgFDEh4KHAoYChYSFAoEdXNlchoMCAMaCGV4cGVjdGVkEAEaFRITCg1zYXZlZC1pbnQtaGl0EgAYARIDCgFDGgIKAA=="
+}

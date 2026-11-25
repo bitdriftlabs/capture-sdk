@@ -1,0 +1,106 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {},
+      "message": "enter",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [
+        [
+          "B"
+        ]
+      ],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {}
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [
+        "metric:immediate:1"
+      ],
+      "fields": {},
+      "message": "next",
+      "nowMs": 1672531200001,
+      "occurredAtMs": 1672531200001,
+      "runs": [
+        [
+          "A"
+        ]
+      ],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {}
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "next",
+      "nowMs": 1672531200002,
+      "occurredAtMs": 1672531200002,
+      "runs": [
+        [
+          "A"
+        ]
+      ],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {}
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "enter",
+      "nowMs": 1672531200003,
+      "occurredAtMs": 1672531200003,
+      "runs": [
+        [
+          "B"
+        ]
+      ],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {}
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [
+        "metric:immediate:1"
+      ],
+      "fields": {},
+      "message": "next",
+      "nowMs": 1672531200004,
+      "occurredAtMs": 1672531200004,
+      "runs": [
+        [
+          "A"
+        ]
+      ],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {}
+        ]
+      ],
+      "tracingActive": false
+    }
+  ],
+  "id": "native-zero-timeout",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_zero_timeout_workflow_fixture",
+  "workflowBytesBase64": "ClwKE25hdGl2ZS16ZXJvLXRpbWVvdXQSHwoBQRIaCgFCEhUKEwoPCg0KCwoJCAMSBWVudGVyEAESGwoBQhoWCgFDGhESDwoJaW1tZWRpYXRlEgAYARIDCgFDGgIKAA=="
+}

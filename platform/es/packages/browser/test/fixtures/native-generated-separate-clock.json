@@ -1,0 +1,28 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "message": "start",
+      "nowMs": 1672531210000,
+      "occurredAtMs": 1672531200100,
+      "runs": [["B"]]
+    },
+    {
+      "actions": [],
+      "message": "noise",
+      "nowMs": 1672531210999,
+      "occurredAtMs": 1672531250000,
+      "runs": [["A"], ["B"]]
+    },
+    {
+      "actions": ["metric:expired:1"],
+      "message": "noise",
+      "nowMs": 1672531211000,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"]]
+    }
+  ],
+  "id": "native-separate-clock",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_separate_clock_workflow_fixture",
+  "workflowBytesBase64": "Cl8KFW5hdGl2ZS1zZXBhcmF0ZS1jbG9jaxIfCgFBEhoKAUISFQoTCg8KDQoLCgkIAxIFc3RhcnQQARIcCgFCGhcKAUMQ6AcaDxINCgdleHBpcmVkEgAYARIDCgFDGgIKAA=="
+}

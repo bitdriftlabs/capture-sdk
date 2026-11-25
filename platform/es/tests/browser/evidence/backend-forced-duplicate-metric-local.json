@@ -1,0 +1,41 @@
+{
+  "date": "2026-10-31",
+  "scope": {
+    "workflowId": "uyK9",
+    "chartRuleId": "browser-count",
+    "appId": "browser-demo",
+    "appVersion": "1.0.0",
+    "platform": "web",
+    "metricId": "KJIp_f2xPUyX-n11Bo5YmVXGvA6IlDHmwQT70jII5a4"
+  },
+  "input": {
+    "uploadIds": [
+      "c9428db4-e714-4afa-ae3f-bfa4fbb5d303",
+      "4981d645-f026-48ef-8dec-c94c1b3084e1"
+    ],
+    "sameMetricPayload": true,
+    "forcedDifferentUploadIds": true,
+    "counterValuePerUpload": 1
+  },
+  "expected": {
+    "acceptedUploads": 2,
+    "chartValueIfNoDownstreamDedup": 2,
+    "chartValueIfDeduplicated": 1
+  },
+  "observed": {
+    "acceptedUploads": 2,
+    "baselineTimeSeries": 0,
+    "minute": "2026-10-31T13:55:00.000000000Z",
+    "minuteValue": 2.0,
+    "aggregatedRollup": 2.0,
+    "cardinalityOverflows": {
+      "total_overflows": "0",
+      "group_by_overflows": "0",
+      "query_group_by_collapsed": false
+    }
+  },
+  "method": "BROWSER_FORCE_DUPLICATE_METRIC_DELIVERY=1 on backend-smoke sends the same encoded Web stats payload twice, changing only the upload UUID after the first ACK; bd workflow charts queries the Web/browser-demo scoped browser-count rule.",
+  "backend": "Already-running local universe from the monorepo checkout; WebSocket route through Envoy. The running service binary revision was not independently recorded.",
+  "cleanup": "The probe WebSocket closed. Supervisor process identities and Docker container names matched the pre-run baseline; no probe process remained.",
+  "limitations": "This bypasses stable-upload-ID deduplication and proves duplicate chart effects after distinct-ID acceptance. It does not inject a persistent Redis marker failure for one stable ID or test a durable downstream idempotency implementation."
+}

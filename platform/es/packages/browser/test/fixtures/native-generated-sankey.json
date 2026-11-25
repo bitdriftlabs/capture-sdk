@@ -1,0 +1,44 @@
+{
+  "sankey": {
+    "id": "sankey",
+    "nodes": [
+      "first_extracted",
+      "loop",
+      "loop",
+      "field_to_extract_value"
+    ],
+    "pathId": "8fdd001f37bfc8125d8f4704543fd6f3c089593d1b3c277f9eaa927c899f9aaa"
+  },
+  "source": "bd-workflows/src/engine_test.rs::export_browser_sankey_fixture",
+  "steps": [
+    {
+      "fields": {},
+      "message": "foo"
+    },
+    {
+      "fields": {},
+      "message": "bar_loop"
+    },
+    {
+      "fields": {},
+      "message": "bar_loop"
+    },
+    {
+      "fields": {},
+      "message": "bar_loop"
+    },
+    {
+      "fields": {
+        "field_to_extract_key": "field_to_extract_value"
+      },
+      "message": "bar"
+    },
+    {
+      "fields": {
+        "field_to_extract_from": "extracted_value"
+      },
+      "message": "dar"
+    }
+  ],
+  "workflowBytesBase64": "CrcCCgExEjoKAUESNQoBQhITChEKDQoLCgkKBwgDEgNmb28QASIbChkKBnNhbmtleRIPZmlyc3RfZXh0cmFjdGVkEnYKAUISPgoBQxITChEKDQoLCgkKBwgDEgNiYXIQASIkCiIKBnNhbmtleRoYChRmaWVsZF90b19leHRyYWN0X2tleRIAEjEKAUISGAoWChIKEAoOCgwIAxIIYmFyX2xvb3AQASISChAKBnNhbmtleSABEgRsb29wEnUKAUMScAoBRBITChEKDQoLCgkKBwgDEgNkYXIQARpWGlQKBnNhbmtleRACGiwKD2V4dHJhY3RlZF9maWVsZBoZChVmaWVsZF90b19leHRyYWN0X2Zyb20SABoaCgtmaXhlZF9maWVsZBILZml4ZWRfdmFsdWUSAwoBRBoCCgA="
+}

@@ -1,0 +1,25 @@
+{
+  "marker": "backend-two-tab-97652f3c-3869-4a56-951a-1ee7c3fbb1e1",
+  "firstSessionId": "17d6593f-310f-405d-a780-a22601a8e5b7",
+  "secondSessionId": "00fde0e9-b605-4b4c-b60e-a73622c35c42",
+  "firstLogs": [
+    {
+      "message": "retained",
+      "eventId": "3fc95fed-d947-41d2-830c-0d1b1d40eade",
+      "tabId": "cf4b1157-6026-437a-8052-ef3812da341b"
+    },
+    {
+      "message": "trigger",
+      "eventId": "c5715e7f-4c20-4bf0-aa60-783572f46bb2",
+      "tabId": "cf4b1157-6026-437a-8052-ef3812da341b"
+    }
+  ],
+  "secondLogs": [
+    {
+      "message": "retained",
+      "eventId": "d6308bb4-40b4-4a6c-bc35-898afed7cf8a",
+      "tabId": "35d7f0e2-135c-44fa-ba62-be2749064b2b"
+    }
+  ],
+  "queryable": true
+}

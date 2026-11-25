@@ -1,0 +1,12 @@
+[package]
+name = "browser-regex-lite-reference"
+version = "0.1.0"
+edition = "2024"
+license-file = "LICENSE"
+publish = false
+
+[dependencies]
+regex-lite = "=0.1.9"
+serde_json = "1.0"
+
+[workspace]

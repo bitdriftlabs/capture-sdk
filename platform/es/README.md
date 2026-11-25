@@ -1,4 +1,4 @@
-# React Native SDK workspace
+# Capture ES SDK workspace
 
 ## Setup
 
@@ -18,3 +18,7 @@ plugin files can be edited directly for a smoother development experience.
 ## Example Apps
 
 To run an example app, refer to the READMEs in `examples/`.
+
+## Browser SDK
+
+The browser SDK is a private development preview. See the [package README](packages/browser/README.md) for setup and protobuf regeneration, the [browser example](examples/browser/README.md) for a minimal integration, and the [browser harness](tests/browser/POC.md) for workflow and capture verification. The [SDK coverage specification](../../docs/sdk-coverage.md) tracks support across Apple, Android, and browser platforms.

@@ -1,0 +1,188 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {
+        "user": "13"
+      },
+      "message": "start",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {
+            "expected": "13"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:saved-double-hit:1"],
+      "fields": {
+        "user": "13.0"
+      },
+      "message": "check",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "bad"
+      },
+      "message": "start",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {
+            "expected": "bad"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "13"
+      },
+      "message": "check",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["A"], ["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [{}],
+        [
+          {
+            "expected": "bad"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "NaN"
+      },
+      "message": "start",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {
+            "expected": "NaN"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:saved-double-hit:1"],
+      "fields": {
+        "user": "NaN"
+      },
+      "message": "check",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "+Inf"
+      },
+      "message": "start",
+      "nowMs": 1672531200600,
+      "occurredAtMs": 1672531200600,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {
+            "expected": "+Inf"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "Inf"
+      },
+      "message": "check",
+      "nowMs": 1672531200700,
+      "occurredAtMs": 1672531200700,
+      "runs": [["A"], ["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [{}],
+        [
+          {
+            "expected": "+Inf"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "1.5"
+      },
+      "message": "start",
+      "nowMs": 1672531200800,
+      "occurredAtMs": 1672531200800,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [
+          {
+            "expected": "1.5"
+          }
+        ]
+      ],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "1.5000000000000002"
+      },
+      "message": "check",
+      "nowMs": 1672531200900,
+      "occurredAtMs": 1672531200900,
+      "runs": [["A"], ["B"]],
+      "sampledRoll": 0,
+      "savedFields": [
+        [{}],
+        [
+          {
+            "expected": "1.5"
+          }
+        ]
+      ],
+      "tracingActive": false
+    }
+  ],
+  "id": "native-saved-double-match",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_saved_double_match_workflow_fixture",
+  "workflowBytesBase64": "Cp0BChluYXRpdmUtc2F2ZWQtZG91YmxlLW1hdGNoEjMKAUESLgoBQhIVChMKDwoNCgsKCQgDEgVzdGFydBABIhIaEAoIZXhwZWN0ZWQSBHVzZXISQgoBQhI9CgFDEh4KHAoYChYSFAoEdXNlcjIMCAMaCGV4cGVjdGVkEAEaGBIWChBzYXZlZC1kb3VibGUtaGl0EgAYARIDCgFDGgIKAA=="
+}

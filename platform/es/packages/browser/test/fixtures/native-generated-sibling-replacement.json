@@ -1,0 +1,333 @@
+{
+  "changedWorkflowBytesBase64": "CmIKAWESKQoFc3RhcnQSIAoHd2FpdGluZxIVChMKDwoNCgsKCQgDEgVhLW5ldxACEicKB3dhaXRpbmcSHAoDZW5kEhUKEwoPCg0KCwoJCAMSBWEtZW5kEAESBQoDZW5kGgIKAApkCgFiEisKBXN0YXJ0EiIKB3dhaXRpbmcSFwoVChEKDwoNCgsIAxIHYi1zdGFydBACEicKB3dhaXRpbmcSHAoDZW5kEhUKEwoPCg0KCwoJCAMSBWItZW5kEAESBQoDZW5kGgIKAA==",
+  "originalWorkflowBytesBase64": "CmQKAWESKwoFc3RhcnQSIgoHd2FpdGluZxIXChUKEQoPCg0KCwgDEgdhLXN0YXJ0EAISJwoHd2FpdGluZxIcCgNlbmQSFQoTCg8KDQoLCgkIAxIFYS1lbmQQARIFCgNlbmQaAgoACmQKAWISKwoFc3RhcnQSIgoHd2FpdGluZxIXChUKEQoPCg0KCwgDEgdiLXN0YXJ0EAISJwoHd2FpdGluZxIcCgNlbmQSFQoTCg8KDQoLCgkIAxIFYi1lbmQQARIFCgNlbmQaAgoA",
+  "source": "bd-workflows/src/engine_test.rs::export_browser_sibling_configuration_replacement_fixture",
+  "steps": [
+    {
+      "operation": "log:b-start",
+      "workflows": [
+        {
+          "id": "a",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "b",
+          "runs": [
+            [
+              {
+                "counts": [
+                  1
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "operation": "log:a-start",
+      "workflows": [
+        {
+          "id": "a",
+          "runs": [
+            [
+              {
+                "counts": [
+                  1
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "b",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ],
+            [
+              {
+                "counts": [
+                  1
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "operation": "config:changed",
+      "workflows": [
+        {
+          "id": "b",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ],
+            [
+              {
+                "counts": [
+                  1
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "a",
+          "runs": []
+        }
+      ]
+    },
+    {
+      "operation": "log:b-start",
+      "workflows": [
+        {
+          "id": "b",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ],
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "waiting"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "a",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "operation": "log:a-start",
+      "workflows": [
+        {
+          "id": "b",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ],
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "waiting"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "a",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "operation": "log:a-new",
+      "workflows": [
+        {
+          "id": "b",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ],
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "waiting"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "a",
+          "runs": [
+            [
+              {
+                "counts": [
+                  1
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "operation": "log:b-end",
+      "workflows": [
+        {
+          "id": "b",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "a",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ],
+            [
+              {
+                "counts": [
+                  1
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "operation": "log:a-new",
+      "workflows": [
+        {
+          "id": "b",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "a",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ],
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "waiting"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "operation": "log:a-end",
+      "workflows": [
+        {
+          "id": "b",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        },
+        {
+          "id": "a",
+          "runs": [
+            [
+              {
+                "counts": [
+                  0
+                ],
+                "state": "start"
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}

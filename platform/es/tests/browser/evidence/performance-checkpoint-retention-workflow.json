@@ -1,0 +1,67 @@
+{
+  "measuredAt": "2026-10-31T02:52:45.859Z",
+  "count": 1000,
+  "workflow": true,
+  "filtering": false,
+  "bundleBytes": 272486,
+  "results": [
+    {
+      "browser": "chromium",
+      "version": "128.0.6613.18",
+      "startupMs": 4.700000047683716,
+      "configureMs": null,
+      "loggingMs": 901.6999999880791,
+      "logsPerSecond": 1109.016302554309,
+      "eventLoopDelayP99Ms": 0.6000000238418579,
+      "eventLoopDelayMaxMs": 0.6000000238418579,
+      "heapBeforeBytes": 10000000,
+      "heapAfterBytes": 10000000,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 1325727,
+      "indexedDbWriteTransactions": 1001,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 369890
+    },
+    {
+      "browser": "firefox",
+      "version": "128.0",
+      "startupMs": 63,
+      "configureMs": null,
+      "loggingMs": 1308,
+      "logsPerSecond": 764.525993883792,
+      "eventLoopDelayP99Ms": 6,
+      "eventLoopDelayMaxMs": 6,
+      "heapBeforeBytes": null,
+      "heapAfterBytes": null,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 20183376,
+      "indexedDbWriteTransactions": 1001,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 369890
+    },
+    {
+      "browser": "webkit",
+      "version": "18.0",
+      "startupMs": 5.999999999999993,
+      "configureMs": null,
+      "loggingMs": 617,
+      "logsPerSecond": 1620.7455429497568,
+      "eventLoopDelayP99Ms": 1,
+      "eventLoopDelayMaxMs": 1,
+      "heapBeforeBytes": null,
+      "heapAfterBytes": null,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 1882195,
+      "indexedDbWriteTransactions": 1001,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 369890
+    }
+  ],
+  "caveats": [
+    "Sequential await log() throughput with a 64-character payload; not a high-concurrency stress result.",
+    "IndexedDB write counts and bytes are API-level log put measurements, not physical disk writes.",
+    "JS heap is reported only where the browser exposes performance.memory and is not a peak-memory measure.",
+    "Storage estimate may be rounded or include browser-specific overhead.",
+    "Filter mode removes the 64-character payload before storage; its write-byte count is therefore not directly comparable with unfiltered mode."
+  ]
+}

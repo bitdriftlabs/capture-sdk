@@ -1,0 +1,46 @@
+{
+  "date": "2026-10-31",
+  "sourceRevisions": {
+    "captureEs": "828baa2",
+    "captureSdk": "f137f8a4",
+    "sharedCore": "baddb29d",
+    "monorepo": "51057cb86"
+  },
+  "simulator": {
+    "command": "BROWSER_TEST_PORT=4178 npx playwright test --config=playwright.config.ts --grep 'BUF-06/BUF-04|BUF-02/NET-03' --reporter=dot",
+    "engines": ["chromium", "firefox", "webkit"],
+    "passed": 6,
+    "failed": 0,
+    "cases": [
+      "BUF-06/BUF-04 capture includes two tab sessions with original attribution",
+      "BUF-02/NET-03 multi-buffer capture negotiates one counted intent for both tabs"
+    ]
+  },
+  "backend": {
+    "command": "node examples/browser/backend-two-tab.mjs",
+    "result": "local-poc-backend-two-tab.json",
+    "marker": "backend-two-tab-97652f3c-3869-4a56-951a-1ee7c3fbb1e1",
+    "queryable": true,
+    "distinctSessions": true,
+    "distinctEventIds": true,
+    "originalTabAttribution": true,
+    "logCount": 3,
+    "documentedTarget": "NX_DAEMON=false NX_ISOLATE_PLUGINS=false npx nx run browser-demo:backend-two-tab",
+    "documentedTargetPassed": true
+  },
+  "sdkUnitAndConformance": {
+    "passed": 410,
+    "failed": 0
+  },
+  "nativeWorkflow": {
+    "passed": 193,
+    "failed": 0
+  },
+  "priorCompleteSimulatorMatrix": {
+    "passed": 115,
+    "skipped": 5,
+    "failed": 0,
+    "result": "multi-buffer-browser-matrix.json"
+  },
+  "scope": "Local PoC. The focused simulator cases and backend probe were rerun on current source; the complete simulator matrix result is from the preceding milestone."
+}

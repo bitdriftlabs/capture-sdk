@@ -1,0 +1,71 @@
+{
+  "capabilities": [
+    "WF-08",
+    "OUT-01",
+    "BUF-03",
+    "NET-02"
+  ],
+  "configurationSource": "temporary Web-only measure-time workflow delivered by local Loop API",
+  "workflowId": "HLDA",
+  "metricId": "fzF_CK4BMBsum33AxEpNlePWKuEfl54GS3mWv1otlB4",
+  "captureActionId": "5n5PMlXLipo3kpQIwgk71N1U1BCRdTVWzKuD2HPDUEw",
+  "sessionId": "962ace70-4358-4412-8dfd-fa4a487db9f5",
+  "tabId": "bb1f9539-57c9-40ea-a451-4e008b467a73",
+  "marker": "measure-6435ef14-93a7-4221-a56e-374d4ac19a32",
+  "browserObservedMetric": {
+    "id": "fzF_CK4BMBsum33AxEpNlePWKuEfl54GS3mWv1otlB4",
+    "valueMs": 145,
+    "acknowledgements": 1
+  },
+  "timeline": [
+    {
+      "message": "web-measure-start",
+      "logType": "NORMAL",
+      "eventId": "c16a6891-5ecb-4ed0-96f5-d1d323c6720a",
+      "tabId": "bb1f9539-57c9-40ea-a451-4e008b467a73",
+      "durationMs": null,
+      "spanType": null,
+      "probe": "measure-6435ef14-93a7-4221-a56e-374d4ac19a32"
+    },
+    {
+      "message": "web-measure-end",
+      "logType": "NORMAL",
+      "eventId": "5d04ed27-7bbf-4425-b43e-c3382b5f4a8a",
+      "tabId": "bb1f9539-57c9-40ea-a451-4e008b467a73",
+      "durationMs": null,
+      "spanType": null,
+      "probe": "measure-6435ef14-93a7-4221-a56e-374d4ac19a32"
+    },
+    {
+      "message": "web-measure-span",
+      "logType": "SPAN",
+      "eventId": "5d04ed27-7bbf-4425-b43e-c3382b5f4a8a:generated:0",
+      "tabId": "bb1f9539-57c9-40ea-a451-4e008b467a73",
+      "durationMs": "145",
+      "spanType": "end",
+      "probe": null
+    }
+  ],
+  "chart": {
+    "id": "histogram/fzF_CK4BMBsum33AxEpNlePWKuEfl54GS3mWv1otlB4",
+    "percentile": 0.1,
+    "points": [
+      {
+        "timestamp": "2026-10-31T14:33:00.000000000Z",
+        "value": 145.54191480610442
+      },
+      {
+        "timestamp": "2026-10-31T14:34:00.000000000Z",
+        "value": 145.54191480610442
+      },
+      {
+        "timestamp": "2026-10-31T14:35:00.000000000Z",
+        "value": "NaN"
+      }
+    ],
+    "approximateBucketValue": true
+  },
+  "manualCaptureUsed": false,
+  "taskOwnedWorkflowStoppedAndDeleted": true,
+  "verified": true
+}

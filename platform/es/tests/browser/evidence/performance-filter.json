@@ -1,0 +1,67 @@
+{
+  "measuredAt": "2026-10-31T01:40:42.944Z",
+  "count": 1000,
+  "workflow": false,
+  "filtering": true,
+  "bundleBytes": 257077,
+  "results": [
+    {
+      "browser": "chromium",
+      "version": "128.0.6613.18",
+      "startupMs": 4,
+      "configureMs": 1.7000000476837158,
+      "loggingMs": 4684.899999976158,
+      "logsPerSecond": 213.45172789282356,
+      "eventLoopDelayP99Ms": 3.5,
+      "eventLoopDelayMaxMs": 10.399999976158142,
+      "heapBeforeBytes": 10000000,
+      "heapAfterBytes": 10000000,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 968208,
+      "indexedDbWriteTransactions": 1001,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 292890
+    },
+    {
+      "browser": "firefox",
+      "version": "128.0",
+      "startupMs": 48,
+      "configureMs": 23,
+      "loggingMs": 3576,
+      "logsPerSecond": 279.6420581655481,
+      "eventLoopDelayP99Ms": 15,
+      "eventLoopDelayMaxMs": 38,
+      "heapBeforeBytes": null,
+      "heapAfterBytes": null,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 9212440,
+      "indexedDbWriteTransactions": 1001,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 292890
+    },
+    {
+      "browser": "webkit",
+      "version": "18.0",
+      "startupMs": 5,
+      "configureMs": 5.000000000000007,
+      "loggingMs": 1593.0000000000002,
+      "logsPerSecond": 627.7463904582547,
+      "eventLoopDelayP99Ms": 1.0000000000002274,
+      "eventLoopDelayMaxMs": 1.0000000000002274,
+      "heapBeforeBytes": null,
+      "heapAfterBytes": null,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 936401,
+      "indexedDbWriteTransactions": 1001,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 292890
+    }
+  ],
+  "caveats": [
+    "Sequential await log() throughput with a 64-character payload; not a high-concurrency stress result.",
+    "IndexedDB write counts and bytes are API-level log put measurements, not physical disk writes.",
+    "JS heap is reported only where the browser exposes performance.memory and is not a peak-memory measure.",
+    "Storage estimate may be rounded or include browser-specific overhead.",
+    "Filter mode removes the 64-character payload before storage and uses an empty workflow configuration; its write-byte count is therefore not directly comparable with unfiltered mode."
+  ]
+}

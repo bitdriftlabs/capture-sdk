@@ -1,0 +1,63 @@
+{
+  "name": "Browser measure-time local verification",
+  "flows": [
+    {
+      "exclusive": {},
+      "steps": [
+        {
+          "match_rule": {
+            "match_id": "web-measure-start",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "web-measure-start"
+              }
+            }
+          }
+        },
+        {
+          "match_rule": {
+            "match_id": "web-measure-end",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "web-measure-end"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "rule_id": "measure_time:web-measure-duration",
+      "measure_time_rule": {
+        "name": "web-measure-span",
+        "start_match_id": "web-measure-start",
+        "end_match_id": "web-measure-end"
+      }
+    },
+    {
+      "rule_id": "web-measure-histogram",
+      "metric_chart_rule": {
+        "time_series": [
+          {
+            "histogram": {
+              "value": {
+                "match_id": "measure_time:web-measure-duration",
+                "measured_time": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "web-measure-capture",
+      "flush_rule": { "match_id": "measure_time:web-measure-duration" }
+    }
+  ]
+}

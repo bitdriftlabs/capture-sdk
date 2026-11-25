@@ -1,0 +1,157 @@
+{
+  "name": "browser-demo",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "tests/browser",
+  "projectType": "application",
+  "targets": {
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npm run build -w @bitdrift/browser && npx esbuild tests/browser/main.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=tests/browser/public/demo.js"
+      },
+      "outputs": ["{projectRoot}/public/demo.js"]
+    },
+    "demo": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npm run build -w @bitdrift/browser && mkdir -p examples/browser/dist && cp packages/browser/dist/browser.global.js examples/browser/dist/browser.global.js && npx esbuild --servedir=examples/browser --serve=127.0.0.1:4175"
+      }
+    },
+    "harness": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": { "command": "node tests/browser/server.mjs" }
+    },
+    "simulator": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": { "command": "node tests/browser/server.mjs" }
+    },
+    "backend-smoke": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": { "command": "node tests/browser/backend-smoke.mjs" }
+    },
+    "backend-two-tab": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": { "command": "node tests/browser/backend-two-tab.mjs" }
+    },
+    "backend-config-resume": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node tests/browser/backend-config-resume.mjs"
+      }
+    },
+    "backend-command-ack-proxy": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node tests/browser/backend-command-ack-proxy.mjs"
+      }
+    },
+    "backend-command-reload": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node tests/browser/backend-command-reload.mjs"
+      }
+    },
+    "backend-concurrent-upload": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node tests/browser/backend-concurrent-upload.mjs"
+      }
+    },
+    "backend-concurrent-metric": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node tests/browser/backend-concurrent-upload.mjs"
+      }
+    },
+    "backend-chunked-capture": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "node tests/browser/backend-chunked-capture.mjs"
+      }
+    },
+    "backend-filter-probe": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx esbuild tests/browser/backend-filter-probe.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-filter-probe.js && node tests/browser/backend-filter-probe.mjs"
+      }
+    },
+    "backend-generated-chain": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx esbuild tests/browser/backend-generated-chain.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-generated-chain.js && node tests/browser/backend-generated-chain.mjs"
+      }
+    },
+    "backend-stream": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx esbuild tests/browser/backend-stream.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-stream.js && node tests/browser/backend-stream.mjs"
+      }
+    },
+    "backend-preconfig-state": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx esbuild tests/browser/backend-preconfig-state.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-preconfig-state.js && node tests/browser/backend-preconfig-state.mjs"
+      }
+    },
+    "backend-span": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx esbuild tests/browser/backend-span.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-span.js && node tests/browser/backend-span.mjs"
+      }
+    },
+    "backend-funnel": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx esbuild tests/browser/backend-funnel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-funnel.js && node tests/browser/backend-funnel.mjs"
+      }
+    },
+    "backend-measure-time": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx esbuild tests/browser/backend-measure-time.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-measure-time.js && node tests/browser/backend-measure-time.mjs"
+      }
+    },
+    "backend-two-hop": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx esbuild tests/browser/backend-two-hop.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-two-hop.js && node tests/browser/backend-two-hop.mjs"
+      }
+    },
+    "backend-two-hop-recovery": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx esbuild tests/browser/backend-two-hop-recovery.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-two-hop-recovery.js && node tests/browser/backend-two-hop-recovery.mjs"
+      }
+    },
+    "size": {
+      "executor": "nx:run-commands",
+      "options": { "command": "node scripts/browser-size.mjs" }
+    },
+    "performance": {
+      "executor": "nx:run-commands",
+      "options": { "command": "node scripts/browser-performance.mjs" }
+    },
+    "browser-integration": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "command": "npx playwright test --config=playwright.config.ts"
+      }
+    },
+    "tls-smoke": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": { "command": "node scripts/browser-tls-smoke.mjs" }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "events": [
+    {
+      "actions": ["metric:started:1"],
+      "message": "start",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]]
+    },
+    {
+      "actions": ["metric:started:1"],
+      "message": "start",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["B"]]
+    },
+    {
+      "actions": ["metric:finished:1"],
+      "message": "finish",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"]]
+    }
+  ],
+  "id": "native-exclusive-reset",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_exclusive_reset_workflow_fixture",
+  "workflowBytesBase64": "CocBChZuYXRpdmUtZXhjbHVzaXZlLXJlc2V0EjAKAUESKwoBQhIVChMKDwoNCgsKCQgDEgVzdGFydBABGg8SDQoHc3RhcnRlZBIAGAESMgoBQhItCgFDEhYKFAoQCg4KDAoKCAMSBmZpbmlzaBABGhASDgoIZmluaXNoZWQSABgBEgMKAUMaAgoA"
+}

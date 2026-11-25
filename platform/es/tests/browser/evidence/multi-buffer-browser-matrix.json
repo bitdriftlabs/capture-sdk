@@ -1,0 +1,16 @@
+{
+  "date": "2026-10-31",
+  "capabilities": ["BUF-02", "BUF-06", "NET-03"],
+  "command": "BROWSER_TEST_PORT=4178 npx playwright test --config=playwright.config.ts --reporter=dot",
+  "result": { "passed": 115, "skipped": 5, "failed": 0 },
+  "engines": ["chromium", "firefox", "webkit"],
+  "case": "BUF-02/NET-03 multi-buffer capture negotiates one counted intent for both tabs",
+  "assertions": [
+    "The two tabs have distinct session IDs.",
+    "The server delivers two page-routed trigger buffers.",
+    "One workflow action produces one intent and one acknowledged upload.",
+    "The intent uses the first configured buffer ID and reports three logs with a positive byte count.",
+    "The upload contains exactly one retained log from each tab and the triggering tab's trigger log, each with its original session attribution."
+  ],
+  "scope": "Local WebSocket simulator and three browser engines; real Loop API multi-buffer accounting remains unverified."
+}

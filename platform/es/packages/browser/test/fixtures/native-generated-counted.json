@@ -1,0 +1,28 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "message": "foo",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["A"]]
+    },
+    {
+      "actions": ["metric:hits:1"],
+      "message": "foo",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"], ["B"]]
+    },
+    {
+      "actions": ["metric:done:1"],
+      "message": "bar",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"]]
+    }
+  ],
+  "id": "native-counted",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_counted_workflow_fixture",
+  "workflowBytesBase64": "CnMKDm5hdGl2ZS1jb3VudGVkEisKAUESJgoBQhITChEKDQoLCgkKBwgDEgNmb28QAhoMEgoKBGhpdHMSABgBEisKAUISJgoBQxITChEKDQoLCgkKBwgDEgNiYXIQARoMEgoKBGRvbmUSABgBEgMKAUMaAgoA"
+}

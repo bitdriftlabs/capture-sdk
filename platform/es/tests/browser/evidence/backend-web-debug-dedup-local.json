@@ -1,0 +1,74 @@
+{
+  "date": "2026-10-31",
+  "capabilities": [
+    "NET-02"
+  ],
+  "environment": "existing local universe; WebSocket via Envoy; real Redis, Kafka, ClickHouse; Web ingest enabled",
+  "backendRevision": "7e66a3882",
+  "migration": "30_web_workflow_debug.sql",
+  "demoWorkflowId": "uyK9",
+  "deliveredClientWorkflowId": "/a0Ok3+mGPMwbP7rqkv1jE85p6cuFftROOJQT9ZeAdA=",
+  "deliveredClientWorkflowStateId": "0",
+  "first": {
+    "sessionId": "4b239055-d4cc-4d79-8fcf-a7b0d272624c",
+    "deviceId": "ac60f898-d9a7-4d49-a278-2c54d299cfde",
+    "timestampMs": 1793462229915,
+    "uploadId": "ae82adc1-d5e6-4a89-939d-e20bf9f8fbf0",
+    "metricId": "KJIp_f2xPUyX-n11Bo5YmVXGvA6IlDHmwQT70jII5a4",
+    "metricKind": "counter",
+    "metricValue": 0,
+    "debugWorkflowId": "/a0Ok3+mGPMwbP7rqkv1jE85p6cuFftROOJQT9ZeAdA=",
+    "debugStateId": "0",
+    "debugTransitionIndex": 0,
+    "debugTransitionCount": 3,
+    "responses": [
+      "Web stats upload is already in progress",
+      "ack"
+    ],
+    "retries": [
+      "ack"
+    ]
+  },
+  "replay": {
+    "sessionId": "4b239055-d4cc-4d79-8fcf-a7b0d272624c",
+    "deviceId": "ac60f898-d9a7-4d49-a278-2c54d299cfde",
+    "timestampMs": 1793462229915,
+    "uploadId": "ae82adc1-d5e6-4a89-939d-e20bf9f8fbf0",
+    "metricId": "KJIp_f2xPUyX-n11Bo5YmVXGvA6IlDHmwQT70jII5a4",
+    "metricKind": "counter",
+    "metricValue": 0,
+    "debugWorkflowId": "/a0Ok3+mGPMwbP7rqkv1jE85p6cuFftROOJQT9ZeAdA=",
+    "debugStateId": "0",
+    "debugTransitionIndex": 0,
+    "debugTransitionCount": 3,
+    "responses": [
+      "Web stats upload is already in progress",
+      "ack"
+    ],
+    "retries": [
+      "ack"
+    ]
+  },
+  "redisMarkerDeleted": "bitdrift/stats_upload_dedup/ae82adc1-d5e6-4a89-939d-e20bf9f8fbf0",
+  "sourceId": "ae82adc1-d5e6-4a89-939d-e20bf9f8fbf0/workflow//a0Ok3+mGPMwbP7rqkv1jE85p6cuFftROOJQT9ZeAdA=",
+  "query": {
+    "webWorkflowDebugFinal": {
+      "rows": 1,
+      "transitionCount": 3,
+      "transitionIndex": 0,
+      "stateId": "0"
+    },
+    "workflowDebug3_900": {
+      "matchingTransitionCount": 3
+    },
+    "physicalRowsAtVerification": 1,
+    "filters": "client_workflow_id, state_id, transition_index, platform=web, app_id=browser-demo, time>=2026-10-31 15:45:00"
+  },
+  "serviceState": {
+    "lapi": "running",
+    "lapiMergeWorker": "running",
+    "backendDemoMode": "backend"
+  },
+  "verified": true,
+  "limitations": "The internal source row and query view were verified. The authenticated workflow transition-count UI/API response, prolonged claim expiry, and production deployment remain unverified."
+}

@@ -1,0 +1,195 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {
+        "user": "u1"
+      },
+      "message": "start",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]],
+      "savedFields": [
+        [
+          {
+            "saved_user": "u1"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "noop",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"], ["B"]],
+      "savedFields": [
+        [{}],
+        [
+          {
+            "saved_user": "u1"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "finish",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"], ["C"]],
+      "savedFields": [
+        [{}],
+        [
+          {
+            "saved_user": "u1"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "u2"
+      },
+      "message": "start",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["B"], ["C"]],
+      "savedFields": [
+        [
+          {
+            "saved_user": "u2"
+          }
+        ],
+        [
+          {
+            "saved_user": "u1"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "noop",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [["A"], ["B"], ["C"]],
+      "savedFields": [
+        [{}],
+        [
+          {
+            "saved_user": "u2"
+          }
+        ],
+        [
+          {
+            "saved_user": "u1"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "finish",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"], ["C"], ["C"]],
+      "savedFields": [
+        [{}],
+        [
+          {
+            "saved_user": "u2"
+          }
+        ],
+        [
+          {
+            "saved_user": "u1"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "u3"
+      },
+      "message": "start",
+      "nowMs": 1672531200600,
+      "occurredAtMs": 1672531200600,
+      "runs": [["B"], ["C"], ["C"]],
+      "savedFields": [
+        [
+          {
+            "saved_user": "u3"
+          }
+        ],
+        [
+          {
+            "saved_user": "u2"
+          }
+        ],
+        [
+          {
+            "saved_user": "u1"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "u1"
+      },
+      "message": "start",
+      "nowMs": 1672531200700,
+      "occurredAtMs": 1672531200700,
+      "runs": [["B"], ["C"], ["B"]],
+      "savedFields": [
+        [
+          {
+            "saved_user": "u3"
+          }
+        ],
+        [
+          {
+            "saved_user": "u2"
+          }
+        ],
+        [
+          {
+            "saved_user": "u1"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": ["metric:completed:1"],
+      "fields": {},
+      "message": "done",
+      "nowMs": 1672531200800,
+      "occurredAtMs": 1672531200800,
+      "runs": [["A"], ["B"], ["B"]],
+      "savedFields": [
+        [{}],
+        [
+          {
+            "saved_user": "u3"
+          }
+        ],
+        [
+          {
+            "saved_user": "u1"
+          }
+        ]
+      ]
+    }
+  ],
+  "id": "native-saved-signature",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_saved_run_signature_workflow_fixture",
+  "workflowBytesBase64": "Cq8BChZuYXRpdmUtc2F2ZWQtc2lnbmF0dXJlEjUKAUESMAoBQhIVChMKDwoNCgsKCQgDEgVzdGFydBABIhQaEgoKc2F2ZWRfdXNlchIEdXNlchIgCgFCEhsKAUMSFgoUChAKDgoMCgoIAxIGZmluaXNoEAESMQoBQxIsCgFEEhQKEgoOCgwKCgoICAMSBGRvbmUQARoREg8KCWNvbXBsZXRlZBIAGAESAwoBRBoEGgIIAw=="
+}

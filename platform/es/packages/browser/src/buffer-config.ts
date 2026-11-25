@@ -1,0 +1,201 @@
+// capture-sdk - bitdrift's client SDK
+// Copyright Bitdrift, Inc. All rights reserved.
+//
+// Use of this source code is governed by a source available license that can be found in the
+// LICENSE file or at:
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
+
+/**
+ * Compiles server buffer definitions into predicates and assigns each event to
+ * the matching logical buffers. Checks buffer parameters during configuration
+ * and exposes membership for retained history and capture streaming.
+ */
+
+import { toBinary } from '@bufbuild/protobuf';
+import {
+  BufferConfigListSchema,
+  BufferConfig_Type,
+  LogMatcher_BaseLogMatcher_StringMatchType,
+  type BufferConfigList,
+  type LogMatcher,
+} from './generated/bitdrift_public/protobuf/config/v1/config_pb.js';
+import { matchableField, type BrowserLog } from './types.js';
+import { compileBrowserRegex } from './browser-regex.js';
+
+type Predicate = (log: BrowserLog) => boolean;
+type ConfiguredBuffer = {
+  id: string;
+  type: BufferConfig_Type;
+  matches: Predicate;
+};
+
+function stringMatch(value: string, expected: string, kind: number): boolean {
+  switch (kind) {
+    case LogMatcher_BaseLogMatcher_StringMatchType.EXACT:
+      return value === expected;
+    case LogMatcher_BaseLogMatcher_StringMatchType.PREFIX:
+      return value.startsWith(expected);
+    case LogMatcher_BaseLogMatcher_StringMatchType.REGEX:
+      return compileBrowserRegex(expected).test(value);
+    default:
+      throw new Error(`unsupported browser buffer string match: ${kind}`);
+  }
+}
+
+function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
+  if (depth > 32) throw new Error('browser buffer matcher depth exceeded');
+  switch (matcher.matchType.case) {
+    case 'andMatcher': {
+      const children = matcher.matchType.value.matcher.map((child) =>
+        compileMatcher(child, depth + 1),
+      );
+      if (children.length < 2)
+        throw new Error('invalid browser buffer AND matcher');
+      return (log) => children.every((child) => child(log));
+    }
+    case 'orMatcher': {
+      const children = matcher.matchType.value.matcher.map((child) =>
+        compileMatcher(child, depth + 1),
+      );
+      if (children.length < 2)
+        throw new Error('invalid browser buffer OR matcher');
+      return (log) => children.some((child) => child(log));
+    }
+    case 'notMatcher': {
+      const child = compileMatcher(matcher.matchType.value, depth + 1);
+      return (log) => !child(log);
+    }
+    case 'baseMatcher': {
+      const base = matcher.matchType.value.matchType;
+      switch (base.case) {
+        case 'anyMatch':
+          return () => true;
+        case 'logLevelMatch': {
+          const { operator, logLevel } = base.value;
+          if (operator < 0 || operator > 4 || logLevel < 0 || logLevel > 5)
+            throw new Error('unsupported browser buffer level matcher');
+          const levels = [
+            'trace',
+            'debug',
+            'info',
+            'warning',
+            'error',
+            'critical',
+          ];
+          return (log) => {
+            const actual = levels.indexOf(log.level);
+            switch (operator) {
+              case 0:
+                return actual < logLevel;
+              case 1:
+                return actual <= logLevel;
+              case 2:
+                return actual === logLevel;
+              case 3:
+                return actual > logLevel;
+              default:
+                return actual >= logLevel;
+            }
+          };
+        }
+        case 'messageMatch': {
+          const { matchType, matchValue } = base.value;
+          if (matchType === 2) compileBrowserRegex(matchValue);
+          return (log) => stringMatch(log.message, matchValue, matchType);
+        }
+        case 'tagMatch': {
+          const { tagKey, matchType, matchValue } = base.value;
+          if (!tagKey) throw new Error('empty browser buffer tag key');
+          if (matchType === 2) compileBrowserRegex(matchValue);
+          return (log) => {
+            const value = matchableField(log, tagKey);
+            return (
+              value !== undefined &&
+              value !== null &&
+              stringMatch(String(value), matchValue, matchType)
+            );
+          };
+        }
+        case 'typeMatch':
+          if (base.value.type !== 0)
+            throw new Error('unsupported browser buffer log type');
+          return () => true;
+        default:
+          throw new Error('empty browser buffer matcher');
+      }
+    }
+    default:
+      throw new Error('empty browser buffer matcher');
+  }
+}
+
+export class BufferRouter {
+  private constructor(
+    private readonly buffers: ConfiguredBuffer[],
+    private readonly configurationBytes: Uint8Array,
+  ) {}
+
+  static compile(configuration: BufferConfigList): BufferRouter {
+    const ids = new Set<string>();
+    const buffers = configuration.bufferConfig.map((buffer) => {
+      if (
+        !buffer.id ||
+        ids.has(buffer.id) ||
+        buffer.contextMatcher ||
+        (buffer.bufferSizes !== undefined &&
+          (buffer.bufferSizes.volatileBufferSizeBytes <= 0 ||
+            buffer.bufferSizes.nonVolatileBufferSizeBytes <=
+              buffer.bufferSizes.volatileBufferSizeBytes)) ||
+        (buffer.type !== BufferConfig_Type.TRIGGER &&
+          buffer.type !== BufferConfig_Type.CONTINUOUS)
+      )
+        throw new Error(
+          `unsupported browser buffer configuration: ${buffer.id}`,
+        );
+      ids.add(buffer.id);
+      const filters = buffer.filters.map((filter) => {
+        if (!filter.filter)
+          throw new Error(`missing browser buffer filter: ${buffer.id}`);
+        return compileMatcher(filter.filter);
+      });
+      return {
+        id: buffer.id,
+        type: buffer.type,
+        matches: (log: BrowserLog) => filters.some((filter) => filter(log)),
+      };
+    });
+    return new BufferRouter(
+      buffers,
+      toBinary(BufferConfigListSchema, configuration),
+    );
+  }
+
+  toBytes(): Uint8Array {
+    return this.configurationBytes.slice();
+  }
+
+  ids(log: BrowserLog): string[] {
+    return this.buffers
+      .filter((buffer) => buffer.matches(log))
+      .map((buffer) => buffer.id);
+  }
+
+  triggerIds(requested: readonly string[]): string[] {
+    const eligible = this.buffers
+      .filter((buffer) => buffer.type === BufferConfig_Type.TRIGGER)
+      .map((buffer) => buffer.id);
+    return requested.length
+      ? eligible.filter((id) => requested.includes(id))
+      : eligible;
+  }
+
+  validateStreamingIds(requested: readonly string[]): void {
+    const continuous = new Set(
+      this.buffers
+        .filter((buffer) => buffer.type === BufferConfig_Type.CONTINUOUS)
+        .map((buffer) => buffer.id),
+    );
+    if (requested.some((id) => !continuous.has(id)))
+      throw new Error('unknown browser streaming buffer');
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "events": [
+    {
+      "actions": ["metric:numeric:1"],
+      "fields": {
+        "user": "1.5"
+      },
+      "message": "exact",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": ["metric:numeric:1"],
+      "fields": {
+        "user": "1.50"
+      },
+      "message": "decimal",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": " 1.5"
+      },
+      "message": "leading-space",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": ["metric:numeric:1"],
+      "fields": {
+        "user": "+1.5"
+      },
+      "message": "plus",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": ["metric:numeric:1"],
+      "fields": {
+        "user": "1.5e0"
+      },
+      "message": "exponent",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "0x1.8"
+      },
+      "message": "hex",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "NaN"
+      },
+      "message": "nan",
+      "nowMs": 1672531200600,
+      "occurredAtMs": 1672531200600,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "unset",
+      "nowMs": 1672531200700,
+      "occurredAtMs": 1672531200700,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    }
+  ],
+  "id": "native-numeric-field",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_numeric_field_workflow_fixture",
+  "workflowBytesBase64": "ClsKFG5hdGl2ZS1udW1lcmljLWZpZWxkEjgKAUESMwoBQhIdChsKFwoVEhMKBHVzZXIyCwgDEQAAAAAAAPg/EAEaDxINCgdudW1lcmljEgAYARIDCgFCGgQaAggE"
+}
