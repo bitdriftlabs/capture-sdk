@@ -1,0 +1,20 @@
+{
+  "source": "bd-workflows/src/engine_test.rs::export_browser_histogram_fixture",
+  "steps": [
+    {
+      "actions": [],
+      "fields": {},
+      "message": "ignore"
+    },
+    {
+      "actions": [
+        "histogram:sample_duration_ms:2.5"
+      ],
+      "fields": {
+        "duration_ms": "2.5"
+      },
+      "message": "sample"
+    }
+  ],
+  "workflowBytesBase64": "CokBChBuYXRpdmUtaGlzdG9ncmFtEmUKBXN0YXJ0ElwKCHRlcm1pbmFsEhYKFAoQCg4KDAoKCAMSBnNhbXBsZRABGjgSNgoSc2FtcGxlX2R1cmF0aW9uX21zIg0KBnNvdXJjZRIDd2ViKgAyDwoLZHVyYXRpb25fbXMSABIKCgh0ZXJtaW5hbBoCCgA="
+}

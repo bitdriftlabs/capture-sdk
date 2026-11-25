@@ -1,0 +1,526 @@
+{
+  "captureCases": [
+    {
+      "candidate": "before uid=u123 after",
+      "capture": "u123",
+      "id": "message-user",
+      "pattern": "uid=(u\\d+)"
+    },
+    {
+      "candidate": "id-123",
+      "capture": "123",
+      "id": "field-user",
+      "pattern": "^id-(\\d+)$"
+    },
+    {
+      "candidate": "u123",
+      "capture": null,
+      "id": "field-miss",
+      "pattern": "^id-(\\d+)$"
+    },
+    {
+      "candidate": "aaa",
+      "capture": "aaa",
+      "id": "greedy",
+      "pattern": "(a+)"
+    },
+    {
+      "candidate": "aaa",
+      "capture": "a",
+      "id": "lazy-plus",
+      "pattern": "(a+?)"
+    },
+    {
+      "candidate": "aaa",
+      "capture": "a",
+      "id": "lazy-bounded",
+      "pattern": "(a{1,3}?)"
+    },
+    {
+      "candidate": "a12b34b",
+      "capture": "12",
+      "id": "lazy-prefix",
+      "pattern": "a(.*?)b"
+    },
+    {
+      "candidate": "ab",
+      "capture": "a",
+      "id": "first-alternative",
+      "pattern": "(a|ab)"
+    },
+    {
+      "candidate": "ab",
+      "capture": "ab",
+      "id": "longer-first-alternative",
+      "pattern": "(ab|a)"
+    },
+    {
+      "candidate": "uid=u42",
+      "capture": "u42",
+      "id": "noncapturing-prefix",
+      "pattern": "(?:uid=)(u\\d+)"
+    },
+    {
+      "candidate": "b",
+      "capture": null,
+      "id": "optional-group-absent",
+      "pattern": "(a)?b"
+    },
+    {
+      "candidate": "ab",
+      "capture": "a",
+      "id": "optional-group-present",
+      "pattern": "(a)?b"
+    },
+    {
+      "candidate": "aaa",
+      "capture": "a",
+      "id": "last-repeat",
+      "pattern": "(a)+"
+    },
+    {
+      "candidate": "xabb abbb",
+      "capture": "abb",
+      "id": "search-leftmost",
+      "pattern": "(ab+)"
+    },
+    {
+      "candidate": "UID=u42",
+      "capture": "u42",
+      "id": "scoped-case",
+      "pattern": "(?i:uid=)(u\\d+)"
+    },
+    {
+      "candidate": "uid=u42",
+      "capture": "u42",
+      "id": "named-group-capture",
+      "pattern": "uid=(?P<user>u\\d+)"
+    },
+    {
+      "candidate": "uid=u42",
+      "capture": "u42",
+      "id": "angle-named-group-capture",
+      "pattern": "uid=(?<user>u\\d+)"
+    }
+  ],
+  "cases": [
+    {
+      "candidate": "before abc after",
+      "id": "substring",
+      "matches": true,
+      "pattern": "abc"
+    },
+    {
+      "candidate": "before abd after",
+      "id": "substring-miss",
+      "matches": false,
+      "pattern": "abc"
+    },
+    {
+      "candidate": "abc",
+      "id": "anchored",
+      "matches": true,
+      "pattern": "^abc$"
+    },
+    {
+      "candidate": "abc\n",
+      "id": "end-before-newline",
+      "matches": false,
+      "pattern": "^abc$"
+    },
+    {
+      "candidate": "none\nabc\nmore",
+      "id": "multiline",
+      "matches": true,
+      "pattern": "(?m)^abc$"
+    },
+    {
+      "candidate": "a\nc",
+      "id": "dot-newline",
+      "matches": false,
+      "pattern": "a.c"
+    },
+    {
+      "candidate": "\n",
+      "id": "dot-newline-only",
+      "matches": false,
+      "pattern": "."
+    },
+    {
+      "candidate": "💩",
+      "id": "dot-unicode",
+      "matches": true,
+      "pattern": "."
+    },
+    {
+      "candidate": "a\nc",
+      "id": "dot-all",
+      "matches": true,
+      "pattern": "(?s)a.c"
+    },
+    {
+      "candidate": "xxcdyy",
+      "id": "alternation",
+      "matches": true,
+      "pattern": "ab|cd"
+    },
+    {
+      "candidate": "abbbc",
+      "id": "bounded-repeat",
+      "matches": true,
+      "pattern": "ab{2,4}c"
+    },
+    {
+      "candidate": "abc",
+      "id": "bounded-repeat-miss",
+      "matches": false,
+      "pattern": "ab{2,4}c"
+    },
+    {
+      "candidate": "abababc",
+      "id": "group-repeat",
+      "matches": true,
+      "pattern": "(?:ab)+c"
+    },
+    {
+      "candidate": "x123",
+      "id": "class-range",
+      "matches": true,
+      "pattern": "[a-z][0-9]+"
+    },
+    {
+      "candidate": "💩",
+      "id": "negated-class-unicode",
+      "matches": true,
+      "pattern": "[^a-z]+"
+    },
+    {
+      "candidate": "β4",
+      "id": "ascii-digit",
+      "matches": true,
+      "pattern": "\\d+"
+    },
+    {
+      "candidate": "β",
+      "id": "non-digit-unicode",
+      "matches": true,
+      "pattern": "\\D+"
+    },
+    {
+      "candidate": "β",
+      "id": "ascii-word-unicode-miss",
+      "matches": false,
+      "pattern": "\\w+"
+    },
+    {
+      "candidate": "FOO",
+      "id": "ascii-case-fold",
+      "matches": true,
+      "pattern": "(?i)foo"
+    },
+    {
+      "candidate": "a foo b",
+      "id": "word-boundary",
+      "matches": true,
+      "pattern": "\\bfoo\\b"
+    },
+    {
+      "candidate": "a food b",
+      "id": "word-boundary-miss",
+      "matches": false,
+      "pattern": "\\bfoo\\b"
+    },
+    {
+      "candidate": "anything",
+      "id": "empty-pattern",
+      "matches": true,
+      "pattern": ""
+    },
+    {
+      "candidate": "aaaa",
+      "id": "nested-repeat",
+      "matches": true,
+      "pattern": "(a+)+$"
+    },
+    {
+      "candidate": "aaaab",
+      "id": "nested-repeat-miss",
+      "matches": false,
+      "pattern": "(a+)+$"
+    },
+    {
+      "candidate": "AAA",
+      "id": "hex-ascii",
+      "matches": true,
+      "pattern": "\\x41+"
+    },
+    {
+      "candidate": "💩",
+      "id": "hex-unicode",
+      "matches": true,
+      "pattern": "\\x{1F4A9}"
+    },
+    {
+      "candidate": "ABC",
+      "id": "hex-class",
+      "matches": true,
+      "pattern": "[\\x41-\\x43]+"
+    },
+    {
+      "candidate": "abc",
+      "id": "posix-alpha",
+      "matches": true,
+      "pattern": "[[:alpha:]]+"
+    },
+    {
+      "candidate": "β",
+      "id": "posix-alpha-unicode-miss",
+      "matches": false,
+      "pattern": "[[:alpha:]]+"
+    },
+    {
+      "candidate": "123",
+      "id": "posix-digit",
+      "matches": true,
+      "pattern": "[[:digit:]]+"
+    },
+    {
+      "candidate": "abc",
+      "id": "posix-negated-digit",
+      "matches": true,
+      "pattern": "[[:^digit:]]+"
+    },
+    {
+      "candidate": " \t",
+      "id": "posix-space",
+      "matches": true,
+      "pattern": "[[:space:]]+"
+    },
+    {
+      "candidate": "aF9",
+      "id": "posix-xdigit",
+      "matches": true,
+      "pattern": "[[:xdigit:]]+"
+    },
+    {
+      "candidate": "FOObar",
+      "id": "scoped-case",
+      "matches": true,
+      "pattern": "(?i:foo)bar"
+    },
+    {
+      "candidate": "FOOBAR",
+      "id": "scoped-case-miss",
+      "matches": false,
+      "pattern": "(?i:foo)bar"
+    },
+    {
+      "candidate": "uid=u42",
+      "id": "named-group-match",
+      "matches": true,
+      "pattern": "(?P<user>u\\d+)"
+    },
+    {
+      "candidate": "uid=u42",
+      "id": "angle-named-group-match",
+      "matches": true,
+      "pattern": "(?<user>u\\d+)"
+    },
+    {
+      "candidate": "fooBAR",
+      "id": "inline-case",
+      "matches": true,
+      "pattern": "foo(?i)bar"
+    },
+    {
+      "candidate": "FOObar",
+      "id": "inline-case-reset",
+      "matches": true,
+      "pattern": "(?i)foo(?-i)bar"
+    },
+    {
+      "candidate": "FOOBAR",
+      "id": "inline-case-reset-miss",
+      "matches": false,
+      "pattern": "(?i)foo(?-i)bar"
+    }
+  ],
+  "replaceCases": [
+    {
+      "candidate": "id-123/id-456",
+      "id": "literal-many",
+      "pattern": "id-[0-9]+",
+      "replaced": "<id>/<id>",
+      "substitution": "<id>"
+    },
+    {
+      "candidate": "id-123/id-456",
+      "id": "one-capture",
+      "pattern": "id-([0-9]+)",
+      "replaced": "value:123/value:456",
+      "substitution": "value:${1}"
+    },
+    {
+      "candidate": "/id-123/end",
+      "id": "multi-capture",
+      "pattern": "^(.*)(id-[0-9]+)(.*)$",
+      "replaced": "/<id>/end",
+      "substitution": "${1}<id>${3}"
+    },
+    {
+      "candidate": "ab",
+      "id": "nested-capture",
+      "pattern": "(a(b))",
+      "replaced": "ab:b",
+      "substitution": "${1}:${2}"
+    },
+    {
+      "candidate": "id-123",
+      "id": "missing-captures",
+      "pattern": "id-[0-9]+",
+      "replaced": "<id>",
+      "substitution": "${1}<id>${3}"
+    },
+    {
+      "candidate": "aa b aaa",
+      "id": "greedy-capture",
+      "pattern": "(a+)",
+      "replaced": "aa! b aaa!",
+      "substitution": "$1!"
+    },
+    {
+      "candidate": "aaa",
+      "id": "lazy-plus",
+      "pattern": "(a+?)",
+      "replaced": "a!a!a!",
+      "substitution": "${1}!"
+    },
+    {
+      "candidate": "aaa",
+      "id": "lazy-bounded",
+      "pattern": "(a{1,3}?)",
+      "replaced": "a!a!a!",
+      "substitution": "${1}!"
+    },
+    {
+      "candidate": "a12b34b",
+      "id": "lazy-prefix",
+      "pattern": "a(.*?)b",
+      "replaced": "12!34b",
+      "substitution": "${1}!"
+    },
+    {
+      "candidate": "ab ab",
+      "id": "first-alternative",
+      "pattern": "(a|ab)",
+      "replaced": "a!b a!b",
+      "substitution": "${1}!"
+    },
+    {
+      "candidate": "ab ab",
+      "id": "longer-alternative",
+      "pattern": "(ab|a)",
+      "replaced": "ab! ab!",
+      "substitution": "${1}!"
+    },
+    {
+      "candidate": "b ab",
+      "id": "optional-absent",
+      "pattern": "(a)?b",
+      "replaced": "! a!",
+      "substitution": "${1}!"
+    },
+    {
+      "candidate": "aaa",
+      "id": "repeated-capture",
+      "pattern": "(a)+",
+      "replaced": "a!",
+      "substitution": "${1}!"
+    },
+    {
+      "candidate": "private",
+      "id": "full-and-dollar",
+      "pattern": "private",
+      "replaced": "private $",
+      "substitution": "$0 $$"
+    },
+    {
+      "candidate": "hello",
+      "id": "start-anchor",
+      "pattern": "^",
+      "replaced": "prefix:hello",
+      "substitution": "prefix:"
+    },
+    {
+      "candidate": "ab",
+      "id": "empty-pattern",
+      "pattern": "",
+      "replaced": "-a-b-",
+      "substitution": "-"
+    },
+    {
+      "candidate": "x💩💩y",
+      "id": "unicode",
+      "pattern": "(💩)+",
+      "replaced": "x💩!y",
+      "substitution": "${1}!"
+    },
+    {
+      "candidate": "UID=u42",
+      "id": "scoped-case",
+      "pattern": "(?i:uid=)(u\\d+)",
+      "replaced": "user:u42",
+      "substitution": "user:${1}"
+    },
+    {
+      "candidate": "uid=u42",
+      "id": "named-group-substitution",
+      "pattern": "uid=(?P<user>u\\d+)",
+      "replaced": "user:u42",
+      "substitution": "user:${user}"
+    },
+    {
+      "candidate": "uid=u42",
+      "id": "bare-named-group-substitution",
+      "pattern": "uid=(?P<user>u\\d+)",
+      "replaced": "user:u42",
+      "substitution": "user:$user"
+    },
+    {
+      "candidate": "ab",
+      "id": "two-named-groups",
+      "pattern": "(?P<first>a)(?<second>b)",
+      "replaced": "ba",
+      "substitution": "${second}${first}"
+    },
+    {
+      "candidate": "abcdefghi",
+      "id": "ninth-capture",
+      "pattern": "(a)(b)(c)(d)(e)(f)(g)(h)(i)",
+      "replaced": "ia",
+      "substitution": "${9}${1}"
+    },
+    {
+      "candidate": "abcdefghij",
+      "id": "tenth-capture-braced",
+      "pattern": "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)",
+      "replaced": "j:i",
+      "substitution": "${10}:${9}"
+    },
+    {
+      "candidate": "abcdefghij",
+      "id": "tenth-capture-bare",
+      "pattern": "(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)",
+      "replaced": "j:i",
+      "substitution": "$10:$9"
+    },
+    {
+      "candidate": "abcdefghi",
+      "id": "missing-later-capture",
+      "pattern": "(a)(b)(c)(d)(e)(f)(g)(h)(i)",
+      "replaced": ":i",
+      "substitution": "${12}:${9}"
+    }
+  ],
+  "source": "regex-lite 0.1.9"
+}

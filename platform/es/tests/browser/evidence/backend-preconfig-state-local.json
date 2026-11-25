@@ -1,0 +1,26 @@
+{
+  "capabilities": ["ID-03", "WF-04", "WF-01", "BUF-03", "NET-02"],
+  "configurationSource": "temporary Web-only workflow deployed through local Loop API",
+  "workflowId": "Beru",
+  "compiledWorkflowId": "Qpnce7F/ngAvUzvRRk3aWvDwTOy/Ubk6NZU3/mkBnRg=",
+  "actionId": "0aITRxVR-SDHXC-ZeIuGuQmCCoMD-PRDIoVgqXFzkjs",
+  "sessionId": "eb0ad662-aef9-4315-b0d4-bb9b0f096f8e",
+  "tabId": "59a50ba9-6d04-47c4-b542-8631dd8d46e4",
+  "marker": "preconfig-18ccf007-25c8-4526-8f18-c5301dafbf51",
+  "sdkDiagnostics": [],
+  "timeline": [
+    {
+      "message": "preconfig-trigger",
+      "eventId": "62513c13-81dd-443f-a9b4-609c09e8190d",
+      "tabId": "59a50ba9-6d04-47c4-b542-8631dd8d46e4",
+      "marker": "preconfig-18ccf007-25c8-4526-8f18-c5301dafbf51",
+      "level": "INFO"
+    }
+  ],
+  "assertions": {
+    "exposureSavedBeforeConfiguration": true,
+    "serverDeliveredMatchingWorkflow": true,
+    "capturedLogQueryable": true,
+    "taskOwnedWorkflowStoppedAndDeleted": true
+  }
+}

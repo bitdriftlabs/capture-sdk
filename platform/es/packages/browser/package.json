@@ -1,0 +1,29 @@
+{
+  "name": "@bitdrift/browser",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Browser Capture SDK (development preview)",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/browser.js"
+    }
+  },
+  "files": [
+    "dist/browser.js",
+    "dist/**/*.d.ts",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --minify --format=esm --platform=browser --target=es2022 --outfile=dist/browser.js && esbuild src/index.ts --bundle --minify --format=iife --global-name=BitdriftCapture --platform=browser --target=es2022 --outfile=dist/browser.global.js",
+    "test": "jest --config jest.config.cjs --runInBand --watchman=false",
+    "test:conformance": "jest --config jest.config.cjs --runInBand --watchman=false test/workflow-conformance.spec.ts"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.11.0",
+    "flatbuffers": "25.9.23"
+  }
+}

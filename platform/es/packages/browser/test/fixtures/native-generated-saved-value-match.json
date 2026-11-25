@@ -1,0 +1,47 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {},
+      "message": "uid=u123",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]],
+      "savedFields": [
+        [
+          {
+            "saved_user": "u123"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "u999",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"], ["B"]],
+      "savedFields": [
+        [{}],
+        [
+          {
+            "saved_user": "u123"
+          }
+        ]
+      ]
+    },
+    {
+      "actions": ["metric:saved_hit:1"],
+      "fields": {},
+      "message": "u123",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"]],
+      "savedFields": [[{}]]
+    }
+  ],
+  "id": "native-saved-value-match",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_saved_value_match_workflow_fixture",
+  "workflowBytesBase64": "Cp4BChhuYXRpdmUtc2F2ZWQtdmFsdWUtbWF0Y2gSQAoBQRI7CgFCEhgKFgoSChAKDgoMCAMSCHVpZD11MTIzEAEiHBoaCgpzYXZlZF91c2VyIgp1aWQ9KHVcZCspGAESNwoBQhIyCgFDEhoKGAoUChIKEAoOCAMaCnNhdmVkX3VzZXIQARoREg8KCXNhdmVkX2hpdBIAGAESAwoBQxoCCgA="
+}

@@ -1,0 +1,71 @@
+{
+  "commandId": "fa454272-ce8d-4e54-b22f-96ea9d1b0c48",
+  "installationId": "2316ad44-fc3a-43c1-a2a8-359d8f7cc417",
+  "sessionId": "47e56532-e116-42eb-9b10-9bacb6b325c5",
+  "handshakes": [
+    {
+      "connectionId": 1,
+      "owner": "bf2a0e69-70e2-4906-821a-0946b148312d"
+    },
+    {
+      "connectionId": 2,
+      "owner": "bf2a0e69-70e2-4906-821a-0946b148312d"
+    }
+  ],
+  "terminalUpdates": [
+    {
+      "connectionId": 1,
+      "commandId": "fa454272-ce8d-4e54-b22f-96ea9d1b0c48",
+      "outcome": "completed"
+    },
+    {
+      "connectionId": 1,
+      "commandId": "fa454272-ce8d-4e54-b22f-96ea9d1b0c48",
+      "outcome": "completed"
+    },
+    {
+      "connectionId": 2,
+      "commandId": "fa454272-ce8d-4e54-b22f-96ea9d1b0c48",
+      "outcome": "completed"
+    },
+    {
+      "connectionId": 2,
+      "commandId": "fa454272-ce8d-4e54-b22f-96ea9d1b0c48",
+      "outcome": "completed"
+    }
+  ],
+  "terminalAcks": [
+    {
+      "connectionId": 1,
+      "commandId": "fa454272-ce8d-4e54-b22f-96ea9d1b0c48",
+      "disposition": 1
+    },
+    {
+      "connectionId": 1,
+      "commandId": "fa454272-ce8d-4e54-b22f-96ea9d1b0c48",
+      "disposition": 1
+    },
+    {
+      "connectionId": 2,
+      "commandId": "fa454272-ce8d-4e54-b22f-96ea9d1b0c48",
+      "disposition": 1
+    },
+    {
+      "connectionId": 2,
+      "commandId": "fa454272-ce8d-4e54-b22f-96ea9d1b0c48",
+      "disposition": 1
+    }
+  ],
+  "droppedTerminalAck": true,
+  "result": {
+    "output_truncated": false,
+    "succeeded_at": "2026-10-31T02:32:24.584900000Z",
+    "context": {
+      "fields": {
+        "echo": {
+          "string_data": "backend-reload"
+        }
+      }
+    }
+  }
+}

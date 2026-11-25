@@ -1,0 +1,48 @@
+{
+  "capabilities": [
+    "NET-01",
+    "NET-02",
+    "NET-04",
+    "OUT-03"
+  ],
+  "captureEsRevision": "ca38cfd",
+  "backend": "existing local Loop API via ws://127.0.0.1:8001/bitdrift_public.protobuf.client.v1.ApiService/MuxWebSocket",
+  "sessionId": "63118425-fe5a-4f52-8b0c-15e0aac74416",
+  "uploadId": "2fcc6b1d-ef82-4b1e-95d8-843e7ea65165",
+  "marker": "span-ba9f66cc-61d1-451a-996f-2e247a6502d4",
+  "tabId": "463682d7-353e-4464-840e-d018d4869fd0",
+  "parentSpanId": "78a81ea7-06dd-4c47-9cb0-249157b0264a",
+  "childSpanId": "e19adde5-14b6-45d5-9f83-959510b344c6",
+  "timeline": [
+    {
+      "eventId": "4215e8f7-9b47-43aa-8531-59ffd296c3ca",
+      "span": "browser-backend-parent",
+      "phase": "start",
+      "parentSpanId": null,
+      "result": null
+    },
+    {
+      "eventId": "40ff750c-3176-4879-9953-e781bdab84c4",
+      "span": "browser-backend-child",
+      "phase": "start",
+      "parentSpanId": "78a81ea7-06dd-4c47-9cb0-249157b0264a",
+      "result": null
+    },
+    {
+      "eventId": "94fb43bd-7122-4c45-b86c-767d7b970a43",
+      "span": "browser-backend-child",
+      "phase": "end",
+      "parentSpanId": "78a81ea7-06dd-4c47-9cb0-249157b0264a",
+      "result": "success"
+    },
+    {
+      "eventId": "c035e7b3-1371-4e00-91ec-335fc7af956e",
+      "span": "browser-backend-parent",
+      "phase": "end",
+      "parentSpanId": null,
+      "result": "success"
+    }
+  ],
+  "query": "just local-dev::bd timeline logs 63118425-fe5a-4f52-8b0c-15e0aac74416 -ojson",
+  "verified": true
+}

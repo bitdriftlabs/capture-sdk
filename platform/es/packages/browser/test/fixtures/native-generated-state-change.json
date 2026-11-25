@@ -1,0 +1,81 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "message": "ready",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["A"]],
+      "savedFields": [[{}]],
+      "stateChange": null
+    },
+    {
+      "actions": [],
+      "message": "state-change",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"]],
+      "savedFields": [[{}]],
+      "stateChange": {
+        "key": "plan",
+        "scope": 1,
+        "value": "disabled"
+      }
+    },
+    {
+      "actions": ["metric:enabled:1"],
+      "message": "state-change",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [],
+      "savedFields": [],
+      "stateChange": {
+        "key": "plan",
+        "scope": 1,
+        "value": "enabled"
+      }
+    },
+    {
+      "actions": [],
+      "message": "state-change",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["A"]],
+      "savedFields": [[{}]],
+      "stateChange": {
+        "key": "plan",
+        "scope": 1,
+        "value": "disabled"
+      }
+    },
+    {
+      "actions": ["metric:enabled:1"],
+      "message": "state-change",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [],
+      "savedFields": [],
+      "stateChange": {
+        "key": "plan",
+        "scope": 1,
+        "value": "enabled"
+      }
+    },
+    {
+      "actions": [],
+      "message": "state-change",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"]],
+      "savedFields": [[{}]],
+      "stateChange": {
+        "key": "plan",
+        "scope": 1,
+        "value": null
+      }
+    }
+  ],
+  "id": "native-state-change",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_state_change_workflow_fixture",
+  "workflowBytesBase64": "ClYKE25hdGl2ZS1zdGF0ZS1jaGFuZ2USNAoBQRIvCgFCEhkaFwgBEgRwbGFuIg0aCwgDEgdlbmFibGVkGg8SDQoHZW5hYmxlZBIAGAESAwoBQhoEGgIIBA=="
+}

@@ -1,0 +1,21 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "message": "foo",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]]
+    },
+    {
+      "actions": ["metric:expired:1"],
+      "message": "noise",
+      "nowMs": 1672531201000,
+      "occurredAtMs": 1672531201000,
+      "runs": [["A"]]
+    }
+  ],
+  "id": "native-timeout",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_timeout_workflow_fixture",
+  "workflowBytesBase64": "ClYKDm5hdGl2ZS10aW1lb3V0Eh0KAUESGAoBQhITChEKDQoLCgkKBwgDEgNmb28QARIcCgFCGhcKAUMQ6AcaDxINCgdleHBpcmVkEgAYARIDCgFDGgIKAA=="
+}

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Capture browser SDK example</title>
+  </head>
+  <body>
+    <h1>Capture browser SDK example</h1>
+    <form id="setup">
+      <label>SDK key <input name="apiKey" type="password" required /></label>
+      <label>
+        API endpoint
+        <input
+          name="endpoint"
+          type="url"
+          value="http://127.0.0.1:8001"
+          required
+        />
+      </label>
+      <button>Initialize SDK</button>
+    </form>
+    <p id="status" role="status"></p>
+    <script src="./dist/browser.global.js"></script>
+    <script src="./main.js"></script>
+  </body>
+</html>

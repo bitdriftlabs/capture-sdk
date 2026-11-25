@@ -1,0 +1,85 @@
+{
+  "events": [
+    {
+      "actions": ["metric:int-max:1"],
+      "fields": {
+        "user": "2147483647"
+      },
+      "message": "exact",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:int-max:1"],
+      "fields": {
+        "user": "2147483648"
+      },
+      "message": "overflow",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:int-max:1"],
+      "fields": {
+        "user": "1e100"
+      },
+      "message": "huge",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:int-max:1"],
+      "fields": {
+        "user": "inf"
+      },
+      "message": "infinite",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "2147483646"
+      },
+      "message": "below",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "0x7fffffff"
+      },
+      "message": "invalid",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    }
+  ],
+  "id": "native-int-max",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_int_field_workflow_fixtures",
+  "workflowBytesBase64": "ClIKDm5hdGl2ZS1pbnQtbWF4EjUKAUESMAoBQhIaChgKFAoSEhAKBHVzZXIaCAgDEP////8HEAEaDxINCgdpbnQtbWF4EgAYARIDCgFCGgQaAggE"
+}

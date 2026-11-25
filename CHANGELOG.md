@@ -9,14 +9,20 @@
 
 - Custom commands can delegate to a built-in using a typed `BuiltinCommandRequest`.
   Dump Buffer is supported for direct commands only.
+- Web preview: Stream matching browser logs to `bd tail` using the installation ID.
+- Web preview: Send first-class JavaScript issue reports for handled errors, uncaught exceptions, and unhandled promise rejections.
+- Web preview: Record opt-in DOM wireframes for captured sessions in Timeline.
+- Web preview: Wait for queued workflow metric uploads with `flushMetrics()` before closing short-lived pages.
+- Web preview: Request temporary device codes and report live workflow debugger step counts.
 
 **Changed**
 
 - Direct command handlers can start on dispatch without waiting for a separate server acknowledgement.
+- Web preview: Start opted-in session replay automatically and honor the mobile runtime controls for periodic screen capture.
 
 **Fixed**
 
-- Nothing yet!
+- Web preview: Preserve the device ID across equivalent endpoint URLs and when either browser storage API is unavailable.
 
 ### Android
 

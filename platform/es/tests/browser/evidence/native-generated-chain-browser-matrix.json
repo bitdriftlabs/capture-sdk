@@ -1,0 +1,25 @@
+{
+  "capabilities": ["WF-08", "OUT-01", "BUF-03"],
+  "workflowFixture": "packages/browser/test/fixtures/native-generated-log-chain.json",
+  "fixtureOrigin": "shared-core/bd-workflows/src/workflow_test.rs",
+  "simulatorMode": "POST /__enable-generated-chain",
+  "test": "examples/browser/browser.integration.spec.ts: WF-08/OUT-01 server-delivered native two-hop generated logs trigger metric and capture",
+  "engines": {
+    "chromium": true,
+    "firefox": true,
+    "webkit": true
+  },
+  "assertions": [
+    "two generated-log reinjection hops",
+    "one downstream count metric",
+    "workflow capture contains trigger, derived, derived-again in order",
+    "original session and tab attribution",
+    "three distinct browser event IDs",
+    "matching-only _generate_log_id absent from uploaded fields"
+  ],
+  "fullMatrix": {
+    "passed": 109,
+    "skipped": 5
+  },
+  "verifiedDate": "2026-10-31"
+}

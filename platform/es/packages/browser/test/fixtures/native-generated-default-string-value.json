@@ -1,0 +1,37 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {},
+      "message": "nonempty",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": ["metric:empty:1"],
+      "fields": {},
+      "message": "",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": ["metric:empty:1"],
+      "fields": {},
+      "message": "",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    }
+  ],
+  "id": "native-default-string-value",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_default_string_value_workflow_fixture",
+  "workflowBytesBase64": "ClEKG25hdGl2ZS1kZWZhdWx0LXN0cmluZy12YWx1ZRInCgFBEiIKAUISDgoMCggKBgoECgIIAxABGg0SCwoFZW1wdHkSABgBEgMKAUIaBBoCCAQ="
+}

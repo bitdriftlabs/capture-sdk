@@ -1,0 +1,67 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {},
+      "message": "start",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": ["metric:completed:1"],
+      "fields": {},
+      "message": "finish",
+      "nowMs": 1672531201000,
+      "occurredAtMs": 1672531201000,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "start",
+      "nowMs": 1672531202000,
+      "occurredAtMs": 1672531202000,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "finish",
+      "nowMs": 1672531203001,
+      "occurredAtMs": 1672531203001,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "start",
+      "nowMs": 1672531204000,
+      "occurredAtMs": 1672531204000,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": ["metric:completed:1"],
+      "fields": {},
+      "message": "finish",
+      "nowMs": 1672531204500,
+      "occurredAtMs": 1672531204500,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    }
+  ],
+  "id": "native-duration-limit",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_duration_limit_workflow_fixture",
+  "workflowBytesBase64": "CnsKFW5hdGl2ZS1kdXJhdGlvbi1saW1pdBIfCgFBEhoKAUISFQoTCg8KDQoLCgkIAxIFc3RhcnQQARIzCgFCEi4KAUMSFgoUChAKDgoMCgoIAxIGZmluaXNoEAEaERIPCgljb21wbGV0ZWQSABgBEgMKAUMaAgoAKgMQ6Ac="
+}

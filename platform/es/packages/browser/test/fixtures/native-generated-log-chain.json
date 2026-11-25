@@ -1,0 +1,49 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "generatedLogs": [
+        {
+          "fields": {},
+          "id": "derived-id",
+          "logType": 0,
+          "message": "derived"
+        }
+      ],
+      "message": "trigger",
+      "nowMs": 1672531200000,
+      "runs": [["B"]]
+    },
+    {
+      "actions": [],
+      "generatedLogId": "derived-id",
+      "generatedLogs": [
+        {
+          "fields": {},
+          "id": "second-id",
+          "logType": 0,
+          "message": "derived-again"
+        }
+      ],
+      "message": "derived",
+      "nowMs": 1672531200001,
+      "runs": [["A"], ["C"]]
+    },
+    {
+      "actions": ["metric:chained:1"],
+      "generatedLogId": "second-id",
+      "message": "derived-again",
+      "nowMs": 1672531200002,
+      "runs": [["A"]]
+    },
+    {
+      "actions": [],
+      "message": "derived-again",
+      "nowMs": 1672531200003,
+      "runs": [["A"]]
+    }
+  ],
+  "id": "native-generated-chain",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_generated_log_chain_workflow_fixture",
+  "workflowBytesBase64": "CvsBChZuYXRpdmUtZ2VuZXJhdGVkLWNoYWluEjoKAUESNQoBQhIXChUKEQoPCg0KCwgDEgd0cmlnZ2VyEAEaFyoVCgdkZXJpdmVkGgpkZXJpdmVkLWlkElQKAUISTwoBQxIsCioKJgokEiIKEF9nZW5lcmF0ZV9sb2dfaWQSDggDEgpkZXJpdmVkLWlkEAEaHCoaCg1kZXJpdmVkLWFnYWluGglzZWNvbmQtaWQSRgoBQxJBCgFEEisKKQolCiMSIQoQX2dlbmVyYXRlX2xvZ19pZBINCAMSCXNlY29uZC1pZBABGg8SDQoHY2hhaW5lZBIAGAESAwoBRBoCCgA="
+}

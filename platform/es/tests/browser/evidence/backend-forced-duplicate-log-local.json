@@ -1,0 +1,34 @@
+{
+  "date": "2026-10-31",
+  "scope": {
+    "appId": "browser-demo",
+    "appVersion": "1.0.0",
+    "platform": "web",
+    "sessionId": "71a96292-63ad-4a6f-a215-949ea3ade385",
+    "marker": "web-forced-duplicate-1793453925"
+  },
+  "input": {
+    "uploadIds": [
+      "5ee8ac02-e231-46d0-bdf3-934039c032fa",
+      "fd2bffc3-06f7-43d5-95b9-dcb20ff62b20"
+    ],
+    "originalEventId": "f32d2b90-5a1e-4daf-9769-ea72d7b3f01f",
+    "sameProtobufLogBytes": true,
+    "forcedDifferentUploadIds": true
+  },
+  "expected": {
+    "acceptedUploads": 2,
+    "matchingQueryableTimelineLogs": 1,
+    "eventIdPreserved": true
+  },
+  "observed": {
+    "acceptedUploads": 2,
+    "matchingQueryableTimelineLogs": 1,
+    "eventId": "f32d2b90-5a1e-4daf-9769-ea72d7b3f01f",
+    "webAppVersionDiscoverable": true
+  },
+  "method": "BROWSER_FORCE_DUPLICATE_LOG_DELIVERY=1 on backend-smoke sends the same protobuf log payload twice, replacing only the upload UUID after the first ACK; bd timeline logs hydrates and queries the marker-scoped session.",
+  "backend": "Already-running local universe from the monorepo checkout; WebSocket route through Envoy. No workflow, flag, or service state changed.",
+  "cleanup": "The probe WebSocket closed. Supervisor process identities and Docker container names matched the pre-run baseline; all pre-existing services were preserved.",
+  "limitations": "This forces duplicate downstream delivery with distinct upload IDs. It does not inject a persistent Redis completion-marker failure for a stable upload ID, prove Kafka-once behavior, or establish idempotence of metric, workflow-accounting, or notification side effects."
+}

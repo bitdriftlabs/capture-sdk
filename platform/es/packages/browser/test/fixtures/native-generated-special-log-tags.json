@@ -1,0 +1,85 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {},
+      "level": "debug",
+      "logType": 0,
+      "message": "debug-normal",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:special-tag:1"],
+      "fields": {},
+      "level": "info",
+      "logType": 0,
+      "message": "info-normal",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:special-tag:1"],
+      "fields": {},
+      "level": "debug",
+      "logType": 3,
+      "message": "debug-resource",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "level": "warning",
+      "logType": 0,
+      "message": "warning-normal",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:special-tag:1"],
+      "fields": {},
+      "level": "info",
+      "logType": 3,
+      "message": "info-resource",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "level": "debug",
+      "logType": 8,
+      "message": "debug-span",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    }
+  ],
+  "id": "native-special-log-tags",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_special_log_tag_workflow_fixture",
+  "workflowBytesBase64": "CnoKF25hdGl2ZS1zcGVjaWFsLWxvZy10YWdzElQKAUESTwoBQhI1CjMKLxItChUKExIRCglsb2dfbGV2ZWwaBAgDEAIKFAoSEhAKCGxvZ190eXBlGgQIAxADEAEaExIRCgtzcGVjaWFsLXRhZxIAGAESAwoBQhoEGgIIBA=="
+}

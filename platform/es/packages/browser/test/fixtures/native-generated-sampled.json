@@ -1,0 +1,57 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {},
+      "message": "first",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["A"]],
+      "sampledRoll": 500000,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": ["metric:sampled:1"],
+      "fields": {},
+      "message": "second",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [],
+      "sampledRoll": 499999,
+      "savedFields": []
+    },
+    {
+      "actions": ["metric:sampled:1"],
+      "fields": {},
+      "message": "third",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "fourth",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["A"]],
+      "sampledRoll": 999999,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": ["metric:sampled:1"],
+      "fields": {},
+      "message": "fifth",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [],
+      "sampledRoll": 499999,
+      "savedFields": []
+    }
+  ],
+  "id": "native-sampled",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_sampled_workflow_fixture",
+  "workflowBytesBase64": "CkYKDm5hdGl2ZS1zYW1wbGVkEikKAUESJAoBQhIOCgwKCAoGKgQIoMIeEAEaDxINCgdzYW1wbGVkEgAYARIDCgFCGgQaAggE"
+}
