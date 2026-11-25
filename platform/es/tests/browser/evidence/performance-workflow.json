@@ -1,0 +1,62 @@
+{
+  "measuredAt": "2026-10-30T23:23:54.785Z",
+  "count": 1000,
+  "workflow": true,
+  "bundleBytes": 222279,
+  "results": [
+    {
+      "browser": "chromium",
+      "version": "128.0.6613.18",
+      "startupMs": 3.799999952316284,
+      "loggingMs": 6789.300000011921,
+      "logsPerSecond": 147.29058960397157,
+      "eventLoopDelayP99Ms": 3.699999988079071,
+      "eventLoopDelayMaxMs": 7.799999952316284,
+      "heapBeforeBytes": 10000000,
+      "heapAfterBytes": 10000000,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 747705,
+      "indexedDbWriteTransactions": 1000,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 347890
+    },
+    {
+      "browser": "firefox",
+      "version": "128.0",
+      "startupMs": 36,
+      "loggingMs": 5164,
+      "logsPerSecond": 193.64833462432222,
+      "eventLoopDelayP99Ms": 11,
+      "eventLoopDelayMaxMs": 14,
+      "heapBeforeBytes": null,
+      "heapAfterBytes": null,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 20435212,
+      "indexedDbWriteTransactions": 1000,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 347890
+    },
+    {
+      "browser": "webkit",
+      "version": "18.0",
+      "startupMs": 5.999999999999993,
+      "loggingMs": 2559,
+      "logsPerSecond": 390.77764751856193,
+      "eventLoopDelayP99Ms": 1.0000000000002274,
+      "eventLoopDelayMaxMs": 2,
+      "heapBeforeBytes": null,
+      "heapAfterBytes": null,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 1710172,
+      "indexedDbWriteTransactions": 1000,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 347890
+    }
+  ],
+  "caveats": [
+    "Sequential await log() throughput with a 64-character payload; not a high-concurrency stress result.",
+    "IndexedDB write counts and bytes are API-level log put measurements, not physical disk writes.",
+    "JS heap is reported only where the browser exposes performance.memory and is not a peak-memory measure.",
+    "Storage estimate may be rounded or include browser-specific overhead."
+  ]
+}

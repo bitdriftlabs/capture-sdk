@@ -1,0 +1,42 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "message": "start",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]]
+    },
+    {
+      "actions": ["metric:repeated:1"],
+      "message": "repeat",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"], ["A"]]
+    },
+    {
+      "actions": [],
+      "message": "finish",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"], ["A"]]
+    },
+    {
+      "actions": [],
+      "message": "start",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["A"], ["B"]]
+    },
+    {
+      "actions": ["metric:finished:1"],
+      "message": "finish",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [["A"]]
+    }
+  ],
+  "id": "native-branch-loop",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_branch_loop_workflow_fixture",
+  "workflowBytesBase64": "CqEBChJuYXRpdmUtYnJhbmNoLWxvb3ASHwoBQRIaCgFCEhUKEwoPCg0KCwoJCAMSBXN0YXJ0EAESYQoBQhItCgFBEhYKFAoQCg4KDAoKCAMSBnJlcGVhdBABGhASDgoIcmVwZWF0ZWQSABgBEi0KAUMSFgoUChAKDgoMCgoIAxIGZmluaXNoEAEaEBIOCghmaW5pc2hlZBIAGAESAwoBQxoCCgA="
+}

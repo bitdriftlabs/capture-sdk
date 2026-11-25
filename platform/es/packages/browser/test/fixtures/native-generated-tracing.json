@@ -1,0 +1,51 @@
+{
+  "events": [
+    {
+      "actions": ["startTracing"],
+      "fields": {},
+      "message": "start",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": true
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "unrelated",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"], ["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}], [{}]],
+      "tracingActive": true
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "finish",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": ["startTracing"],
+      "fields": {},
+      "message": "start",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": true
+    }
+  ],
+  "id": "native-tracing",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_tracing_workflow_fixture",
+  "workflowBytesBase64": "CmAKDm5hdGl2ZS10cmFjaW5nEiMKAUESHgoBQhIVChMKDwoNCgsKCQgDEgVzdGFydBABGgIyABIgCgFCEhsKAUMSFgoUChAKDgoMCgoIAxIGZmluaXNoEAESAwoBQxoCCgA="
+}

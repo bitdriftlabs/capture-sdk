@@ -1,0 +1,66 @@
+{
+  "capabilities": [
+    "WF-08",
+    "OUT-01",
+    "BUF-03",
+    "NET-02"
+  ],
+  "configurationSource": "temporary Web-only two-flow workflow delivered by local Loop API",
+  "workflowId": "drLO",
+  "histogramMetricId": "sD0oy_KaFVlbOtL8loTctkUL4cO2lKDj84sXpFZ7FGo",
+  "downstreamCountMetricId": "VOUxMgAh3virpq5VKkglauSbNuk5PAALF8bQOiJNrvo",
+  "sessionId": "afed9be9-cd5f-42d6-8af3-38cf9abd4964",
+  "tabId": "3ea72023-b206-4cff-a4ab-78d2408f9f9e",
+  "marker": "measure-3de83be8-3d6c-4a7a-bec2-9876e62910d1",
+  "browserObservedMetrics": {
+    "histogramMs": 144,
+    "downstreamCount": 1,
+    "uploadAcknowledgements": 2
+  },
+  "timeline": [
+    {
+      "message": "web-reinject-start",
+      "logType": "NORMAL",
+      "eventId": "f124d6f4-5ae2-4ee5-ab92-d91dffabf984",
+      "tabId": "3ea72023-b206-4cff-a4ab-78d2408f9f9e",
+      "durationMs": null
+    },
+    {
+      "message": "web-reinject-end",
+      "logType": "NORMAL",
+      "eventId": "f01d8651-af16-4885-b258-1d2d832f0015",
+      "tabId": "3ea72023-b206-4cff-a4ab-78d2408f9f9e",
+      "durationMs": null
+    },
+    {
+      "message": "web-reinject-span",
+      "logType": "SPAN",
+      "eventId": "f01d8651-af16-4885-b258-1d2d832f0015:generated:0",
+      "tabId": "3ea72023-b206-4cff-a4ab-78d2408f9f9e",
+      "durationMs": "144"
+    }
+  ],
+  "chart": {
+    "web-reinject-count": {
+      "id": "count/VOUxMgAh3virpq5VKkglauSbNuk5PAALF8bQOiJNrvo",
+      "points": [
+        {
+          "timestamp": "2026-10-31T14:37:00.000000000Z",
+          "value": 1.0
+        }
+      ]
+    },
+    "web-reinject-histogram": {
+      "id": "histogram/sD0oy_KaFVlbOtL8loTctkUL4cO2lKDj84sXpFZ7FGo",
+      "points": [
+        {
+          "timestamp": "2026-10-31T14:37:00.000000000Z",
+          "value": 145.54191480610442
+        }
+      ]
+    }
+  },
+  "manualCaptureUsed": false,
+  "taskOwnedWorkflowStoppedAndDeleted": true,
+  "verified": true
+}

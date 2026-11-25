@@ -1,0 +1,47 @@
+{
+  "events": [
+    {
+      "actions": ["metric:started:1"],
+      "fields": {},
+      "message": "start",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "finish",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": ["metric:started:1"],
+      "fields": {},
+      "message": "start",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "finish",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    }
+  ],
+  "id": "native-matched-log-limit",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_matched_log_limit_workflow_fixture",
+  "workflowBytesBase64": "Co0BChhuYXRpdmUtbWF0Y2hlZC1sb2ctbGltaXQSMAoBQRIrCgFCEhUKEwoPCg0KCwoJCAMSBXN0YXJ0EAEaDxINCgdzdGFydGVkEgAYARIyCgFCEi0KAUMSFgoUChAKDgoMCgoIAxIGZmluaXNoEAEaEBIOCghmaW5pc2hlZBIAGAESAwoBQxoCCgAiAggB"
+}

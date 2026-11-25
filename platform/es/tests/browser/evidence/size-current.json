@@ -1,0 +1,66 @@
+{
+  "fullBundle": {
+    "minifiedBytes": 283529,
+    "gzipBytes": 77633,
+    "brotliBytes": 67217
+  },
+  "minifiedContributionBytes": {
+    "protobufRuntime": 69429,
+    "sessions": 3998,
+    "generatedProtos": 70095,
+    "storage": 17943,
+    "transport": 16197,
+    "core": 46709,
+    "workflow": 53317,
+    "bufferRouting": 2636,
+    "filtering": 2675
+  },
+  "standaloneSubsystems": {
+    "workflow": {
+      "minifiedBytes": 36187,
+      "gzipBytes": 10380,
+      "brotliBytes": 9454
+    },
+    "workflowProto": {
+      "minifiedBytes": 125786,
+      "gzipBytes": 35169,
+      "brotliBytes": 31125
+    },
+    "storage": {
+      "minifiedBytes": 93957,
+      "gzipBytes": 25422,
+      "brotliBytes": 22428
+    },
+    "transport": {
+      "minifiedBytes": 137660,
+      "gzipBytes": 38015,
+      "brotliBytes": 33701
+    },
+    "uploader": {
+      "minifiedBytes": 141106,
+      "gzipBytes": 38952,
+      "brotliBytes": 34603
+    },
+    "wire": {
+      "minifiedBytes": 134347,
+      "gzipBytes": 37146,
+      "brotliBytes": 33070
+    },
+    "sessions": {
+      "minifiedBytes": 4017,
+      "gzipBytes": 1380,
+      "brotliBytes": 1202
+    },
+    "bufferRouting": {
+      "minifiedBytes": 97615,
+      "gzipBytes": 27108,
+      "brotliBytes": 23820
+    },
+    "filtering": {
+      "minifiedBytes": 112524,
+      "gzipBytes": 31020,
+      "brotliBytes": 27349
+    }
+  },
+  "note": "Standalone subsystem bundles include shared dependencies; their compressed sizes are not additive."
+}

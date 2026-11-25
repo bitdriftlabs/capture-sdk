@@ -1,0 +1,49 @@
+{
+  "capabilities": ["BUF-04", "BUF-03", "NET-02"],
+  "configurationSource": "local Loop API, existing Web-only browser-demo workflow",
+  "streamActionId": "Gi11wXvPUjGytEn-Tq4-b411oXXCRKrHsszb8RtQwgo",
+  "configuredMaxLogs": 100000,
+  "sdkRevision": "759df03",
+  "appId": "browser-demo",
+  "sessionId": "7748d1dc-5596-4256-85f4-fa22901bde14",
+  "tabId": "f2175436-f605-4198-929c-dfd9e7b5fb53",
+  "marker": "stream-c11f3707-4cf7-4014-a6b4-c25df8706ae4",
+  "sdkDiagnostics": ["metric_upload_acknowledged"],
+  "timeline": [
+    {
+      "message": "stream-c11f3707-4cf7-4014-a6b4-c25df8706ae4-retained",
+      "eventId": "51394e20-4bb7-4307-93e3-b85d38fc8bf7",
+      "tabId": "f2175436-f605-4198-929c-dfd9e7b5fb53",
+      "marker": "stream-c11f3707-4cf7-4014-a6b4-c25df8706ae4",
+      "level": "INFO"
+    },
+    {
+      "message": "trigger",
+      "eventId": "fe96bdb4-5088-41d7-9253-07a30e729248",
+      "tabId": "f2175436-f605-4198-929c-dfd9e7b5fb53",
+      "marker": "stream-c11f3707-4cf7-4014-a6b4-c25df8706ae4",
+      "level": "INFO"
+    },
+    {
+      "message": "stream-c11f3707-4cf7-4014-a6b4-c25df8706ae4-stream-0",
+      "eventId": "550e00ac-f5a3-4849-8639-0127f0c6a1dc",
+      "tabId": "f2175436-f605-4198-929c-dfd9e7b5fb53",
+      "marker": "stream-c11f3707-4cf7-4014-a6b4-c25df8706ae4",
+      "level": "INFO"
+    },
+    {
+      "message": "stream-c11f3707-4cf7-4014-a6b4-c25df8706ae4-stream-1",
+      "eventId": "0fcb6884-6ddc-4a6f-9046-4d514da64299",
+      "tabId": "f2175436-f605-4198-929c-dfd9e7b5fb53",
+      "marker": "stream-c11f3707-4cf7-4014-a6b4-c25df8706ae4",
+      "level": "INFO"
+    }
+  ],
+  "assertions": {
+    "retainedTriggerAndTwoStreamedLogsQueryable": true,
+    "distinctEventIds": true,
+    "originalTabAttribution": true,
+    "captureManifestAcknowledged": true,
+    "finiteBoundaryNotTestedAgainstBackend": true
+  }
+}

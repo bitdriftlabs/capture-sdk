@@ -1,0 +1,29 @@
+{
+  "verifiedAtUtc": "2026-10-31T05:31:07.542Z",
+  "sourceRevision": "fe4b634",
+  "device": "iPhone 16 Pro Simulator",
+  "os": "iOS 18.3",
+  "browser": "Safari",
+  "marker": "ios-current-fe4b634-1031",
+  "screenshot": "ios-safari-current.png",
+  "screenshotStatus": {
+    "connection": "connected",
+    "persistence": "indexeddb",
+    "diagnosticCounts": {}
+  },
+  "uploadId": "e2a19e16-b707-4d00-a6dd-94efcf800cf1",
+  "capturedHistoryLogCount": 4,
+  "sessionId": "ee205ec3-1656-4b11-a121-d27f3dfc3f92",
+  "tabId": "f796a07b-0d75-4252-8ab7-743d80d25647",
+  "logs": [
+    {
+      "message": "safari-smoke-retained",
+      "eventId": "c7a98749-6193-4c29-a34b-bdfd111fd3d0"
+    },
+    {
+      "message": "trigger",
+      "eventId": "82173c0e-ea4e-4549-8a58-2682fd947ed5"
+    }
+  ],
+  "physicalDeviceVerified": false
+}

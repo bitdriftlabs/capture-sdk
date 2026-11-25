@@ -1,0 +1,41 @@
+{
+  "capabilities": ["OUT-03", "BUF-03", "NET-02"],
+  "sessionId": "627ea82a-f691-4158-a249-30b5d050efcc",
+  "uploadId": "6aa20021-daca-47f4-bde5-d75e79aab043",
+  "marker": "span-40f83652-93f4-4379-afda-ba474de1aaf0",
+  "parentId": "16680bf6-db34-4a99-b532-84b2988b2ec4",
+  "childId": "3a6a839a-96d7-4947-9765-b5e089bf1fe2",
+  "timeline": [
+    {
+      "span": "parent",
+      "phase": "start",
+      "eventId": "2bb6f8dc-ca26-4aaf-9e1e-35007811057b",
+      "tabId": "6247402a-ff30-4e0e-aea4-f5b017b28863"
+    },
+    {
+      "span": "child",
+      "phase": "start",
+      "parentSpanId": "16680bf6-db34-4a99-b532-84b2988b2ec4",
+      "eventId": "229d7e84-548b-464a-abcb-c406e3562088",
+      "tabId": "6247402a-ff30-4e0e-aea4-f5b017b28863"
+    },
+    {
+      "span": "child",
+      "phase": "end",
+      "parentSpanId": "16680bf6-db34-4a99-b532-84b2988b2ec4",
+      "result": "success",
+      "durationMs": "0.09999996423721313",
+      "eventId": "6945fb95-c919-41f8-8a56-ac81bd3952ff",
+      "tabId": "6247402a-ff30-4e0e-aea4-f5b017b28863"
+    },
+    {
+      "span": "parent",
+      "phase": "end",
+      "result": "success",
+      "durationMs": "3.199999988079071",
+      "eventId": "9dc72421-734c-4d73-a8a8-a7030fec01ce",
+      "tabId": "6247402a-ff30-4e0e-aea4-f5b017b28863"
+    }
+  ],
+  "verified": true
+}

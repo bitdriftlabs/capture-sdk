@@ -1,0 +1,96 @@
+{
+  "events": [
+    {
+      "actions": ["metric:int-zero:1"],
+      "fields": {
+        "user": "0"
+      },
+      "message": "zero",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:int-zero:1"],
+      "fields": {
+        "user": "0.9"
+      },
+      "message": "positive-fraction",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:int-zero:1"],
+      "fields": {
+        "user": "-0.9"
+      },
+      "message": "negative-fraction",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:int-zero:1"],
+      "fields": {
+        "user": "NaN"
+      },
+      "message": "nan",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": [],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "1.1"
+      },
+      "message": "nonzero",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": " 0"
+      },
+      "message": "whitespace",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "missing",
+      "nowMs": 1672531200600,
+      "occurredAtMs": 1672531200600,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    }
+  ],
+  "id": "native-int-zero",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_int_field_workflow_fixtures",
+  "workflowBytesBase64": "ClAKD25hdGl2ZS1pbnQtemVybxIyCgFBEi0KAUISFgoUChAKDhIMCgR1c2VyGgQIAxAAEAEaEBIOCghpbnQtemVybxIAGAESAwoBQhoEGgIIBA=="
+}

@@ -1,0 +1,97 @@
+{
+  "changedWorkflowBytesBase64": "Cm8KC3JlcGxhY2VtZW50EisKBXN0YXJ0EiIKB3dhaXRpbmcSFwoVChEKDwoNCgsIAxIHbmV3LWhpdBACEigKB3dhaXRpbmcSHQoDZW5kEhYKFAoQCg4KDAoKCAMSBmZpbmlzaBABEgUKA2VuZBoCCgA=",
+  "originalWorkflowBytesBase64": "CmsKC3JlcGxhY2VtZW50EicKBXN0YXJ0Eh4KB3dhaXRpbmcSEwoRCg0KCwoJCgcIAxIDaGl0EAISKAoHd2FpdGluZxIdCgNlbmQSFgoUChAKDgoMCgoIAxIGZmluaXNoEAESBQoDZW5kGgIKAA==",
+  "source": "bd-workflows/src/engine_test.rs::export_browser_configuration_replacement_fixture",
+  "steps": [
+    {
+      "operation": "log:hit",
+      "runs": [
+        [
+          {
+            "counts": [1],
+            "state": "start"
+          }
+        ]
+      ]
+    },
+    {
+      "operation": "config:original",
+      "runs": [
+        [
+          {
+            "counts": [1],
+            "state": "start"
+          }
+        ]
+      ]
+    },
+    {
+      "operation": "log:hit",
+      "runs": [
+        [
+          {
+            "counts": [0],
+            "state": "start"
+          }
+        ],
+        [
+          {
+            "counts": [0],
+            "state": "waiting"
+          }
+        ]
+      ]
+    },
+    {
+      "operation": "config:changed",
+      "runs": []
+    },
+    {
+      "operation": "log:hit",
+      "runs": [
+        [
+          {
+            "counts": [0],
+            "state": "start"
+          }
+        ]
+      ]
+    },
+    {
+      "operation": "log:new-hit",
+      "runs": [
+        [
+          {
+            "counts": [1],
+            "state": "start"
+          }
+        ]
+      ]
+    },
+    {
+      "operation": "log:new-hit",
+      "runs": [
+        [
+          {
+            "counts": [0],
+            "state": "start"
+          }
+        ],
+        [
+          {
+            "counts": [0],
+            "state": "waiting"
+          }
+        ]
+      ]
+    },
+    {
+      "operation": "config:empty",
+      "runs": []
+    },
+    {
+      "operation": "config:original",
+      "runs": []
+    }
+  ]
+}

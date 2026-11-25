@@ -1,0 +1,48 @@
+{
+  "name": "Browser Capture local verification",
+  "flows": [
+    {
+      "exclusive": {},
+      "steps": [
+        {
+          "match_rule": {
+            "match_id": "browser-trigger",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "trigger"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "rule_id": "browser-capture",
+      "flush_rule": { "match_id": "browser-trigger" }
+    },
+    {
+      "rule_id": "browser-count",
+      "metric_chart_rule": {
+        "time_series": [
+          { "count": { "value": { "match_id": "browser-trigger" } } }
+        ]
+      }
+    },
+    {
+      "rule_id": "browser-latency",
+      "metric_chart_rule": {
+        "time_series": [
+          {
+            "histogram": {
+              "value": { "match_id": "browser-trigger", "name": "latency_ms" }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

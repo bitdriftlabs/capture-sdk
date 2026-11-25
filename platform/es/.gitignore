@@ -15,6 +15,7 @@ device_id
 
 # compiled output
 dist
+tests/browser/public/
 tmp
 /out-tsc
 bitdrift-logger-*
@@ -90,6 +91,8 @@ packages/react-native/ios/vendor/
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 
 # Expo
 node_modules/

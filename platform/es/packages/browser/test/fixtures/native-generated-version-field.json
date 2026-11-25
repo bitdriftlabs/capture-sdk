@@ -1,0 +1,89 @@
+{
+  "events": [
+    {
+      "actions": [],
+      "fields": {
+        "user": "1.5.fox"
+      },
+      "message": "greater-text",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": ["metric:version:1"],
+      "fields": {
+        "user": "1.5.fo"
+      },
+      "message": "less-text",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": ["metric:version:1"],
+      "fields": {
+        "user": "1.05.fo"
+      },
+      "message": "zero-padded",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": ["metric:version:1"],
+      "fields": {
+        "user": "1.5.fo.0"
+      },
+      "message": "extra-zero",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": ["metric:version:1"],
+      "fields": {
+        "user": "1.5.1.0"
+      },
+      "message": "mixed",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "2.0"
+      },
+      "message": "later-major",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "unset",
+      "nowMs": 1672531200600,
+      "occurredAtMs": 1672531200600,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    }
+  ],
+  "id": "native-version-field",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_version_field_workflow_fixture",
+  "workflowBytesBase64": "Cl0KFG5hdGl2ZS12ZXJzaW9uLWZpZWxkEjoKAUESNQoBQhIfCh0KGQoXEhUKBHVzZXIiDQgCEgkxLjUuZm9vLjAQARoPEg0KB3ZlcnNpb24SABgBEgMKAUIaBBoCCAQ="
+}

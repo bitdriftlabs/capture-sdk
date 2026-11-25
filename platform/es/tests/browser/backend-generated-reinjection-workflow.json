@@ -1,0 +1,101 @@
+{
+  "name": "Browser generated-log reinjection local verification",
+  "flows": [
+    {
+      "exclusive": {},
+      "steps": [
+        {
+          "match_rule": {
+            "match_id": "web-reinject-start",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "web-reinject-start"
+              }
+            }
+          }
+        },
+        {
+          "match_rule": {
+            "match_id": "web-reinject-end",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "web-reinject-end"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "exclusive": {},
+      "steps": [
+        {
+          "match_rule": {
+            "match_id": "web-reinject-generated",
+            "generic_match": {
+              "and_matcher": {
+                "matchers": [
+                  {
+                    "base_matcher": {
+                      "log_body": true,
+                      "operator": "EQUAL",
+                      "string_value": "web-reinject-span"
+                    }
+                  },
+                  {
+                    "base_matcher": {
+                      "log_field": "_span_type",
+                      "operator": "EQUAL",
+                      "string_value": "end"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "rule_id": "measure_time:web-reinject-duration",
+      "measure_time_rule": {
+        "name": "web-reinject-span",
+        "start_match_id": "web-reinject-start",
+        "end_match_id": "web-reinject-end"
+      }
+    },
+    {
+      "rule_id": "web-reinject-histogram",
+      "metric_chart_rule": {
+        "time_series": [
+          {
+            "histogram": {
+              "value": {
+                "match_id": "measure_time:web-reinject-duration",
+                "measured_time": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "rule_id": "web-reinject-count",
+      "metric_chart_rule": {
+        "time_series": [
+          { "count": { "value": { "match_id": "web-reinject-generated" } } }
+        ]
+      }
+    },
+    {
+      "rule_id": "web-reinject-capture",
+      "flush_rule": { "match_id": "web-reinject-generated" }
+    }
+  ]
+}

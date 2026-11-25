@@ -1,0 +1,77 @@
+{
+  "events": [
+    {
+      "actions": ["metric:json_path:1"],
+      "fields": {
+        "user": "{\"items\":[{\"inner\":\"value\"}]}"
+      },
+      "message": "match",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "{\"items\":[{\"inner\":\"other\"}]}"
+      },
+      "message": "other",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "{\"items\":[]}"
+      },
+      "message": "empty",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    },
+    {
+      "actions": ["metric:json_path:1"],
+      "fields": {
+        "user": "{\"items\":[{\"inner\":\"value\"}],\"items\":[{\"inner\":\"other\"}]}"
+      },
+      "message": "duplicate",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": ["metric:json_path:1"],
+      "fields": {
+        "user": "{\"items\":[{\"inner\":\"value\"}],\"extra\":null}"
+      },
+      "message": "extra",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [],
+      "sampledRoll": 0,
+      "savedFields": []
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "unset",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]]
+    }
+  ],
+  "id": "native-json-path",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_json_path_workflow_fixture",
+  "workflowBytesBase64": "Cm0KEG5hdGl2ZS1qc29uLXBhdGgSTgoBQRJJCgFCEjEKLworCikSJwoEdXNlcjofCAMaBwoFaXRlbXMaAhAAGgcKBWlubmVyEgV2YWx1ZRABGhESDwoJanNvbl9wYXRoEgAYARIDCgFCGgQaAggE"
+}

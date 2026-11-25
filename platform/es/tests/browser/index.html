@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Capture browser SDK demo</title>
+    <style>
+      body {
+        font:
+          16px system-ui,
+          sans-serif;
+        max-width: 44rem;
+        margin: 3rem auto;
+        padding: 0 1rem;
+      }
+      button,
+      a {
+        margin: 0.4rem 0.5rem 0.4rem 0;
+      }
+      pre {
+        background: #f3f3f3;
+        padding: 1rem;
+        overflow: auto;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Capture browser SDK demo</h1>
+    <p>
+      <a href="/?page=second">Navigate in this tab</a>
+      <a href="/?page=child" target="_blank">Open a new tab</a>
+      <a href="/?page=linked" target="_blank" rel="opener">Open with opener</a>
+    </p>
+    <button id="log">Log retained event</button>
+    <button id="trigger">Trigger workflow capture</button>
+    <button id="command-recovery">Start pending workflow command</button>
+    <button id="filter-trigger">Log filtered event</button>
+    <button id="journey-start">Start Sankey path</button>
+    <button id="journey-done">Complete Sankey path</button>
+    <button id="sleep">Sleep SDK</button>
+    <button id="wake">Wake SDK</button>
+    <button id="reinitialize">Initialize again</button>
+    <button id="shutdown">Shut down SDK</button>
+    <button id="refresh">Refresh simulator result</button>
+    <pre id="status">Initializing…</pre>
+    <script type="module" src="/demo.js"></script>
+  </body>
+</html>

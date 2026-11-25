@@ -1,0 +1,39 @@
+{
+  "workflow_id": "uyK9",
+  "query": "last 30m, platform web, app browser-demo, p50",
+  "charts": {
+    "browser-count": [
+      {
+        "id": "count/KJIp_f2xPUyX-n11Bo5YmVXGvA6IlDHmwQT70jII5a4",
+        "labels": [],
+        "non_nan_points": [
+          {
+            "timestamp": "2026-10-30T22:30:00.000000000Z",
+            "value": 1.0
+          },
+          {
+            "timestamp": "2026-10-30T22:56:00.000000000Z",
+            "value": 2.0
+          }
+        ]
+      }
+    ],
+    "browser-latency": [
+      {
+        "id": "histogram/w67GIaa2kWoF1eMC_cTmH6T6ykHrHKrHV7I6hgqmqTk",
+        "labels": [
+          {
+            "name": "percentile",
+            "value": "0.5"
+          }
+        ],
+        "non_nan_points": [
+          {
+            "timestamp": "2026-10-30T22:56:00.000000000Z",
+            "value": 42.11056866554879
+          }
+        ]
+      }
+    ]
+  }
+}
