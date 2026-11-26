@@ -18,8 +18,12 @@ import {
   type FiltersConfiguration,
 } from './generated/bitdrift_public/protobuf/filter/v1/filter_pb.js';
 import { compileLogMatcher } from './workflow-proto.js';
-import { compileRegexReplace } from './browser-regex.js';
-import { matches, type Matcher } from './workflow.js';
+import {
+  compileRegexReplace,
+  finishRegex,
+  type RegexEvaluation,
+} from './browser-regex.js';
+import { evaluateMatcher, type Matcher } from './workflow.js';
 import {
   matchableField,
   type BrowserLog,
@@ -27,7 +31,7 @@ import {
   type FieldValue,
 } from './types.js';
 
-type Transform = (log: BrowserLog) => void;
+type Transform = (log: BrowserLog) => void | RegexEvaluation<void>;
 type Filter = { matcher: Matcher; transforms: Transform[] };
 
 function stringValue(log: BrowserLog, name: string): string | undefined {
@@ -138,38 +142,41 @@ export class FilterChain {
               config.pattern,
               config.substitution,
             );
-            const scrubField = (fields: Fields | undefined, name: string) => {
+            function* scrubField(
+              fields: Fields | undefined,
+              name: string,
+            ): RegexEvaluation<void> {
               const value = fields?.[name];
               if (!fields || typeof value !== 'string') return;
-              assignField(fields, name, scrub.replace(value));
-            };
+              assignField(fields, name, yield* scrub.evaluate(value));
+            }
             switch (config.scrubbingTarget.case) {
               case 'name': {
                 const name = config.scrubbingTarget.value;
                 if (!name) throw new Error('empty browser scrub field name');
-                return (log) => {
-                  scrubField(log.fields, name);
-                  scrubField(log.matchingFields, name);
+                return function* (log) {
+                  yield* scrubField(log.fields, name);
+                  yield* scrubField(log.matchingFields, name);
                 };
               }
               case 'messageBody': {
                 if (!config.scrubbingTarget.value)
                   throw new Error('browser message scrub target must be true');
-                return (log) => {
-                  log.message = scrub.replace(log.message);
+                return function* (log) {
+                  log.message = yield* scrub.evaluate(log.message);
                 };
               }
               case 'globalScrub': {
                 const ignored = new Set(
                   config.scrubbingTarget.value.ignoredFields,
                 );
-                return (log) => {
+                return function* (log) {
                   for (const name of Object.keys(log.fields))
-                    if (!ignored.has(name)) scrubField(log.fields, name);
+                    if (!ignored.has(name)) yield* scrubField(log.fields, name);
                   for (const name of Object.keys(log.matchingFields ?? {}))
                     if (!ignored.has(name))
-                      scrubField(log.matchingFields, name);
-                  log.message = scrub.replace(log.message);
+                      yield* scrubField(log.matchingFields, name);
+                  log.message = yield* scrub.evaluate(log.message);
                 };
               }
               default:
@@ -193,9 +200,20 @@ export class FilterChain {
   }
 
   apply(log: BrowserLog, state: ReadonlyMap<string, string>): void {
+    finishRegex(this.evaluate(log, state));
+  }
+
+  *evaluate(
+    log: BrowserLog,
+    state: ReadonlyMap<string, string>,
+  ): RegexEvaluation<void> {
     for (const filter of this.filters) {
-      if (!matches(log, filter.matcher, undefined, state)) continue;
-      for (const transform of filter.transforms) transform(log);
+      if (!(yield* evaluateMatcher(log, filter.matcher, undefined, state)))
+        continue;
+      for (const transform of filter.transforms) {
+        const evaluation = transform(log);
+        if (evaluation) yield* evaluation;
+      }
     }
   }
 }

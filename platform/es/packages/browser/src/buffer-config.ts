@@ -20,23 +20,32 @@ import {
   type LogMatcher,
 } from './generated/bitdrift_public/protobuf/config/v1/config_pb.js';
 import { matchableField, type BrowserLog } from './types.js';
-import { compileBrowserRegex } from './browser-regex.js';
+import {
+  compileBrowserRegex,
+  finishRegex,
+  regexTest,
+  type RegexEvaluation,
+} from './browser-regex.js';
 
-type Predicate = (log: BrowserLog) => boolean;
+type Predicate = (log: BrowserLog) => RegexEvaluation<boolean>;
 type ConfiguredBuffer = {
   id: string;
   type: BufferConfig_Type;
   matches: Predicate;
 };
 
-function stringMatch(value: string, expected: string, kind: number): boolean {
+function* stringMatch(
+  value: string,
+  expected: string,
+  kind: number,
+): RegexEvaluation<boolean> {
   switch (kind) {
     case LogMatcher_BaseLogMatcher_StringMatchType.EXACT:
       return value === expected;
     case LogMatcher_BaseLogMatcher_StringMatchType.PREFIX:
       return value.startsWith(expected);
     case LogMatcher_BaseLogMatcher_StringMatchType.REGEX:
-      return compileBrowserRegex(expected).test(value);
+      return yield* regexTest(expected, value);
     default:
       throw new Error(`unsupported browser buffer string match: ${kind}`);
   }
@@ -51,7 +60,10 @@ function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
       );
       if (children.length < 2)
         throw new Error('invalid browser buffer AND matcher');
-      return (log) => children.every((child) => child(log));
+      return function* (log) {
+        for (const child of children) if (!(yield* child(log))) return false;
+        return true;
+      };
     }
     case 'orMatcher': {
       const children = matcher.matchType.value.matcher.map((child) =>
@@ -59,17 +71,24 @@ function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
       );
       if (children.length < 2)
         throw new Error('invalid browser buffer OR matcher');
-      return (log) => children.some((child) => child(log));
+      return function* (log) {
+        for (const child of children) if (yield* child(log)) return true;
+        return false;
+      };
     }
     case 'notMatcher': {
       const child = compileMatcher(matcher.matchType.value, depth + 1);
-      return (log) => !child(log);
+      return function* (log) {
+        return !(yield* child(log));
+      };
     }
     case 'baseMatcher': {
       const base = matcher.matchType.value.matchType;
       switch (base.case) {
         case 'anyMatch':
-          return () => true;
+          return function* () {
+            return true;
+          };
         case 'logLevelMatch': {
           const { operator, logLevel } = base.value;
           if (operator < 0 || operator > 4 || logLevel < 0 || logLevel > 5)
@@ -82,7 +101,7 @@ function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
             'error',
             'critical',
           ];
-          return (log) => {
+          return function* (log) {
             const actual = levels.indexOf(log.level);
             switch (operator) {
               case 0:
@@ -107,19 +126,21 @@ function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
           const { tagKey, matchType, matchValue } = base.value;
           if (!tagKey) throw new Error('empty browser buffer tag key');
           if (matchType === 2) compileBrowserRegex(matchValue);
-          return (log) => {
+          return function* (log) {
             const value = matchableField(log, tagKey);
             return (
               value !== undefined &&
               value !== null &&
-              stringMatch(String(value), matchValue, matchType)
+              (yield* stringMatch(String(value), matchValue, matchType))
             );
           };
         }
         case 'typeMatch':
           if (base.value.type !== 0)
             throw new Error('unsupported browser buffer log type');
-          return () => true;
+          return function* () {
+            return true;
+          };
         default:
           throw new Error('empty browser buffer matcher');
       }
@@ -161,7 +182,10 @@ export class BufferRouter {
       return {
         id: buffer.id,
         type: buffer.type,
-        matches: (log: BrowserLog) => filters.some((filter) => filter(log)),
+        *matches(log: BrowserLog): RegexEvaluation<boolean> {
+          for (const filter of filters) if (yield* filter(log)) return true;
+          return false;
+        },
       };
     });
     return new BufferRouter(
@@ -175,9 +199,14 @@ export class BufferRouter {
   }
 
   ids(log: BrowserLog): string[] {
-    return this.buffers
-      .filter((buffer) => buffer.matches(log))
-      .map((buffer) => buffer.id);
+    return finishRegex(this.evaluate(log));
+  }
+
+  *evaluate(log: BrowserLog): RegexEvaluation<string[]> {
+    const ids = [];
+    for (const buffer of this.buffers)
+      if (yield* buffer.matches(log)) ids.push(buffer.id);
+    return ids;
   }
 
   triggerIds(requested: readonly string[]): string[] {

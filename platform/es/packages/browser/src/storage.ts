@@ -48,10 +48,10 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
 function openDatabase(
   name: string,
   version: number,
-  upgrade: (database: IDBDatabase) => void,
+  upgrade: (database: IDBDatabase, transaction: IDBTransaction) => void,
 ): Promise<IDBDatabase> {
   const request = indexedDB.open(name, version);
-  request.onupgradeneeded = () => upgrade(request.result);
+  request.onupgradeneeded = () => upgrade(request.result, request.transaction!);
   return new Promise((resolve, reject) => {
     let blocked = false;
     request.onsuccess = () => {
@@ -184,6 +184,44 @@ function boundedTabState(value: unknown): Array<[string, string]> {
   return value.map(([key, state]) => [key, state]);
 }
 
+const MAX_CAPTURE_MANIFESTS = 64;
+const MAX_CAPTURE_MANIFEST_BYTES = 4 * 1024 * 1024;
+const CAPTURE_MANIFEST_RETENTION_MS = 24 * 60 * 60_000;
+
+function manifestBytes(batch: CaptureBatch): number {
+  const intent = batch.intent;
+  return (
+    512 +
+    2 *
+      (batch.id.length +
+        batch.triggerSessionId.length +
+        (intent?.bufferId.length ?? 0) +
+        (intent?.type === 'explicit' ? intent.id.length : 0)) +
+    batch.eventIds.reduce((sum, id) => sum + 16 + id.length * 2, 0) +
+    (intent?.type === 'workflow'
+      ? intent.actionIds.reduce((sum, id) => sum + 16 + id.length * 2, 0)
+      : 0)
+  );
+}
+
+function visitCursor<T>(
+  request: IDBRequest<IDBCursorWithValue | null>,
+  visit: (value: T, cursor: IDBCursorWithValue) => boolean,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      try {
+        if (cursor && visit(cursor.value as T, cursor)) cursor.continue();
+        else resolve();
+      } catch (error) {
+        reject(error);
+      }
+    };
+  });
+}
+
 const MAX_RETAINED_TAB_STATES = 128;
 const MAX_RETAINED_WORKFLOW_CHECKPOINTS = 128;
 const MAX_PENDING_WORKFLOW_COMMANDS = 1000;
@@ -236,6 +274,7 @@ function claimMetricBatch(
 
 export class MemoryLogStore implements LogStore {
   private readonly logs = new Map<string, BrowserLog>();
+  private logBytes = 0;
   private readonly batches = new Map<string, CaptureBatch>();
   private readonly checkpoints = new Map<string, WorkflowSnapshot>();
   private readonly tabStates = new Map<string, Array<[string, string]>>();
@@ -257,14 +296,23 @@ export class MemoryLogStore implements LogStore {
     private readonly maxPendingMetrics = 1000,
     private readonly maxPendingGeneratedLogs = 1000,
     private readonly maxPendingSankeys = 10,
+    private readonly maxBytes = 2 * 1024 * 1024,
   ) {}
 
   async append(log: BrowserLog): Promise<void> {
+    this.logBytes += log.bytes - (this.logs.get(log.id)?.bytes ?? 0);
     this.logs.set(log.id, log);
     this.prune(log.timestampMs);
   }
 
+  async discardLog(id: string): Promise<void> {
+    this.evict(id);
+  }
+
   private prune(nowMs: number): void {
+    for (const [id, batch] of this.batches)
+      if (batch.createdAtMs < nowMs - CAPTURE_MANIFEST_RETENTION_MS)
+        this.batches.delete(id);
     let protectedIds = new Set(
       [...this.batches.values()].flatMap((batch) => batch.eventIds),
     );
@@ -275,7 +323,7 @@ export class MemoryLogStore implements LogStore {
       )
         this.evict(id);
     }
-    while (this.logs.size > this.maxLogs) {
+    while (this.logs.size > this.maxLogs || this.logBytes > this.maxBytes) {
       const oldestUnprotected = [...this.logs.keys()].find(
         (id) => !protectedIds.has(id),
       );
@@ -311,23 +359,18 @@ export class MemoryLogStore implements LogStore {
     const copy = structuredClone(checkpoint);
     const generatedCopies = structuredClone(generatedLogs);
     if (persistLog) await this.append(log);
-    for (let i = 0; i < captureCount; i += 1) {
+    for (let i = 0; i < Math.min(captureCount, MAX_CAPTURE_MANIFESTS); i += 1) {
       const selected = captureBufferIds?.[i];
-      const batch = await this.capture(log.sessionId, log.timestampMs);
-      batch.intent = captureIntents?.[i];
-      if (selected) {
-        batch.eventIds = capturedEventIds(
-          [...this.logs.values()],
-          selected,
-          this.bufferConfiguration,
-          log.timestampMs - this.retentionMs,
-        );
-        this.batches.set(batch.id, batch);
-      }
+      await this.capture(
+        log.sessionId,
+        log.timestampMs,
+        captureIntents?.[i],
+        selected,
+      );
     }
     if (streamCurrentLog && captureCount === 0) {
       const id = crypto.randomUUID();
-      this.batches.set(id, {
+      this.retainManifest({
         id,
         triggerSessionId: log.sessionId,
         createdAtMs: log.timestampMs,
@@ -480,8 +523,32 @@ export class MemoryLogStore implements LogStore {
   }
 
   private evict(id: string): void {
+    this.logBytes -= this.logs.get(id)?.bytes ?? 0;
     this.logs.delete(id);
     this.processed.delete(id);
+  }
+
+  private retainManifest(batch: CaptureBatch): void {
+    this.batches.set(batch.id, batch);
+    this.pruneManifests(batch.createdAtMs);
+  }
+
+  private pruneManifests(nowMs: number): void {
+    let bytes = 0;
+    let count = 0;
+    for (const [id, batch] of [...this.batches].reverse()) {
+      const size = manifestBytes(batch);
+      if (
+        batch.createdAtMs < nowMs - CAPTURE_MANIFEST_RETENTION_MS ||
+        count >= MAX_CAPTURE_MANIFESTS ||
+        bytes + size > MAX_CAPTURE_MANIFEST_BYTES
+      ) {
+        this.batches.delete(id);
+      } else {
+        count++;
+        bytes += size;
+      }
+    }
   }
 
   async capture(
@@ -506,7 +573,7 @@ export class MemoryLogStore implements LogStore {
       intent,
       status: 'pending',
     };
-    this.batches.set(batch.id, batch);
+    this.retainManifest(batch);
     if (checkpointKey && checkpoint)
       this.checkpoints.set(checkpointKey, structuredClone(checkpoint));
     return batch;
@@ -524,6 +591,7 @@ export class MemoryLogStore implements LogStore {
     nowMs: number,
     leaseMs: number,
   ): Promise<CaptureBatch | undefined> {
+    this.pruneManifests(nowMs);
     for (const batch of this.batches.values()) {
       if (batch.status === 'pending' || (batch.leaseUntilMs ?? 0) <= nowMs) {
         batch.status = 'claimed';
@@ -634,6 +702,8 @@ export class MemoryLogStore implements LogStore {
 
 /** One same-origin database per app and endpoint. Capture selection and claims are transactions. */
 export class IndexedDbLogStore implements LogStore {
+  private nextAgePruneAt = 0;
+  private nextManifestExpiryCheck = 0;
   private constructor(
     private readonly database: IDBDatabase,
     private readonly maxStoredBytes: number,
@@ -653,14 +723,17 @@ export class IndexedDbLogStore implements LogStore {
   ): Promise<IndexedDbLogStore> {
     const database = await openDatabase(
       `bitdrift-browser-${namespace}`,
-      8,
-      (db) => {
+      9,
+      (db, transaction) => {
         if (!db.objectStoreNames.contains('logs')) {
           const logs = db.createObjectStore('logs', { keyPath: 'id' });
           logs.createIndex('time', 'timestampMs');
         }
         if (!db.objectStoreNames.contains('captures'))
           db.createObjectStore('captures', { keyPath: 'id' });
+        const captures = transaction.objectStore('captures');
+        if (!captures.indexNames.contains('createdAt'))
+          captures.createIndex('createdAt', 'createdAtMs');
         if (!db.objectStoreNames.contains('configuration'))
           db.createObjectStore('configuration', { keyPath: 'key' });
         if (!db.objectStoreNames.contains('workflowState'))
@@ -688,7 +761,14 @@ export class IndexedDbLogStore implements LogStore {
       maxPendingSankeys,
     );
     try {
-      await store.pruneWorkflowState(Date.now());
+      const now = Date.now();
+      const tx = database.transaction(
+        ['captures', 'configuration'],
+        'readwrite',
+      );
+      await store.manifestTotal(tx);
+      await transactionDone(tx);
+      await store.pruneWorkflowState(now);
       return store;
     } catch (error) {
       database.close();
@@ -781,6 +861,25 @@ export class IndexedDbLogStore implements LogStore {
     await transactionDone(tx);
   }
 
+  async discardLog(id: string): Promise<void> {
+    const tx = this.database.transaction(
+      ['logs', 'workflowProcessed', 'configuration'],
+      'readwrite',
+    );
+    const logs = tx.objectStore('logs');
+    const log = (await requestResult(logs.get(id))) as BrowserLog | undefined;
+    if (log) {
+      const metadata = tx.objectStore('configuration');
+      const saved = (await requestResult(metadata.get('retainedLogBytes'))) as
+        | { key: string; total: number }
+        | undefined;
+      logs.delete(id);
+      tx.objectStore('workflowProcessed').delete(id);
+      if (saved) metadata.put({ ...saved, total: saved.total - log.bytes });
+    }
+    await transactionDone(tx);
+  }
+
   async commitWorkflowEvent(
     log: BrowserLog,
     checkpointKey: string,
@@ -822,6 +921,7 @@ export class IndexedDbLogStore implements LogStore {
           )
         : undefined;
       if (persistLog) logs.put(log);
+      const newCaptures: CaptureBatch[] = [];
       if (captureCount > 0) {
         const rows = await requestResult(
           logs.index('time').getAll() as IDBRequest<BrowserLog[]>,
@@ -831,7 +931,11 @@ export class IndexedDbLogStore implements LogStore {
             { key: string; bytes: Uint8Array } | undefined
           >,
         );
-        for (let i = 0; i < captureCount; i += 1) {
+        for (
+          let i = 0;
+          i < Math.min(captureCount, MAX_CAPTURE_MANIFESTS);
+          i += 1
+        ) {
           const batch: CaptureBatch = {
             id: crypto.randomUUID(),
             triggerSessionId: log.sessionId,
@@ -845,7 +949,7 @@ export class IndexedDbLogStore implements LogStore {
             intent: captureIntents?.[i],
             status: 'pending',
           };
-          tx.objectStore('captures').put(batch);
+          newCaptures.push(batch);
         }
       }
       if (streamCurrentLog && captureCount === 0) {
@@ -856,8 +960,10 @@ export class IndexedDbLogStore implements LogStore {
           eventIds: [log.id],
           status: 'pending',
         };
-        tx.objectStore('captures').put(batch);
+        newCaptures.push(batch);
       }
+      if (newCaptures.length)
+        await this.putManifests(tx, newCaptures, log.timestampMs);
       tx.objectStore('workflowState').put({
         key: checkpointKey,
         savedAtMs: Date.now(),
@@ -1176,6 +1282,7 @@ export class IndexedDbLogStore implements LogStore {
     tx: IDBTransaction,
     nowMs: number,
     byteDelta: number,
+    forceAge = false,
   ): Promise<void> {
     const metadata = tx.objectStore('configuration');
     const stored = await requestResult(
@@ -1184,66 +1291,184 @@ export class IndexedDbLogStore implements LogStore {
       >,
     );
     const logs = tx.objectStore('logs');
-    const total =
-      stored && Number.isSafeInteger(stored.total) && stored.total >= 0
-        ? stored.total + byteDelta
-        : (
-            await requestResult(logs.getAll() as IDBRequest<BrowserLog[]>)
-          ).reduce((sum, row) => sum + row.bytes, 0);
-    const oldest = await requestResult(
-      logs.index('time').openCursor() as IDBRequest<IDBCursorWithValue | null>,
-    );
-    const retainedBytes =
-      total > this.maxStoredBytes ||
-      (oldest !== null &&
-        (oldest.value as BrowserLog).timestampMs < nowMs - this.retentionMs)
-        ? await this.prune(tx, nowMs)
-        : total;
-    metadata.put({ key: 'retainedLogBytes', total: retainedBytes });
+    let total = 0;
+    if (stored && Number.isSafeInteger(stored.total) && stored.total >= 0)
+      total = stored.total + byteDelta;
+    else
+      await visitCursor<BrowserLog>(logs.openCursor(), (log) => {
+        total += log.bytes;
+        return true;
+      });
+
+    if (nowMs >= this.nextManifestExpiryCheck) {
+      await this.expireManifests(tx, nowMs);
+      this.nextManifestExpiryCheck = nowMs + 60_000;
+    }
+    const cutoff = nowMs - this.retentionMs;
+    const oldest =
+      forceAge || nowMs >= this.nextAgePruneAt
+        ? await requestResult(logs.index('time').openKeyCursor())
+        : null;
+    if (total > this.maxStoredBytes || (oldest && Number(oldest.key) < cutoff))
+      total = await this.prune(tx, total, cutoff, byteDelta);
+    if (oldest)
+      this.nextAgePruneAt = nowMs + Math.min(60_000, this.retentionMs);
+    metadata.put({ key: 'retainedLogBytes', total });
   }
 
-  private async prune(tx: IDBTransaction, nowMs: number): Promise<number> {
-    const index = tx.objectStore('logs').index('time');
-    const rows = await requestResult(
-      index.getAll() as IDBRequest<BrowserLog[]>,
-    );
-    const captures = await requestResult(
-      tx.objectStore('captures').getAll() as IDBRequest<CaptureBatch[]>,
-    );
-    let total = rows.reduce((sum, row) => sum + row.bytes, 0);
-    const protectedIds = new Set(captures.flatMap((batch) => batch.eventIds));
-    for (const row of rows) {
-      if (protectedIds.has(row.id)) continue;
-      if (
-        row.timestampMs >= nowMs - this.retentionMs &&
-        total <= this.maxStoredBytes
-      )
-        continue;
-      tx.objectStore('logs').delete(row.id);
-      tx.objectStore('workflowProcessed').delete(row.id);
-      total -= row.bytes;
+  private async prune(
+    tx: IDBTransaction,
+    total: number,
+    cutoff: number,
+    byteDelta: number,
+  ): Promise<number> {
+    const logs = tx.objectStore('logs');
+    const manifests = tx.objectStore('captures');
+    const processed = tx.objectStore('workflowProcessed');
+    const captures = (await requestResult(
+      manifests.index('createdAt').getAll(),
+    )) as CaptureBatch[];
+    const references = new Map<string, number>();
+    for (const batch of captures)
+      for (const id of batch.eventIds)
+        references.set(id, (references.get(id) ?? 0) + 1);
+    const target =
+      total > this.maxStoredBytes
+        ? Math.min(
+            this.maxStoredBytes,
+            Math.max(byteDelta, Math.floor(this.maxStoredBytes * 0.9)),
+          )
+        : this.maxStoredBytes;
+    const request = logs.index('time').openKeyCursor();
+    for (
+      let cursor = await requestResult(request);
+      cursor;
+      cursor = await requestResult(request)
+    ) {
+      if (total <= target && Number(cursor.key) >= cutoff) break;
+      const id = String(cursor.primaryKey);
+      if (!references.has(id)) {
+        const log = (await requestResult(logs.get(id))) as BrowserLog;
+        logs.delete(id);
+        processed.delete(id);
+        total -= log.bytes;
+      }
+      cursor.continue();
     }
-    const remainingCaptures = [...captures].sort(
-      (a, b) => a.createdAtMs - b.createdAtMs,
-    );
-    const removed = new Set<string>();
-    while (total > this.maxStoredBytes && remainingCaptures.length) {
-      const capture = remainingCaptures.shift()!;
-      tx.objectStore('captures').delete(capture.id);
-      for (const id of capture.eventIds) {
-        if (removed.has(id)) continue;
-        if (remainingCaptures.some((other) => other.eventIds.includes(id)))
-          continue;
-        const row = rows.find((item) => item.id === id);
-        if (row) {
-          tx.objectStore('logs').delete(id);
-          tx.objectStore('workflowProcessed').delete(id);
-          total -= row.bytes;
-          removed.add(id);
+    // Retire oldest captures only after uncaptured rows have been exhausted.
+    let removedBytes = 0;
+    for (const batch of captures) {
+      if (total <= target) break;
+      manifests.delete(batch.id);
+      removedBytes += manifestBytes(batch);
+      for (const id of batch.eventIds) {
+        const count = references.get(id)! - 1;
+        references.set(id, count);
+        if (count) continue;
+        const log = (await requestResult(logs.get(id))) as
+          | BrowserLog
+          | undefined;
+        if (log) {
+          logs.delete(id);
+          processed.delete(id);
+          total -= log.bytes;
         }
       }
     }
+    if (removedBytes)
+      this.saveManifestTotal(tx, (await this.manifestTotal(tx)) - removedBytes);
     return total;
+  }
+
+  private async expireManifests(
+    tx: IDBTransaction,
+    nowMs: number,
+  ): Promise<void> {
+    const store = tx.objectStore('captures');
+    const expired = IDBKeyRange.upperBound(
+      nowMs - CAPTURE_MANIFEST_RETENTION_MS,
+      true,
+    );
+    if (!(await requestResult(store.index('createdAt').count(expired)))) return;
+    let bytes = await this.manifestTotal(tx);
+    await visitCursor<CaptureBatch>(
+      store.index('createdAt').openCursor(expired),
+      (batch, cursor) => {
+        bytes -= manifestBytes(batch);
+        cursor.delete();
+        return true;
+      },
+    );
+    this.saveManifestTotal(tx, bytes);
+  }
+
+  private saveManifestTotal(tx: IDBTransaction, total: number): void {
+    tx.objectStore('configuration').put({ key: 'captureManifestBytes', total });
+  }
+
+  private async manifestTotal(tx: IDBTransaction): Promise<number> {
+    const saved = (await requestResult(
+      tx.objectStore('configuration').get('captureManifestBytes'),
+    )) as { total: number } | undefined;
+    if (saved && Number.isSafeInteger(saved.total) && saved.total >= 0)
+      return saved.total;
+    // A preview database may contain an arbitrary number of old manifests.
+    // Visit one at a time and keep only the newest rows that fit.
+    const store = tx.objectStore('captures');
+    let bytes = 0;
+    let count = 0;
+    await visitCursor<CaptureBatch>(
+      store.index('createdAt').openCursor(null, 'prev'),
+      (batch, cursor) => {
+        const size = manifestBytes(batch);
+        if (
+          count >= MAX_CAPTURE_MANIFESTS ||
+          bytes + size > MAX_CAPTURE_MANIFEST_BYTES
+        )
+          cursor.delete();
+        else {
+          bytes += size;
+          count++;
+        }
+        return true;
+      },
+    );
+    this.saveManifestTotal(tx, bytes);
+    return bytes;
+  }
+
+  private async putManifests(
+    tx: IDBTransaction,
+    batches: CaptureBatch[],
+    nowMs: number,
+  ): Promise<void> {
+    const store = tx.objectStore('captures');
+    await this.expireManifests(tx, nowMs);
+    let bytes = await this.manifestTotal(tx);
+    let count = await requestResult(store.count());
+    for (const batch of batches) {
+      const size = manifestBytes(batch);
+      if (size > MAX_CAPTURE_MANIFEST_BYTES) continue;
+      await requestResult(store.put(batch));
+      bytes += size;
+      count++;
+    }
+    if (count > MAX_CAPTURE_MANIFESTS || bytes > MAX_CAPTURE_MANIFEST_BYTES)
+      await visitCursor<CaptureBatch>(
+        store.index('createdAt').openCursor(),
+        (batch, cursor) => {
+          if (
+            count <= MAX_CAPTURE_MANIFESTS &&
+            bytes <= MAX_CAPTURE_MANIFEST_BYTES
+          )
+            return false;
+          bytes -= manifestBytes(batch);
+          count--;
+          cursor.delete();
+          return true;
+        },
+      );
+    this.saveManifestTotal(tx, bytes);
   }
 
   async capture(
@@ -1265,7 +1490,7 @@ export class IndexedDbLogStore implements LogStore {
       'readwrite',
       { durability: 'strict' },
     );
-    await this.pruneIfNeeded(tx, nowMs, 0);
+    await this.pruneIfNeeded(tx, nowMs, 0, true);
     const logs = await requestResult(
       tx.objectStore('logs').index('time').getAll() as IDBRequest<BrowserLog[]>,
     );
@@ -1287,7 +1512,7 @@ export class IndexedDbLogStore implements LogStore {
       intent,
       status: 'pending',
     };
-    tx.objectStore('captures').put(batch);
+    await this.putManifests(tx, [batch], nowMs);
     if (checkpointKey && checkpoint)
       tx.objectStore('workflowState').put({
         key: checkpointKey,
@@ -1315,27 +1540,44 @@ export class IndexedDbLogStore implements LogStore {
     nowMs: number,
     leaseMs: number,
   ): Promise<CaptureBatch | undefined> {
-    const tx = this.database.transaction('captures', 'readwrite');
+    const tx = this.database.transaction(
+      ['captures', 'configuration'],
+      'readwrite',
+    );
     const store = tx.objectStore('captures');
-    const all = await requestResult(
-      store.getAll() as IDBRequest<CaptureBatch[]>,
+    await this.expireManifests(tx, nowMs);
+    let claimed: CaptureBatch | undefined;
+    await visitCursor<CaptureBatch>(
+      store.index('createdAt').openCursor(),
+      (batch, cursor) => {
+        if (batch.status !== 'pending' && (batch.leaseUntilMs ?? 0) > nowMs)
+          return true;
+        batch.status = 'claimed';
+        batch.claimedBy = owner;
+        batch.leaseUntilMs = nowMs + leaseMs;
+        cursor.update(batch);
+        claimed = batch;
+        return false;
+      },
     );
-    const batch = all.find(
-      (item) => item.status === 'pending' || (item.leaseUntilMs ?? 0) <= nowMs,
-    );
-    if (batch) {
-      batch.status = 'claimed';
-      batch.claimedBy = owner;
-      batch.leaseUntilMs = nowMs + leaseMs;
-      store.put(batch);
-    }
     await transactionDone(tx);
-    return batch;
+    return claimed;
   }
 
   async acknowledge(batchId: string): Promise<void> {
-    const tx = this.database.transaction('captures', 'readwrite');
-    tx.objectStore('captures').delete(batchId);
+    const tx = this.database.transaction(
+      ['captures', 'configuration'],
+      'readwrite',
+    );
+    const store = tx.objectStore('captures');
+    const bytes = await this.manifestTotal(tx);
+    const batch = (await requestResult(store.get(batchId))) as
+      | CaptureBatch
+      | undefined;
+    if (batch) {
+      store.delete(batchId);
+      this.saveManifestTotal(tx, bytes - manifestBytes(batch));
+    }
     await transactionDone(tx);
   }
 

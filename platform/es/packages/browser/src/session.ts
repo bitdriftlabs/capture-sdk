@@ -58,7 +58,10 @@ export class TabSession {
     );
   };
   private readonly onPageHide = () => this.persist(true);
-  private readonly onPageShow = () => this.activity();
+  private readonly onPageShow = (event: PageTransitionEvent) => {
+    this.activity();
+    if (event?.persisted) this.persist();
+  };
 
   private constructor(
     namespace: string,
@@ -106,6 +109,7 @@ export class TabSession {
     // A proven handoff represents navigation or reload activity. Reconcile an
     // already-expired session first, then start the new document's activity.
     this.activity();
+    this.persist();
     if (!saved) onSessionChanged?.(this.current);
   }
 
@@ -257,7 +261,6 @@ export class TabSession {
   activity(nowMs = Date.now()): void {
     this.rotateIfExpired(nowMs);
     this.lastActivityMs = nowMs;
-    this.persist();
   }
 
   rotateIfExpired(nowMs = Date.now()): void {
@@ -274,29 +277,30 @@ export class TabSession {
     this.predecessor = previous;
     this.parent = undefined;
     this.lastActivityMs = nowMs;
-    this.persist();
     this.onSessionChanged?.(this.current, previous);
     return this.current;
   }
 
   private persist(handoff = false): void {
-    const keys =
-      navigation()
-        ?.entries()
-        .map((entry) => entry.key) ?? [];
-    if (!keys.length && navigation()?.currentEntry?.key)
-      keys.push(navigation()!.currentEntry!.key);
-    const value: SavedSession = {
-      sessionId: this.current,
-      tabId: this.tabId,
-      commandOwnerId: this.commandOwnerId,
-      lastActivityMs: this.lastActivityMs,
-      historyKeys: keys,
-      handoffDocumentId: handoff ? this.documentId : undefined,
-      previousSessionId: this.predecessor,
-      parentSessionId: this.parent,
-    };
     try {
+      const keys = new Set<string>();
+      if (handoff) {
+        const nav = navigation();
+        const currentKey = nav?.currentEntry?.key;
+        if (currentKey) keys.add(currentKey);
+        for (const entry of nav?.entries().slice(-127) ?? [])
+          keys.add(entry.key);
+      }
+      const value: SavedSession = {
+        sessionId: this.current,
+        tabId: this.tabId,
+        commandOwnerId: this.commandOwnerId,
+        lastActivityMs: this.lastActivityMs,
+        historyKeys: [...keys],
+        handoffDocumentId: handoff ? this.documentId : undefined,
+        previousSessionId: this.predecessor,
+        parentSessionId: this.parent,
+      };
       sessionStorage.setItem(this.key, JSON.stringify(value));
     } catch {
       /* Best effort. */
