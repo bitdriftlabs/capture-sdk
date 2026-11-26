@@ -26,6 +26,8 @@
 - Web preview: Request strict IndexedDB durability for captures and retry aborted capture writes once.
 - Web preview: Run configured regexes in a time-limited worker, bound log and capture queues, and reduce host-page work during input, idle upload, and replay.
 - Web preview: Isolate regex failures to the affected routing or workflow decision and support a same-origin worker under strict CSP. Bound capture writes before admission, preserve pending captures during pruning, and recover unsent claims after reconnect. Avoid repeated field snapshots and unnecessary replay layout reads.
+- Web preview: Recheck retained logs after filtering, keep backlog redaction moving past incompatible buffer tags, and avoid repeated IndexedDB scans when pending captures fill storage.
+- Web preview: Retire captures with unencodable records so later uploads can proceed, give hosted regex workers a separate startup deadline, and bound shutdown while detaching host activity listeners.
 
 ### Android
 

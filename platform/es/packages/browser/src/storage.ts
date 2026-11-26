@@ -360,6 +360,23 @@ function claimMetricBatch(
   return batch;
 }
 
+function matchesLease(
+  row:
+    | CaptureBatch
+    | MetricOutput
+    | SankeyOutput
+    | IssueReportOutput
+    | undefined,
+  claim: UploadLease,
+): row is CaptureBatch | MetricOutput | SankeyOutput | IssueReportOutput {
+  return (
+    row !== undefined &&
+    claim.leaseUntilMs !== undefined &&
+    row.leaseUntilMs === claim.leaseUntilMs &&
+    ('claimedBy' in row ? row.claimedBy : undefined) === claim.claimedBy
+  );
+}
+
 function clearLease(
   row:
     | CaptureBatch
@@ -369,13 +386,7 @@ function clearLease(
     | undefined,
   claim: UploadLease,
 ): boolean {
-  if (
-    !row ||
-    claim.leaseUntilMs === undefined ||
-    row.leaseUntilMs !== claim.leaseUntilMs ||
-    ('claimedBy' in row ? row.claimedBy : undefined) !== claim.claimedBy
-  )
-    return false;
+  if (!matchesLease(row, claim)) return false;
   if ('status' in row) row.status = 'pending';
   if ('claimedBy' in row) delete row.claimedBy;
   delete row.leaseUntilMs;
@@ -569,7 +580,8 @@ export class MemoryLogStore implements LogStore {
         (a, b) =>
           (a.order ?? a.timestampMs * 1000) -
             (b.order ?? b.timestampMs * 1000) || a.id.localeCompare(b.id),
-      );
+      )
+      .map((log) => structuredClone(log));
   }
 
   async loadWorkflowCheckpoint(
@@ -732,6 +744,13 @@ export class MemoryLogStore implements LogStore {
     for (const claim of claims) clearLease(rows.get(claim.id), claim);
   }
 
+  async discardClaimedCapture(claim: UploadLease): Promise<boolean> {
+    return (
+      matchesLease(this.batches.get(claim.id), claim) &&
+      this.batches.delete(claim.id)
+    );
+  }
+
   async acknowledge(batchId: string): Promise<void> {
     this.batches.delete(batchId);
   }
@@ -829,10 +848,17 @@ export class MemoryLogStore implements LogStore {
   }
 }
 
+type RetainedLogTotal = { total: number; protectedRevision?: string };
+type ManifestTotal = { total: number; revision?: string };
+
 /** One same-origin database per app and endpoint. Capture selection and claims are transactions. */
 export class IndexedDbLogStore implements LogStore {
   private nextAgePruneAt = 0;
   private nextManifestExpiryCheck = 0;
+  private protectedLogIds?: {
+    revision: string;
+    ids: ReadonlyMap<string, number>;
+  };
   private constructor(
     private readonly database: IDBDatabase,
     private readonly maxStoredBytes: number,
@@ -986,6 +1012,8 @@ export class IndexedDbLogStore implements LogStore {
       tx,
       storedAtMs,
       log.bytes - (previous?.bytes ?? 0),
+      false,
+      previous ? undefined : log.id,
     );
     await transactionDone(tx);
   }
@@ -1170,6 +1198,8 @@ export class IndexedDbLogStore implements LogStore {
         tx,
         captureQueuedAtMs,
         persistLog ? log.bytes - (previous?.bytes ?? 0) : 0,
+        false,
+        persistLog && !previous ? log.id : undefined,
       );
       await transactionDone(tx);
       return {
@@ -1402,11 +1432,12 @@ export class IndexedDbLogStore implements LogStore {
     nowMs: number,
     byteDelta: number,
     forceAge = false,
+    insertedId?: string,
   ): Promise<void> {
     const metadata = tx.objectStore('configuration');
     const stored = await requestResult(
       metadata.get('retainedLogBytes') as IDBRequest<
-        { key: string; total: number } | undefined
+        RetainedLogTotal | undefined
       >,
     );
     const logs = tx.objectStore('logs');
@@ -1428,11 +1459,45 @@ export class IndexedDbLogStore implements LogStore {
       forceAge || nowMs >= this.nextAgePruneAt
         ? await requestResult(logs.index('time').openKeyCursor())
         : null;
-    if (total > this.maxStoredBytes || (oldest && Number(oldest.key) < cutoff))
-      total = await this.prune(tx, total, cutoff, byteDelta);
+    let protectedRevision: string | undefined;
+    const ageDue = !!oldest && Number(oldest.key) < cutoff;
+    const cached = this.protectedLogIds;
+    if (
+      total > this.maxStoredBytes &&
+      byteDelta > 0 &&
+      total - byteDelta <= this.maxStoredBytes &&
+      insertedId !== undefined &&
+      cached &&
+      stored?.protectedRevision === cached.revision &&
+      !cached.ids.has(insertedId) &&
+      !ageDue &&
+      cached.revision === (await this.readManifestTotal(tx))?.revision
+    ) {
+      // The last scan proved all prior rows are protected. Only the
+      // newly inserted, unreferenced row can relieve this pressure.
+      logs.delete(insertedId);
+      tx.objectStore('workflowProcessed').delete(insertedId);
+      total -= byteDelta;
+      protectedRevision = cached.revision;
+    } else if (total > this.maxStoredBytes || ageDue) {
+      const result = await this.prune(tx, total, cutoff, byteDelta);
+      total = result.total;
+      if (result.allProtected) {
+        const manifest = await this.readManifestTotal(tx);
+        if (manifest) {
+          protectedRevision =
+            manifest.revision ?? this.saveManifestTotal(tx, manifest.total);
+          this.protectedLogIds = {
+            revision: protectedRevision,
+            ids: result.allProtected,
+          };
+        }
+      }
+    }
     if (oldest)
       this.nextAgePruneAt = nowMs + Math.min(60_000, this.retentionMs);
-    metadata.put({ key: 'retainedLogBytes', total });
+    if (!protectedRevision) this.protectedLogIds = undefined;
+    metadata.put({ key: 'retainedLogBytes', total, protectedRevision });
   }
 
   private async prune(
@@ -1440,7 +1505,7 @@ export class IndexedDbLogStore implements LogStore {
     total: number,
     cutoff: number,
     byteDelta: number,
-  ): Promise<number> {
+  ): Promise<{ total: number; allProtected?: Map<string, number> }> {
     const logs = tx.objectStore('logs');
     const manifests = tx.objectStore('captures');
     const processed = tx.objectStore('workflowProcessed');
@@ -1459,11 +1524,8 @@ export class IndexedDbLogStore implements LogStore {
           )
         : this.maxStoredBytes;
     const request = logs.index('time').openKeyCursor();
-    for (
-      let cursor = await requestResult(request);
-      cursor;
-      cursor = await requestResult(request)
-    ) {
+    let cursor = await requestResult(request);
+    for (; cursor; cursor = await requestResult(request)) {
       if (total <= target && Number(cursor.key) >= cutoff) break;
       const id = String(cursor.primaryKey);
       if (!references.has(id)) {
@@ -1496,7 +1558,10 @@ export class IndexedDbLogStore implements LogStore {
     }
     if (removedBytes)
       this.saveManifestTotal(tx, (await this.manifestTotal(tx)) - removedBytes);
-    return total;
+    return {
+      total,
+      allProtected: !cursor && !removedBytes ? references : undefined,
+    };
   }
 
   private async expireManifests(
@@ -1521,16 +1586,30 @@ export class IndexedDbLogStore implements LogStore {
     this.saveManifestTotal(tx, bytes);
   }
 
-  private saveManifestTotal(tx: IDBTransaction, total: number): void {
-    tx.objectStore('configuration').put({ key: 'captureManifestBytes', total });
+  private saveManifestTotal(tx: IDBTransaction, total: number): string {
+    const revision = crypto.randomUUID();
+    tx.objectStore('configuration').put({
+      key: 'captureManifestBytes',
+      total,
+      revision,
+    });
+    return revision;
+  }
+
+  private readManifestTotal(
+    tx: IDBTransaction,
+  ): Promise<ManifestTotal | undefined> {
+    return requestResult(
+      tx.objectStore('configuration').get('captureManifestBytes'),
+    );
   }
 
   private async manifestTotal(tx: IDBTransaction): Promise<number> {
-    const saved = (await requestResult(
-      tx.objectStore('configuration').get('captureManifestBytes'),
-    )) as { total: number } | undefined;
-    if (saved && Number.isSafeInteger(saved.total) && saved.total >= 0)
+    const saved = await this.readManifestTotal(tx);
+    if (saved && Number.isSafeInteger(saved.total) && saved.total >= 0) {
+      if (!saved.revision) this.saveManifestTotal(tx, saved.total);
       return saved.total;
+    }
     // A preview database may contain an arbitrary number of old manifests.
     // Visit one at a time and keep only the newest rows that fit.
     const store = tx.objectStore('captures');
@@ -1694,7 +1773,18 @@ export class IndexedDbLogStore implements LogStore {
     await transactionDone(tx);
   }
 
+  async discardClaimedCapture(claim: UploadLease): Promise<boolean> {
+    return this.deleteCapture(claim.id, claim);
+  }
+
   async acknowledge(batchId: string): Promise<void> {
+    await this.deleteCapture(batchId);
+  }
+
+  private async deleteCapture(
+    batchId: string,
+    claim?: UploadLease,
+  ): Promise<boolean> {
     const tx = this.database.transaction(
       ['captures', 'configuration'],
       'readwrite',
@@ -1704,11 +1794,13 @@ export class IndexedDbLogStore implements LogStore {
     const batch = (await requestResult(store.get(batchId))) as
       | CaptureBatch
       | undefined;
-    if (batch) {
+    const deleted = !!batch && (!claim || matchesLease(batch, claim));
+    if (batch && deleted) {
       store.delete(batchId);
       this.saveManifestTotal(tx, bytes - manifestBytes(batch));
     }
     await transactionDone(tx);
+    return deleted;
   }
 
   async hasPendingMetrics(): Promise<boolean> {

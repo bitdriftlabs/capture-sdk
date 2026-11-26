@@ -14,10 +14,13 @@ import {
   WorkflowProto,
 } from '../src/index.js';
 import { BufferRouter } from '../src/buffer-config.js';
+import { RegexWorker, regexTest } from '../src/browser-regex.js';
+import type { ApiRequest } from '../src/generated/bitdrift_public/protobuf/client/v1/api_pb.js';
 import { BufferConfigListSchema } from '../src/generated/bitdrift_public/protobuf/config/v1/config_pb.js';
 import { captureReplayFrame } from '../src/session-replay.js';
 import { CaptureUploader } from '../src/upload.js';
 import type { BrowserLog, Fields, LogStore } from '../src/types.js';
+import type { TabSession } from '../src/session.js';
 import type { WorkflowDefinition } from '../src/workflow.js';
 
 function installPage() {
@@ -96,10 +99,10 @@ test('finds eviction candidates without materializing retained logs under sustai
   try {
     for (let index = 0; index < 70; index++)
       await store.append(row(String(index), 300, 10_000 + index));
-    expect(scans.mock.instances.some((index) => index.name === 'time')).toBe(
+    expect(scans.mock.contexts.some((index) => index.name === 'time')).toBe(
       false,
     );
-    const pruningPasses = cursors.mock.instances.filter(
+    const pruningPasses = cursors.mock.contexts.filter(
       (index) => index.name === 'time',
     );
     expect(pruningPasses.length).toBeGreaterThan(1);
@@ -504,6 +507,56 @@ test('preserves a pending capture when eviction reaches the hard cap without rea
   }
 });
 
+test('avoids rescanning protected history on rejected appends and sees another tab release it', async () => {
+  const namespace = crypto.randomUUID();
+  const store = await IndexedDbLogStore.open(namespace, 31_500, 60_000);
+  const otherTab = await IndexedDbLogStore.open(namespace, 31_500, 60_000);
+  const advance = jest.spyOn(IDBCursor.prototype, 'continue');
+  const logAdvances = () =>
+    advance.mock.contexts.filter(
+      ({ source }: IDBCursor) =>
+        'objectStore' in source && source.objectStore.name === 'logs',
+    ).length;
+  try {
+    for (let index = 0; index < 100; index++)
+      await store.append(row(`history-${index}`, 300, 10_000 + index));
+    const pending = await store.capture('session', 10_100);
+    // A tab that has only read pre-upgrade manifests also needs the fast path.
+    const { database } = store as unknown as { database: IDBDatabase };
+    const tx = database.transaction('configuration', 'readwrite');
+    const metadata = tx.objectStore('configuration');
+    const saved = metadata.get('captureManifestBytes');
+    saved.onsuccess = () =>
+      metadata.put({ key: 'captureManifestBytes', total: saved.result.total });
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    advance.mockClear();
+    await store.append(row('rejected-first', 1800, 10_101));
+    expect(logAdvances()).toBeGreaterThanOrEqual(100);
+
+    advance.mockClear();
+    for (let index = 0; index < 5; index++)
+      await store.append(row(`rejected-${index}`, 1800, 10_102 + index));
+    expect(logAdvances()).toBeLessThan(10);
+    expect((await store.readBatch(pending)).map(({ id }) => id)).toEqual(
+      pending.eventIds,
+    );
+    expect(await store.loadUnprocessedLogs('tab')).toHaveLength(100);
+
+    await otherTab.acknowledge(pending.id);
+    await store.append(row('accepted', 1800, 10_107));
+    const kept = await store.loadUnprocessedLogs('tab');
+    expect(kept.at(-1)?.id).toBe('accepted');
+    expect(kept.some(({ id }) => id === 'history-0')).toBe(false);
+  } finally {
+    advance.mockRestore();
+    store.close();
+    otherTab.close();
+  }
+});
+
 test('bounds workflow manifest writes before storing a burst of capture actions', async () => {
   const store = await IndexedDbLogStore.open(
     crypto.randomUUID(),
@@ -525,7 +578,7 @@ test('bounds workflow manifest writes before storing a burst of capture actions'
     let batches = 0;
     let bytes = 0;
     for (const [index, [batch]] of put.mock.calls.entries()) {
-      if (put.mock.instances[index].name !== 'captures') continue;
+      if (put.mock.contexts[index].name !== 'captures') continue;
       batches++;
       bytes +=
         512 +
@@ -760,6 +813,137 @@ test('drains queued worker-backed logs and their effects before shutdown complet
   }
 });
 
+test('bounds shutdown around a stalled log and detaches host activity during the drain', async () => {
+  const { page, viewport } = installPage();
+  const onSessionChanged = jest.fn();
+  const setup = { ...options(), inactivityTimeoutMs: 1, onSessionChanged };
+  const sdk = await initialize(setup);
+  const { store, session } = sdk as unknown as {
+    store: LogStore;
+    session: TabSession;
+  };
+  const active = jest.spyOn(session, 'activity');
+  let unblock!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    unblock = resolve;
+  });
+  let entered!: () => void;
+  const started = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const append = jest
+    .spyOn(store, 'append')
+    .mockImplementationOnce(async () => {
+      entered();
+      await blocked;
+    });
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+  const first = sdk.log('info', 'stalled write');
+  const second = sdk.log('info', 'queued behind write');
+  try {
+    await started;
+    onSessionChanged.mockClear();
+    active.mockClear();
+    let completed = false;
+    const shutdown = sdk.shutdown().then(() => {
+      completed = true;
+    });
+    await jest.advanceTimersByTimeAsync(10);
+    page.dispatchEvent(new Event('keydown'));
+    page.navigation.dispatchEvent(new Event('navigate'));
+    viewport.dispatchEvent(new Event('visibilitychange'));
+    expect(active).not.toHaveBeenCalled();
+    expect(onSessionChanged).not.toHaveBeenCalled();
+    expect(completed).toBe(false);
+    await jest.advanceTimersByTimeAsync(1990);
+    expect(completed).toBe(true);
+    await shutdown;
+    expect(sdk.getStatus().diagnosticCounts.shutdown_drain_timeout).toBe(1);
+    unblock();
+    await Promise.all([first, second]);
+    expect(append).toHaveBeenCalledTimes(1);
+  } finally {
+    unblock();
+    await Promise.all([first, second]);
+    await sdk.shutdown();
+    append.mockRestore();
+    active.mockRestore();
+    jest.useRealTimers();
+  }
+  const reopened = await initialize(setup);
+  try {
+    expect(reopened).not.toBe(sdk);
+  } finally {
+    await reopened.shutdown();
+  }
+});
+
+test('allows a cold hosted regex worker to become ready and retries startup without quarantining its first pattern', async () => {
+  installPage();
+  jest.useFakeTimers();
+  const respond = jest.fn();
+  const terminate = jest.fn();
+  const constructed = jest
+    .spyOn(globalThis, 'Worker')
+    .mockImplementationOnce(
+      () =>
+        ({
+          postMessage: respond,
+          terminate,
+        }) as unknown as Worker,
+    )
+    .mockImplementation(() => {
+      const worker = {
+        onmessage: null as Worker['onmessage'],
+        postMessage: respond.mockImplementation(() => {
+          setTimeout(
+            () =>
+              worker.onmessage?.call(
+                worker as unknown as Worker,
+                { data: { result: true } } as MessageEvent,
+              ),
+            1,
+          );
+        }),
+        terminate,
+      };
+      setTimeout(
+        () =>
+          worker.onmessage?.call(
+            worker as unknown as Worker,
+            { data: { ready: true } } as MessageEvent,
+          ),
+        180,
+      );
+      return worker as unknown as Worker;
+    });
+  const worker = new RegexWorker('https://app.example/regex-worker.js');
+  const evaluate = () =>
+    worker.evaluation()(regexTest('^checkout$', 'checkout'));
+  try {
+    const first = expect(evaluate()).rejects.toThrow('startup timed out');
+    await jest.advanceTimersByTimeAsync(2000);
+    await first;
+    expect(terminate).toHaveBeenCalledTimes(1);
+    await expect(evaluate()).rejects.toThrow('cooling down');
+    expect(constructed).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(5000);
+    const second = expect(evaluate()).resolves.toBe(true);
+    await jest.advanceTimersByTimeAsync(179);
+    expect(respond).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(2);
+    await second;
+    const warm = expect(evaluate()).resolves.toBe(true);
+    await jest.advanceTimersByTimeAsync(1);
+    await warm;
+    expect(constructed).toHaveBeenCalledTimes(2);
+  } finally {
+    worker.close();
+    constructed.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
 test.each(['IndexedDB', 'memory'])(
   'reclaims an unsent capture immediately on reconnection in %s',
   async (backend) => {
@@ -790,6 +974,61 @@ test.each(['IndexedDB', 'memory'])(
       connected = true;
       await uploader.flush();
       expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      uploader.stop();
+      store.close();
+    }
+  },
+);
+
+test.each(['IndexedDB', 'memory'])(
+  'retires an unencodable capture and promptly sends the next capture in %s',
+  async (backend) => {
+    const store =
+      backend === 'IndexedDB'
+        ? await IndexedDbLogStore.open(
+            crypto.randomUUID(),
+            4 * 1024 * 1024,
+            60_000,
+          )
+        : new MemoryLogStore(10, 60_000, 1000, 1000, 10, 4 * 1024 * 1024);
+    const now = Date.now();
+    await store.append({
+      ...row('large', 1_100_500, now),
+      message: 'a'.repeat(1_100_000),
+      bufferIds: ['large'],
+    });
+    const large = await store.capture('session', now, undefined, ['large']);
+    await store.append({ ...row('small', 300, now + 1), bufferIds: ['small'] });
+    const small = await store.capture('session', now + 1, undefined, ['small']);
+    const onDiagnostic = jest.fn();
+    let resolveSend!: (request: ApiRequest) => void;
+    const sent = new Promise<ApiRequest>((resolve) => {
+      resolveSend = resolve;
+    });
+    const uploader = new CaptureUploader({
+      store: () => store,
+      owner: 'owner',
+      bufferUuid: 'buffer',
+      onDiagnostic,
+      send: (request) => {
+        resolveSend(request);
+        return true;
+      },
+    });
+    try {
+      await uploader.flush();
+      expect(onDiagnostic.mock.calls).toEqual([
+        ['capture_unencodable_dropped', large.id],
+      ]);
+      expect((await sent).requestType).toMatchObject({
+        case: 'logUpload',
+        value: { uploadUuid: small.id },
+      });
+      expect((await store.readBatch(large)).map(({ id }) => id)).toEqual([
+        'large',
+      ]);
+      expect(await store.claim('other-tab', now + 2, 30_000)).toBeUndefined();
     } finally {
       uploader.stop();
       store.close();
@@ -932,6 +1171,7 @@ test.each(['IndexedDB', 'memory'])(
       expect(first?.id).toBe(queued.id);
       expect(second?.claimedBy).toBe('second');
       await store.releaseUnsent('captures', [first!]);
+      expect(await store.discardClaimedCapture(first!)).toBe(false);
       expect(await store.claim('third', 10_033, 30)).toBeUndefined();
       await store.releaseUnsent('captures', [second!]);
       expect((await store.claim('third', 10_033, 30))?.id).toBe(queued.id);

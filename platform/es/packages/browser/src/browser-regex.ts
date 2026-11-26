@@ -150,6 +150,7 @@ export class RegexWorker {
   private workerUrl?: string;
   private cancel?: (error: Error) => void;
   private disabled = false;
+  private retryStartupAt = 0;
   private closed = false;
   private readonly disabledPatterns = new Set<string>();
 
@@ -173,10 +174,18 @@ export class RegexWorker {
             throw new RegexEvaluationError(
               'browser regex evaluation budget exceeded',
             );
+          if (
+            this.closed ||
+            this.disabled ||
+            this.disabledPatterns.has(request.pattern)
+          )
+            throw new RegexEvaluationError('browser regex worker unavailable');
+          const worker = this.worker ?? (await this.open());
+          if (this.closed)
+            throw new RegexEvaluationError('browser regex worker closed');
           const start = performance.now();
-          const deadline = this.worker ? 50 : 150;
           try {
-            result = await this.run(request, deadline, 250 - elapsed);
+            result = await this.run(worker, request, 250 - elapsed);
           } finally {
             elapsed += performance.now() - start;
           }
@@ -192,40 +201,29 @@ export class RegexWorker {
     };
   }
 
-  private run(
-    request: RegexRequest,
-    deadline: number,
-    remainingMs: number,
-  ): Promise<RegexResult> {
-    if (
-      this.closed ||
-      this.disabled ||
-      this.disabledPatterns.has(request.pattern)
-    )
-      return Promise.reject(
-        new RegexEvaluationError('browser regex worker unavailable'),
+  private async open(): Promise<Worker> {
+    if (performance.now() < this.retryStartupAt)
+      throw new RegexEvaluationError(
+        'browser regex worker startup is cooling down',
       );
     let worker: Worker;
     try {
-      if (!this.worker) {
-        if (this.externalUrl !== undefined) {
-          const url = new URL(this.externalUrl, window.location.href);
-          if (
-            url.origin !== window.location.origin ||
-            !['http:', 'https:'].includes(url.protocol)
-          )
-            throw new Error('regex worker URL must be same-origin');
-          this.worker = new Worker(url);
-        } else {
-          const source = `(${installRegexWorker.toString()})((
+      if (this.externalUrl !== undefined) {
+        const url = new URL(this.externalUrl, window.location.href);
+        if (
+          url.origin !== window.location.origin ||
+          !['http:', 'https:'].includes(url.protocol)
+        )
+          throw new Error('regex worker URL must be same-origin');
+        worker = new Worker(url);
+      } else {
+        const source = `(${installRegexWorker.toString()})((
             ${createRegexEvaluator.toString()})(), self);`;
-          this.workerUrl = URL.createObjectURL(
-            new Blob([source], { type: 'text/javascript' }),
-          );
-          this.worker = new Worker(this.workerUrl);
-        }
+        this.workerUrl = URL.createObjectURL(
+          new Blob([source], { type: 'text/javascript' }),
+        );
+        worker = new Worker(this.workerUrl);
       }
-      worker = this.worker;
     } catch {
       this.disabled = true;
       this.releaseWorkerUrl();
@@ -233,6 +231,53 @@ export class RegexWorker {
         new RegexEvaluationError('could not start browser regex worker'),
       );
     }
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        this.releaseWorkerUrl();
+        worker.onmessage = null;
+        worker.onerror = null;
+        worker.onmessageerror = null;
+        this.cancel = undefined;
+      };
+      const fail = (error: Error) => {
+        cleanup();
+        this.retryStartupAt = performance.now() + 5_000;
+        worker.terminate();
+        reject(error);
+      };
+      // Startup includes loading the hosted worker. Only time spent
+      // after its ready message can quarantine a pattern.
+      const timer = setTimeout(
+        () =>
+          fail(
+            new RegexEvaluationError('browser regex worker startup timed out'),
+          ),
+        2_000,
+      );
+      this.cancel = fail;
+      worker.onmessage = ({ data }) => {
+        if (data?.ready !== true) return;
+        cleanup();
+        this.worker = worker;
+        resolve(worker);
+      };
+      worker.onerror = (event) => {
+        event.preventDefault();
+        if (!this.externalUrl) this.disabled = true;
+        fail(new RegexEvaluationError('browser regex worker failed to start'));
+      };
+      worker.onmessageerror = () =>
+        fail(new RegexEvaluationError('browser regex worker failed to start'));
+    });
+  }
+
+  private run(
+    worker: Worker,
+    request: RegexRequest,
+    remainingMs: number,
+  ): Promise<RegexResult> {
+    const deadline = 50;
     return new Promise((resolve, reject) => {
       const finish = () => {
         clearTimeout(timer);

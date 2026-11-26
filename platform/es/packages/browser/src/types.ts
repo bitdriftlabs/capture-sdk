@@ -299,6 +299,7 @@ export interface LogStore {
     leaseMs: number,
   ): Promise<CaptureBatch | undefined>;
   acknowledge(batchId: string): Promise<void>;
+  discardClaimedCapture(claim: UploadLease): Promise<boolean>;
   releaseUnsent(
     queue: UploadQueue,
     claims: readonly UploadLease[],

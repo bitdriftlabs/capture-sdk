@@ -163,6 +163,7 @@ const DEFAULT_INACTIVITY_TIMEOUT_MS = 30 * 60_000;
 const DEFAULT_MAX_LOG_BYTES = 64 * 1024;
 const MAX_GENERATED_EVENTS = 64;
 const MAX_GENERATED_BYTES = 512 * 1024;
+const SHUTDOWN_DRAIN_MS = 2_000;
 const MAX_MEMORY_LOG_BYTES = 2 * 1024 * 1024;
 const DEFAULT_MAX_FIELDS = 128;
 const DEFAULT_MAX_STAGED_LOGS = 1000;
@@ -241,7 +242,12 @@ function snapshotFields(
   return copyFields(fields, maxBytes, maxFields).fields;
 }
 
-function copyFields(fields: Fields, maxBytes: number, maxFields: number) {
+function copyFields(
+  fields: Fields,
+  maxBytes: number,
+  maxFields: number,
+  copyValues = true,
+) {
   let remaining = maxBytes;
   const charge = (size: number) => {
     remaining -= size;
@@ -260,14 +266,15 @@ function copyFields(fields: Fields, maxBytes: number, maxFields: number) {
     try {
       if (Array.isArray(value)) {
         if (value.length > remaining) charge(value.length);
-        const result = [];
+        const result: FieldValue[] | undefined = copyValues ? [] : undefined;
         for (let index = 0; index < value.length; index++) {
           const entry = Object.getOwnPropertyDescriptor(value, index)?.value;
-          result.push(copy(entry ?? null, depth + 1));
+          const field = copy(entry ?? null, depth + 1);
+          result?.push(field);
         }
-        return result;
+        return result ?? value;
       }
-      const result: Fields = {};
+      const result: Fields | undefined = copyValues ? {} : undefined;
       let count = 0;
       for (const key in value) {
         if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
@@ -280,15 +287,18 @@ function copyFields(fields: Fields, maxBytes: number, maxFields: number) {
           entry !== undefined &&
           typeof entry !== 'function' &&
           typeof entry !== 'symbol'
-        )
-          Object.defineProperty(result, key, {
-            value: copy(entry, depth + 1),
-            enumerable: true,
-            configurable: true,
-            writable: true,
-          });
+        ) {
+          const field = copy(entry, depth + 1);
+          if (result)
+            Object.defineProperty(result, key, {
+              value: field,
+              enumerable: true,
+              configurable: true,
+              writable: true,
+            });
+        }
       }
-      return result;
+      return result ?? value;
     } finally {
       seen.delete(value);
     }
@@ -513,6 +523,7 @@ export class BrowserCapture {
   };
   private closed = false;
   private shutdownWork?: Promise<void>;
+  private drainAbandoned = false;
   private sleeping = false;
   private pageSuspended = false;
   private networkOffline = false;
@@ -617,6 +628,7 @@ export class BrowserCapture {
             options.inactivityTimeoutMs ??
             DEFAULT_INACTIVITY_TIMEOUT_MS),
       (current, previous) => {
+        if (capture?.closed) return;
         capture?.commands.cancelAll('session_changed');
         try {
           onSessionChanged?.(current, previous);
@@ -1149,7 +1161,7 @@ export class BrowserCapture {
     changes: readonly ServerStateChange[],
     remember = true,
   ): Promise<void> {
-    if (!changes.length) return;
+    if (this.drainAbandoned || !changes.length) return;
     const before = this.workflows.snapshot();
     const previousOverrides = new Map(this.serverStateOverrides);
     try {
@@ -1165,6 +1177,7 @@ export class BrowserCapture {
         this.session.tabId,
         this.workflows.snapshot(),
       );
+      if (this.drainAbandoned) return;
       try {
         await this.store.saveTabState(this.session.tabId, [
           ...this.workflows.stateSnapshot(),
@@ -1187,6 +1200,7 @@ export class BrowserCapture {
     filters?: FilterChain,
     serverUpdates: readonly ClientStateUpdate[] = [],
   ): Promise<void> {
+    if (this.closed) return Promise.resolve();
     const serverChanges = parseServerStateUpdates(serverUpdates);
     const parsed =
       configuration instanceof Uint8Array
@@ -1200,11 +1214,13 @@ export class BrowserCapture {
         ? configuration
         : encodeWorkflows(parsed);
     const operation = this.pending.then(async () => {
+      if (this.drainAbandoned) return;
       await this.store.saveWorkflowConfiguration(
         bytes,
         router?.toBytes(),
         filters?.toBytes(),
       );
+      if (this.drainAbandoned) return;
       this.configurationVersionNonce = '';
       this.transport?.setConfigurationVersionNonce('');
       this.liveTailStreams.clear();
@@ -1241,6 +1257,7 @@ export class BrowserCapture {
     const snapshot = structuredClone(definitions);
     new WorkflowEngine().configure(snapshot);
     this.pending = this.pending.then(() => {
+      if (this.drainAbandoned) return;
       this.workflows.configure(snapshot);
       this.hasWorkflowConfiguration = true;
     });
@@ -1476,6 +1493,60 @@ export class BrowserCapture {
     return this.pending;
   }
 
+  /** Validate the transformed row before matching, persistence, or upload. */
+  private async validateRetainedLog(
+    log: BrowserLog,
+    pendingOutput: GeneratedLogOutput | undefined,
+    existingLog: BrowserLog | undefined,
+    stateChange: boolean,
+    checkFieldBudget: boolean,
+  ): Promise<boolean> {
+    const maxFields = this.options.maxFieldsPerLog ?? DEFAULT_MAX_FIELDS;
+    const maxBytes = this.logBudget;
+    let limit: 'bytes' | 'fields' | undefined;
+    let attempted = 0;
+    try {
+      if (log.message.length > maxBytes)
+        throw new FieldLimit('bytes', log.message.length);
+      // Bound traversal before serialization. Filters can add fields or copy a
+      // large value into many fields after the original log was admitted.
+      if (checkFieldBudget) {
+        const { remaining } = copyFields(
+          log.fields,
+          maxBytes - log.message.length,
+          maxFields,
+          false,
+        );
+        if (log.matchingFields)
+          copyFields(log.matchingFields, remaining, Infinity, false);
+      } else {
+        const fields = Object.keys(log.fields).length;
+        if (fields > maxFields) throw new FieldLimit('fields', fields);
+      }
+      log.bytes = 0;
+      const baseBytes = new TextEncoder().encode(
+        JSON.stringify(log),
+      ).byteLength;
+      // Include the serialized digits of the final byte count itself.
+      const estimate = baseBytes + String(baseBytes).length - 1;
+      log.bytes = baseBytes + String(estimate).length - 1;
+      if (log.bytes > maxBytes) throw new FieldLimit('bytes', log.bytes);
+      return true;
+    } catch (error) {
+      if (!(error instanceof FieldLimit)) throw error;
+      limit = error.limit;
+      attempted = error.attempted;
+    }
+    this.options.onDiagnostic?.(
+      (pendingOutput ? 'generated_log_' : 'log_') +
+        (limit === 'fields' ? 'field_limit' : 'too_large'),
+      String(attempted),
+    );
+    if (pendingOutput) await this.store.discardGeneratedLog(pendingOutput.id);
+    else if (existingLog && !stateChange) await this.store.discardLog(log.id);
+    return false;
+  }
+
   private async record(
     level: LogLevel,
     message: string,
@@ -1498,6 +1569,7 @@ export class BrowserCapture {
       this.generatedSinceYield = 0;
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
+    if (this.drainAbandoned) return;
     const nowMs =
       existingLog?.timestampMs ??
       pendingOutput?.timestampMs ??
@@ -1530,71 +1602,57 @@ export class BrowserCapture {
       bytes: 0,
     };
     const evaluate = this.regex.evaluation();
+    const filters =
+      !stateChange && !log.filtersApplied ? this.filterChain : undefined;
     try {
       if (!stateChange && !log.filtersApplied) {
-        if (this.filterChain)
-          await evaluate(
-            this.filterChain.evaluate(log, this.workflows.stateSnapshot()),
-          );
+        if (filters)
+          await evaluate(filters.evaluate(log, this.workflows.stateSnapshot()));
         if (this.hasWorkflowConfiguration) log.filtersApplied = true;
       }
     } catch (error) {
+      if (this.drainAbandoned) return;
       this.options.onDiagnostic?.('regex_event_dropped', String(error));
       if (pendingOutput) await this.store.discardGeneratedLog(pendingOutput.id);
       else if (existingLog && !stateChange)
         await this.store.discardLog(existingLog.id);
       return;
     }
+    if (this.drainAbandoned) return;
     if (!stateChange && !log.bufferIds && this.bufferRouter)
       log.bufferIds = await evaluate(
         this.bufferRouter.evaluate(log, (error, id) =>
           this.options.onDiagnostic?.(
-            'regex_buffer_skipped',
+            error instanceof RegexEvaluationError
+              ? 'regex_buffer_skipped'
+              : 'buffer_tag_skipped',
             `${id}: ${error.message}`,
           ),
         ),
       );
-    if (!existingLog)
-      log.bytes = new TextEncoder().encode(JSON.stringify(log)).byteLength;
-    if (!existingLog) {
-      const fieldsCount = Object.keys(log.fields).length;
-      if (fieldsCount > (this.options.maxFieldsPerLog ?? DEFAULT_MAX_FIELDS)) {
-        try {
-          this.options.onDiagnostic?.(
-            pendingOutput ? 'generated_log_field_limit' : 'log_field_limit',
-            String(fieldsCount),
-          );
-        } catch {
-          // Diagnostics must not throw into the host application.
-        }
-        if (pendingOutput)
-          await this.store.discardGeneratedLog(pendingOutput.id);
-        return;
-      }
-      const maxBytes = Math.min(
-        this.options.maxLogBytes ?? DEFAULT_MAX_LOG_BYTES,
-        this.options.maxStoredBytes ?? 10 * 1024 * 1024,
-      );
-      if (log.bytes > maxBytes) {
-        try {
-          this.options.onDiagnostic?.(
-            pendingOutput ? 'generated_log_too_large' : 'log_too_large',
-            String(log.bytes),
-          );
-        } catch {
-          // Diagnostics must not throw into the host application.
-        }
-        if (pendingOutput)
-          await this.store.discardGeneratedLog(pendingOutput.id);
-        return;
-      }
-    }
+    if (this.drainAbandoned) return;
+    const originalBytes = log.bytes;
+    if (
+      !(await this.validateRetainedLog(
+        log,
+        pendingOutput,
+        existingLog,
+        !!stateChange,
+        !!(filters || existingLog || pendingOutput),
+      ))
+    )
+      return;
+    if (this.drainAbandoned) return;
     if (!stateChange && !existingLog) await this.maybeTailLog(log, evaluate);
+    if (this.drainAbandoned) return;
     if (!this.hasWorkflowConfiguration && !this.workflows.hasActiveStreams()) {
       const storedAtMs = Date.now();
       try {
-        await retryAbortedWrite(() => this.store.append(log, storedAtMs));
+        await retryAbortedWrite(async () => {
+          if (!this.drainAbandoned) await this.store.append(log, storedAtMs);
+        });
       } catch (error) {
+        if (this.drainAbandoned) return;
         this.options.onDiagnostic?.('storage_fallback', String(error));
         this.memoryFallback ??= new MemoryLogStore(
           this.options.maxMemoryLogs ?? 1000,
@@ -1614,7 +1672,6 @@ export class BrowserCapture {
     }
     const before = this.workflows.snapshot();
     const originalBufferIds = log.bufferIds?.slice();
-    const originalBytes = log.bytes;
     const processingNowMs = Date.now();
     let effects: WorkflowEffect[];
     try {
@@ -1640,6 +1697,7 @@ export class BrowserCapture {
       this.workflows.restore(before, before.sessionId);
       throw error;
     }
+    if (this.drainAbandoned) return;
     if (this.bufferRouter) {
       const routed = new Set(log.bufferIds ?? []);
       let changed = false;
@@ -1656,7 +1714,18 @@ export class BrowserCapture {
       }
       if (changed) {
         log.bufferIds = [...routed];
-        log.bytes = new TextEncoder().encode(JSON.stringify(log)).byteLength;
+        if (
+          !(await this.validateRetainedLog(
+            log,
+            pendingOutput,
+            existingLog,
+            !!stateChange,
+            false,
+          ))
+        ) {
+          this.workflows.restore(before, before.sessionId);
+          return;
+        }
       }
     }
     const checkpoint = this.workflows.snapshot();
@@ -1695,6 +1764,7 @@ export class BrowserCapture {
       const action = effect.action;
       const value = resolveMetricValue(action, effect.trigger);
       if (value === undefined) continue;
+      if (this.drainAbandoned) return;
       let resolved;
       try {
         resolved = await evaluate(
@@ -1872,10 +1942,12 @@ export class BrowserCapture {
         ];
       },
     );
+    if (this.drainAbandoned) return;
     let loss: WorkflowCommitLoss;
     try {
-      loss = await retryAbortedWrite(() =>
-        this.store.commitWorkflowEvent(
+      const committed = await retryAbortedWrite(async () => {
+        if (this.drainAbandoned) return;
+        return this.store.commitWorkflowEvent(
           log,
           this.session.tabId,
           checkpoint,
@@ -1891,9 +1963,12 @@ export class BrowserCapture {
           pendingCommands,
           commandPhase && commandPhase !== 'start' ? commandToken : undefined,
           processingNowMs,
-        ),
-      );
+        );
+      });
+      if (!committed) return;
+      loss = committed;
     } catch (error) {
+      if (this.drainAbandoned) return;
       if (pendingOutput || (existingLog && !stateChange)) {
         this.workflows.restore(before, before.sessionId);
         log.bufferIds = originalBufferIds;
@@ -1936,6 +2011,7 @@ export class BrowserCapture {
         processingNowMs,
       );
     }
+    if (this.drainAbandoned) return;
     if (loss.evictedMetrics > 0)
       this.options.onDiagnostic?.(
         'metric_output_evicted',
@@ -1973,7 +2049,7 @@ export class BrowserCapture {
       } catch (error) {
         this.options.onDiagnostic?.('metric_callback_failed', String(error));
       }
-    if (!suppressCommandEffects)
+    if (!this.closed && !suppressCommandEffects)
       for (const effect of effects)
         if (effect.action.type === 'runCommand')
           void this.executeWorkflowCommand(
@@ -2184,8 +2260,10 @@ export class BrowserCapture {
   }
 
   private async drainGeneratedLogs(): Promise<void> {
+    if (this.drainAbandoned) return;
     const pending = await this.store.loadGeneratedLogs(this.session.tabId);
     for (const output of pending) {
+      if (this.drainAbandoned) break;
       try {
         await this.record(
           output.level,
@@ -2204,8 +2282,10 @@ export class BrowserCapture {
   }
 
   private async drainUnprocessedLogs(): Promise<void> {
+    if (this.drainAbandoned) return;
     const pending = await this.store.loadUnprocessedLogs(this.session.tabId);
     for (const log of pending) {
+      if (this.drainAbandoned) break;
       try {
         await this.record(
           log.level,
@@ -2608,6 +2688,7 @@ export class BrowserCapture {
             filters,
             update.clientStateUpdates,
           );
+          if (this.closed) return;
           try {
             const debug = world.debugWorkflows;
             const definitions = debug
@@ -2645,6 +2726,7 @@ export class BrowserCapture {
               ? update.versionNonce
               : '';
           await this.store.saveWorkflowVersionNonce(reconnectNonce);
+          if (this.closed) return;
           this.configurationVersionNonce = reconnectNonce;
           this.transport?.setConfigurationVersionNonce(reconnectNonce);
           this.liveTailStreams = liveStreams;
@@ -2989,13 +3071,6 @@ export class BrowserCapture {
     this.networkPollTimer = undefined;
     this.transport?.close();
     this.uploader?.stop();
-    try {
-      await this.configurationUpdates;
-      await this.pending;
-    } finally {
-      this.regex.close();
-    }
-    await Promise.all(this.issueWrites);
     for (const name of ['pointerdown', 'keydown', 'touchstart'] as const)
       window.removeEventListener(name, this.activityListener);
     for (const name of ['popstate', 'hashchange'] as const)
@@ -3012,10 +3087,31 @@ export class BrowserCapture {
     this.session.close();
     this.commands.close();
     this.directCommands?.close();
-    this.store.close();
-    if (this.issueReportStore !== this.store) this.issueReportStore.close();
-    instances.delete(this.key);
-    if (connectionWindow()[connectionSlot] === this.ownerToken)
-      delete connectionWindow()[connectionSlot];
+    const drain = async () => {
+      await this.configurationUpdates;
+      await this.pending;
+      await Promise.all(this.issueWrites);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        drain(),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => {
+            this.drainAbandoned = true;
+            this.options.onDiagnostic?.('shutdown_drain_timeout');
+            resolve();
+          }, SHUTDOWN_DRAIN_MS);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      this.regex.close();
+      this.store.close();
+      if (this.issueReportStore !== this.store) this.issueReportStore.close();
+      instances.delete(this.key);
+      if (connectionWindow()[connectionSlot] === this.ownerToken)
+        delete connectionWindow()[connectionSlot];
+    }
   }
 }
