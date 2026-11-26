@@ -99,7 +99,7 @@ test('skips the regex workflow under restrictive CSP and retains both logs', asy
   expect(errors).toEqual([]);
 });
 
-test('uses the packaged same-origin regex worker under worker-src self', async ({
+test('uses the packaged same-origin regex worker after a slow fetch under worker-src self', async ({
   page,
 }) => {
   await page.route('**/worker-self', (route) =>
@@ -111,7 +111,7 @@ test('uses the packaged same-origin regex worker under worker-src self', async (
   );
   await page.goto('/worker-self');
   const worker = page.waitForEvent('worker');
-  expect(await matchInSdk(page, '/sdk-regex-worker.js')).toEqual({
+  expect(await matchInSdk(page, '/sdk-regex-worker.js?cold-start')).toEqual({
     metrics: ['greeting'],
     skipped: 0,
     messages: ['hello world', 'later'],

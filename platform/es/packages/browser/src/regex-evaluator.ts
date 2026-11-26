@@ -70,7 +70,9 @@ export function createRegexEvaluator() {
 
 interface RegexWorkerScope {
   onmessage: ((event: MessageEvent<RegexRequest>) => void) | null;
-  postMessage(message: { result: RegexResult } | { error: true }): void;
+  postMessage(
+    message: { result: RegexResult } | { error: true } | { ready: true },
+  ): void;
 }
 
 export function installRegexWorker(
@@ -84,4 +86,5 @@ export function installRegexWorker(
       scope.postMessage({ error: true });
     }
   };
+  scope.postMessage({ ready: true });
 }

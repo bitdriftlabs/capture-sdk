@@ -3,6 +3,7 @@ import { createServer as createHttpsServer } from 'node:https';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { TimestampSchema } from '@bufbuild/protobuf/wkt';
 import { WebSocketServer } from 'ws';
@@ -987,6 +988,11 @@ const handleRequest = async (request, response) => {
       const content = await readFile(
         new URL(`../../packages/browser/dist/${bundle}`, import.meta.url),
       );
+      if (
+        url.pathname === '/sdk-regex-worker.js' &&
+        url.searchParams.has('cold-start')
+      )
+        await delay(200);
       response.writeHead(200, { 'content-type': 'text/javascript' });
       response.end(content);
     } catch {

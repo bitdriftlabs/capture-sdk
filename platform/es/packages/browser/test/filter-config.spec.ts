@@ -18,6 +18,8 @@ import {
   WorkflowProto as W,
 } from '../src/index.js';
 import { FilterChain } from '../src/filter-config.js';
+import { BufferRouter } from '../src/buffer-config.js';
+import { BufferConfigListSchema } from '../src/generated/bitdrift_public/protobuf/config/v1/config_pb.js';
 import {
   FilterSchema,
   FiltersConfigurationSchema,
@@ -487,7 +489,7 @@ it('discards pre-configuration logs whose scrub fails when the worker is blocked
   browserGlobals();
   const OriginalWorker = globalThis.Worker;
   globalThis.Worker = class extends OriginalWorker {
-    constructor(url: string) {
+    constructor(url: string | URL) {
       super(url);
       throw new DOMException('worker blocked', 'SecurityError');
     }
@@ -529,3 +531,154 @@ it('discards pre-configuration logs whose scrub fails when the worker is blocked
     globalThis.Worker = OriginalWorker;
   }
 });
+
+it('scrubs the entire backlog even when an exact buffer tag cannot be converted', async () => {
+  browserGlobals();
+  const sdk = await initialize({
+    appId: `backlog-tag-${crypto.randomUUID()}`,
+    endpoint: 'https://example.test',
+    apiKey: 'test-key',
+  });
+  const buffers = BufferRouter.compile(
+    create(BufferConfigListSchema, {
+      bufferConfig: [
+        {
+          id: 'tag',
+          type: 0,
+          filters: [
+            {
+              filter: {
+                matchType: {
+                  case: 'baseMatcher',
+                  value: {
+                    matchType: {
+                      case: 'tagMatch',
+                      value: {
+                        tagKey: 'context',
+                        matchType: 0,
+                        matchValue: 'checkout',
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  try {
+    await sdk.log('info', 'go', {
+      context: { toString: 'label' },
+      annotation: 'private',
+    });
+    await sdk.log('info', 'go', { context: 'checkout', annotation: 'private' });
+    const existing = await sdk.capture();
+    await sdk.configureWorkflows(
+      create(W.WorkflowsConfigurationSchema),
+      buffers,
+      chain([removeField('annotation')]),
+    );
+    const logs = await sdk.readCapture(existing);
+    expect(
+      logs.map(({ fields, bufferIds, filtersApplied }) => ({
+        fields,
+        bufferIds,
+        filtersApplied,
+      })),
+    ).toEqual([
+      {
+        fields: { context: { toString: 'label' } },
+        bufferIds: [],
+        filtersApplied: true,
+      },
+      {
+        fields: { context: 'checkout' },
+        bufferIds: ['tag'],
+        filtersApplied: true,
+      },
+    ]);
+    expect(sdk.getStatus().diagnosticCounts.buffer_tag_skipped).toBe(1);
+    expect(
+      sdk.getStatus().diagnosticCounts.workflow_backlog_failed,
+    ).toBeUndefined();
+  } finally {
+    await sdk.shutdown();
+  }
+});
+
+it.each(['IndexedDB', 'memory'])(
+  'enforces field and exact byte budgets on transformed backlog rows in %s',
+  async (backend) => {
+    browserGlobals();
+    const open =
+      backend === 'memory'
+        ? jest.spyOn(indexedDB, 'open').mockImplementation(() => {
+            throw new DOMException('storage blocked', 'SecurityError');
+          })
+        : undefined;
+    try {
+      const sdk = await initialize({
+        appId: `backlog-size-${crypto.randomUUID()}`,
+        endpoint: 'https://example.test',
+        apiKey: 'test-key',
+        maxStoredBytes: 1024,
+        maxLogBytes: 1024,
+        maxFieldsPerLog: 2,
+      });
+      try {
+        await sdk.log('info', 'large');
+        await sdk.log('info', 'many');
+        await sdk.log('info', 'healthy');
+        const existing = await sdk.capture();
+        const filters = FilterChain.compile(
+          create(FiltersConfigurationSchema, {
+            filters: [
+              {
+                matcher: messageMatcher('large'),
+                transforms: [setField('payload', 'é'.repeat(8192))],
+              },
+              {
+                matcher: messageMatcher('many'),
+                transforms: [
+                  setField('one', 'x'),
+                  setField('two', 'x'),
+                  setField('three', 'x'),
+                ],
+              },
+              {
+                matcher: messageMatcher('healthy'),
+                transforms: [setField('payload', 'é'.repeat(80))],
+              },
+            ],
+          }),
+        );
+        await sdk.configureWorkflows(
+          create(W.WorkflowsConfigurationSchema),
+          undefined,
+          filters,
+        );
+        const logs = await sdk.readCapture(existing);
+        expect(logs).toMatchObject([
+          {
+            message: 'healthy',
+            fields: { payload: 'é'.repeat(80) },
+            filtersApplied: true,
+          },
+        ]);
+        expect(logs[0].bytes).toBe(
+          new TextEncoder().encode(JSON.stringify(logs[0])).byteLength,
+        );
+        expect(sdk.getStatus().diagnosticCounts).toMatchObject({
+          log_too_large: 1,
+          log_field_limit: 1,
+        });
+      } finally {
+        await sdk.shutdown();
+      }
+    } finally {
+      open?.mockRestore();
+    }
+  },
+);
