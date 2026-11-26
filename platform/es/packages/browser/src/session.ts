@@ -65,8 +65,9 @@ export class TabSession {
     readonly installationId: string,
     saved: SavedSession | undefined,
     parentSessionId: string | undefined,
-    private readonly timeoutMs: number,
+    private readonly timeoutMs: number | null,
     onSessionChanged?: (current: string, previous?: string) => void,
+    initialSessionId?: string,
   ) {
     this.key = `bitdrift-session-${namespace}`;
     this.onSessionChanged = onSessionChanged;
@@ -79,7 +80,8 @@ export class TabSession {
       )
         ? saved.commandOwnerId
         : crypto.randomUUID();
-    this.current = saved?.sessionId ?? crypto.randomUUID();
+    this.current =
+      saved?.sessionId ?? (initialSessionId || crypto.randomUUID());
     this.predecessor = saved?.previousSessionId;
     this.lastActivityMs = saved?.lastActivityMs ?? Date.now();
     if ('BroadcastChannel' in window) {
@@ -109,12 +111,13 @@ export class TabSession {
 
   static async create(
     namespace: string,
-    timeoutMs: number,
+    timeoutMs: number | null,
     onSessionChanged?: (current: string, previous?: string) => void,
     installation?: {
       namespaces: readonly [string, ...string[]];
-      onDiagnostic?: (code: string) => void;
+      onDiagnostic?: (code: string, detail?: string) => void;
     },
+    initialSessionId?: string,
   ): Promise<TabSession> {
     const key = `bitdrift-session-${namespace}`;
     let saved: SavedSession | undefined;
@@ -134,13 +137,24 @@ export class TabSession {
       nav &&
       typeof saved.handoffDocumentId === 'string' &&
       saved.handoffDocumentId.length > 0 &&
+      Array.isArray(saved.historyKeys) &&
       nav.entries().some((entry) => saved?.historyKeys.includes(entry.key)),
     );
     const occupied =
       matchingHistory && saved
         ? await TabSession.ownerPresent(namespace, saved.tabId)
         : false;
-    if (!matchingHistory || occupied) saved = undefined;
+    if (saved && (!matchingHistory || occupied)) {
+      const reason = occupied
+        ? 'tab_owned'
+        : !saved.handoffDocumentId
+          ? 'missing_handoff'
+          : !nav
+            ? 'navigation_unavailable'
+            : 'history_mismatch';
+      installation?.onDiagnostic?.('session_restore_skipped', reason);
+      saved = undefined;
+    }
     const [parent, installationId] = await Promise.all([
       saved ? undefined : TabSession.requestParent(),
       resolveInstallationId(
@@ -155,6 +169,7 @@ export class TabSession {
       parent,
       timeoutMs,
       onSessionChanged,
+      initialSessionId,
     );
   }
 
@@ -246,7 +261,11 @@ export class TabSession {
   }
 
   rotateIfExpired(nowMs = Date.now()): void {
-    if (nowMs - this.lastActivityMs >= this.timeoutMs) this.newSession(nowMs);
+    if (
+      this.timeoutMs !== null &&
+      nowMs - this.lastActivityMs >= this.timeoutMs
+    )
+      this.newSession(nowMs);
   }
 
   newSession(nowMs = Date.now(), requestedId?: string): string {
