@@ -8,8 +8,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-async function matchInSdk(page: Page) {
-  return page.evaluate(async () => {
+async function matchInSdk(page: Page, regexWorkerUrl?: string) {
+  return page.evaluate(async (workerUrl) => {
     const sdkUrl = '/sdk.js';
     const { initialize } = (await import(
       sdkUrl
@@ -19,6 +19,7 @@ async function matchInSdk(page: Page) {
       appId: 'regex-worker-test',
       endpoint: location.origin,
       apiKey: 'test-key',
+      regexWorkerUrl: workerUrl,
       onMetric: (name) => metrics.push(name),
     });
     try {
@@ -52,7 +53,7 @@ async function matchInSdk(page: Page) {
       await sdk.log('info', 'later');
       return {
         metrics,
-        dropped: sdk.getStatus().diagnosticCounts.regex_event_dropped ?? 0,
+        skipped: sdk.getStatus().diagnosticCounts.regex_workflow_skipped ?? 0,
         messages: (await sdk.readCapture(await sdk.capture())).map(
           ({ message }) => message,
         ),
@@ -60,7 +61,7 @@ async function matchInSdk(page: Page) {
     } finally {
       await sdk.shutdown();
     }
-  });
+  }, regexWorkerUrl);
 }
 
 test('runs JavaScript regex matching in a worker from the published bundle', async ({
@@ -72,12 +73,12 @@ test('runs JavaScript regex matching in a worker from the published bundle', asy
   expect((await worker).url()).toMatch(/^blob:/);
   expect(result).toEqual({
     metrics: ['greeting'],
-    dropped: 0,
+    skipped: 0,
     messages: ['hello world', 'later'],
   });
 });
 
-test('drops a regex-dependent event under restrictive CSP and continues logging', async ({
+test('skips the regex workflow under restrictive CSP and retains both logs', async ({
   page,
 }) => {
   await page.route('**/worker-blocked', (route) =>
@@ -92,8 +93,28 @@ test('drops a regex-dependent event under restrictive CSP and continues logging'
   await page.goto('/worker-blocked');
   expect(await matchInSdk(page)).toEqual({
     metrics: [],
-    dropped: 1,
-    messages: ['later'],
+    skipped: 1,
+    messages: ['hello world', 'later'],
   });
   expect(errors).toEqual([]);
+});
+
+test('uses the packaged same-origin regex worker under worker-src self', async ({
+  page,
+}) => {
+  await page.route('**/worker-self', (route) =>
+    route.fulfill({
+      headers: { 'content-security-policy': "worker-src 'self'" },
+      contentType: 'text/html',
+      body: '<!doctype html><title>Application with same-origin workers</title>',
+    }),
+  );
+  await page.goto('/worker-self');
+  const worker = page.waitForEvent('worker');
+  expect(await matchInSdk(page, '/sdk-regex-worker.js')).toEqual({
+    metrics: ['greeting'],
+    skipped: 0,
+    messages: ['hello world', 'later'],
+  });
+  expect(new URL((await worker).url()).pathname).toBe('/sdk-regex-worker.js');
 });

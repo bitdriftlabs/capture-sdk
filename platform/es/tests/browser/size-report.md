@@ -2,7 +2,7 @@
 
 Measured 2026-10-31 after adding native-compatible `log_level` and `log_type` workflow matching with `node scripts/browser-size.mjs` (the `browser-demo:size` Nx target uses the same script). The target bundles `packages/browser/src/index.ts` as one minified ESM file for current browsers. It does not include the demo page or source maps.
 
-The distributable package now exports the same one-bundle form as `dist/browser.js`. `@bitdrift/browser:consumer-smoke` verified that the offline tarball includes exactly one JavaScript file, plus TypeScript declarations, and imports without a browser global during server rendering. The package remains a private preview pending release acceptance.
+The package exports its ES module from `dist/browser.js` and includes the optional `@bitdrift/browser/regex-worker.js` asset for same-origin hosting. The consumer smoke test checks the package contents and server-rendering import. The package remains a private preview pending release acceptance.
 
 | Bundle   |  Minified |  gzip -9 | Brotli -11 |
 | -------- | --------: | -------: | ---------: |

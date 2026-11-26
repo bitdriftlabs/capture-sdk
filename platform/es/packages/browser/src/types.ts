@@ -96,6 +96,8 @@ export interface BrowserOptions {
   apiKey: string;
   /** Preview transport endpoint; omitted until the backend WebSocket route is available. */
   webSocketUrl?: string;
+  /** Same-origin URL of the SDK regex worker for pages with restrictive CSP. */
+  regexWorkerUrl?: string;
   sessionConfiguration?: BrowserSessionConfiguration;
   /** Legacy shorthand for sessionConfiguration.inactivityTimeoutMs. */
   inactivityTimeoutMs?: number;
@@ -227,8 +229,20 @@ export interface IssueReportOutput {
   leaseUntilMs?: number;
 }
 
+export type UploadQueue =
+  | 'captures'
+  | 'metricOutputs'
+  | 'sankeyOutputs'
+  | 'issueReports';
+
+export interface UploadLease {
+  id: string;
+  leaseUntilMs?: number;
+  claimedBy?: string;
+}
+
 export interface LogStore {
-  append(log: BrowserLog): Promise<void>;
+  append(log: BrowserLog, storedAtMs?: number): Promise<void>;
   discardLog(id: string): Promise<void>;
   commitWorkflowEvent(
     log: BrowserLog,
@@ -245,6 +259,7 @@ export interface LogStore {
     sankeys?: SankeyOutput[],
     pendingCommands?: PendingWorkflowCommand[],
     consumedCommandToken?: string,
+    captureQueuedAtMs?: number,
   ): Promise<WorkflowCommitLoss>;
   loadPendingWorkflowCommands(tabId: string): Promise<PendingWorkflowCommand[]>;
   loadGeneratedLogs(tabId: string): Promise<GeneratedLogOutput[]>;
@@ -284,6 +299,10 @@ export interface LogStore {
     leaseMs: number,
   ): Promise<CaptureBatch | undefined>;
   acknowledge(batchId: string): Promise<void>;
+  releaseUnsent(
+    queue: UploadQueue,
+    claims: readonly UploadLease[],
+  ): Promise<void>;
   hasPendingMetrics(): Promise<boolean>;
   claimMetric(
     owner: string,

@@ -980,10 +980,12 @@ const handleRequest = async (request, response) => {
     );
     return;
   }
-  if (url.pathname === '/sdk.js') {
+  if (url.pathname === '/sdk.js' || url.pathname === '/sdk-regex-worker.js') {
+    const bundle =
+      url.pathname === '/sdk.js' ? 'browser.js' : 'browser.regex-worker.js';
     try {
       const content = await readFile(
-        new URL('../../packages/browser/dist/browser.js', import.meta.url),
+        new URL(`../../packages/browser/dist/${bundle}`, import.meta.url),
       );
       response.writeHead(200, { 'content-type': 'text/javascript' });
       response.end(content);

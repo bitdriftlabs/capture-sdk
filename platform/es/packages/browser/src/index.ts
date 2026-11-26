@@ -65,7 +65,10 @@ import {
 import { detectBrowserOs } from './operating-system.js';
 import { encodeLiveTailUpload } from './wire.js';
 import { buildIssueReport, type IssueLocation } from './issue-report.js';
-import { captureReplayFrame } from './session-replay.js';
+import {
+  captureReplayFrame,
+  REPLAY_FRAME_BUDGET_MS,
+} from './session-replay.js';
 import type {
   BrowserLog,
   BrowserOptions,
@@ -82,7 +85,7 @@ import type {
   WorkflowCommitLoss,
 } from './types.js';
 import { WorkflowEngine, evaluateMatcher } from './workflow.js';
-import { RegexWorker } from './browser-regex.js';
+import { RegexEvaluationError, RegexWorker } from './browser-regex.js';
 import type {
   Matcher,
   WorkflowDefinition,
@@ -235,6 +238,10 @@ function snapshotFields(
   maxBytes = DEFAULT_MAX_LOG_BYTES,
   maxFields = DEFAULT_MAX_FIELDS,
 ): Fields {
+  return copyFields(fields, maxBytes, maxFields).fields;
+}
+
+function copyFields(fields: Fields, maxBytes: number, maxFields: number) {
   let remaining = maxBytes;
   const charge = (size: number) => {
     remaining -= size;
@@ -260,7 +267,7 @@ function snapshotFields(
         }
         return result;
       }
-      const result: Fields = Object.create(null);
+      const result: Fields = {};
       let count = 0;
       for (const key in value) {
         if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
@@ -274,14 +281,19 @@ function snapshotFields(
           typeof entry !== 'function' &&
           typeof entry !== 'symbol'
         )
-          result[key] = copy(entry, depth + 1);
+          Object.defineProperty(result, key, {
+            value: copy(entry, depth + 1),
+            enumerable: true,
+            configurable: true,
+            writable: true,
+          });
       }
       return result;
     } finally {
       seen.delete(value);
     }
   };
-  return copy(fields, 0) as Fields;
+  return { fields: copy(fields, 0) as Fields, remaining };
 }
 
 /** Bounded document-memory staging before the first successful browser initialization. */
@@ -448,8 +460,13 @@ function compileBrowserWorkflows(
 }
 
 export class BrowserCapture {
-  readonly workflows = new WorkflowEngine();
-  private readonly regex = new RegexWorker();
+  readonly workflows = new WorkflowEngine(undefined, undefined, (error, id) =>
+    this.options.onDiagnostic?.(
+      'regex_workflow_skipped',
+      `${id}: ${error.message}`,
+    ),
+  );
+  private readonly regex: RegexWorker;
   private readonly workflowDebugger = new WorkflowDebugger(
     (debugData) =>
       this.transport?.sendImmediately(
@@ -495,6 +512,7 @@ export class BrowserCapture {
     void this.queueError(event.reason, { error_source: 'unhandledrejection' });
   };
   private closed = false;
+  private shutdownWork?: Promise<void>;
   private sleeping = false;
   private pageSuspended = false;
   private networkOffline = false;
@@ -502,8 +520,10 @@ export class BrowserCapture {
   private replayTimer?: {
     handle: ReturnType<typeof setInterval>;
     intervalMs: number;
-    initial?: ReturnType<typeof setTimeout>;
+    cancelFrame?: () => void;
+    initialPending: boolean;
   };
+  private replayBackoffUntil = 0;
   private lastLogOrder = 0;
   private generatedSinceYield = 0;
   private hasWorkflowConfiguration = false;
@@ -546,6 +566,7 @@ export class BrowserCapture {
     private readonly ownerToken?: symbol,
     tabState?: Array<[string, string]>,
   ) {
+    this.regex = new RegexWorker(options.regexWorkerUrl);
     this.issueReportStore = store;
     for (const [id, value] of tabState ?? []) {
       const separator = id.indexOf(':');
@@ -1345,14 +1366,36 @@ export class BrowserCapture {
       Math.min(stagingBudget, this.logBudget) - message.length;
     let eventFields: Fields;
     try {
-      let provided: Fields = Object.create(null);
+      const provided: Fields = Object.create(null);
       if (!this.collectingFields) {
         this.collectingFields = true;
+        let remainingBytes = this.logBudget;
+        let remainingFields =
+          this.options.maxFieldsPerLog ?? DEFAULT_MAX_FIELDS;
         try {
-          // A provider can log or unregister itself. Iterate a bounded snapshot.
+          // Snapshot each provider's new fields before another callback can mutate them.
           for (const provider of this.fieldProviders.slice()) {
             try {
-              provided = this.mergeFields(this.logBudget, provider(), provided);
+              const source = provider();
+              const unseen: Fields = Object.create(null);
+              let count = 0;
+              for (const key in source) {
+                if (key in provided) continue;
+                const descriptor = Object.getOwnPropertyDescriptor(source, key);
+                if (!descriptor || !('value' in descriptor)) continue;
+                if (++count > remainingFields)
+                  throw new FieldLimit('fields', count);
+                unseen[key] = descriptor.value;
+              }
+              if (!count) continue;
+              const snapshot = copyFields(
+                unseen,
+                remainingBytes,
+                remainingFields,
+              );
+              Object.assign(provided, snapshot.fields);
+              remainingBytes = snapshot.remaining;
+              remainingFields -= Object.keys(snapshot.fields).length;
             } catch (error) {
               this.options.onDiagnostic?.(
                 'field_provider_failed',
@@ -1495,8 +1538,6 @@ export class BrowserCapture {
           );
         if (this.hasWorkflowConfiguration) log.filtersApplied = true;
       }
-      if (!stateChange && !log.bufferIds && this.bufferRouter)
-        log.bufferIds = await evaluate(this.bufferRouter.evaluate(log));
     } catch (error) {
       this.options.onDiagnostic?.('regex_event_dropped', String(error));
       if (pendingOutput) await this.store.discardGeneratedLog(pendingOutput.id);
@@ -1504,6 +1545,15 @@ export class BrowserCapture {
         await this.store.discardLog(existingLog.id);
       return;
     }
+    if (!stateChange && !log.bufferIds && this.bufferRouter)
+      log.bufferIds = await evaluate(
+        this.bufferRouter.evaluate(log, (error, id) =>
+          this.options.onDiagnostic?.(
+            'regex_buffer_skipped',
+            `${id}: ${error.message}`,
+          ),
+        ),
+      );
     if (!existingLog)
       log.bytes = new TextEncoder().encode(JSON.stringify(log)).byteLength;
     if (!existingLog) {
@@ -1541,8 +1591,9 @@ export class BrowserCapture {
     }
     if (!stateChange && !existingLog) await this.maybeTailLog(log, evaluate);
     if (!this.hasWorkflowConfiguration && !this.workflows.hasActiveStreams()) {
+      const storedAtMs = Date.now();
       try {
-        await retryAbortedWrite(() => this.store.append(log));
+        await retryAbortedWrite(() => this.store.append(log, storedAtMs));
       } catch (error) {
         this.options.onDiagnostic?.('storage_fallback', String(error));
         this.memoryFallback ??= new MemoryLogStore(
@@ -1557,7 +1608,7 @@ export class BrowserCapture {
           ),
         );
         this.store = this.memoryFallback;
-        await this.store.append(log);
+        await this.store.append(log, storedAtMs);
       }
       return;
     }
@@ -1587,11 +1638,7 @@ export class BrowserCapture {
       );
     } catch (error) {
       this.workflows.restore(before, before.sessionId);
-      this.options.onDiagnostic?.('regex_event_dropped', String(error));
-      if (pendingOutput) await this.store.discardGeneratedLog(pendingOutput.id);
-      else if (existingLog && !stateChange)
-        await this.store.discardLog(existingLog.id);
-      return;
+      throw error;
     }
     if (this.bufferRouter) {
       const routed = new Set(log.bufferIds ?? []);
@@ -1843,6 +1890,7 @@ export class BrowserCapture {
           sankeys,
           pendingCommands,
           commandPhase && commandPhase !== 'start' ? commandToken : undefined,
+          processingNowMs,
         ),
       );
     } catch (error) {
@@ -1885,6 +1933,7 @@ export class BrowserCapture {
         sankeys,
         pendingCommands,
         commandPhase && commandPhase !== 'start' ? commandToken : undefined,
+        processingNowMs,
       );
     }
     if (loss.evictedMetrics > 0)
@@ -2337,17 +2386,29 @@ export class BrowserCapture {
       transport?.connectionState !== 'connected'
     )
       return;
+    const subscriptions = this.liveTailStreams;
     const streamIds: string[] = [];
     try {
       const state = this.workflows.stateSnapshot();
-      for (const [id, matcher] of this.liveTailStreams)
-        if (
-          !matcher ||
-          (await evaluate(evaluateMatcher(log, matcher, undefined, state)))
-        )
-          streamIds.push(id);
+      for (const [id, matcher] of subscriptions) {
+        try {
+          if (
+            !matcher ||
+            (await evaluate(evaluateMatcher(log, matcher, undefined, state)))
+          )
+            streamIds.push(id);
+        } catch (error) {
+          if (!(error instanceof RegexEvaluationError)) throw error;
+          this.options.onDiagnostic?.(
+            'regex_live_tail_skipped',
+            `${id}: ${error.message}`,
+          );
+        }
+      }
       if (
         streamIds.length &&
+        subscriptions === this.liveTailStreams &&
+        streamIds.every((id) => subscriptions.has(id)) &&
         !transport.sendImmediately(encodeLiveTailUpload(log, streamIds))
       )
         this.options.onDiagnostic?.('live_tail_log_dropped');
@@ -2803,34 +2864,64 @@ export class BrowserCapture {
       ),
     );
     if (this.replayTimer?.intervalMs === intervalMs) return;
-    const needsInitial =
-      !this.replayTimer || this.replayTimer.initial !== undefined;
+    const needsInitial = !this.replayTimer || this.replayTimer.initialPending;
     this.stopReplay();
     this.replayTimer = {
-      handle: setInterval(() => this.recordReplayFrame(), intervalMs),
+      handle: setInterval(() => this.scheduleReplayFrame(false), intervalMs),
       intervalMs,
+      initialPending: needsInitial,
     };
-    if (needsInitial) {
-      const replayTimer = this.replayTimer;
-      replayTimer.initial = setTimeout(() => {
-        replayTimer.initial = undefined;
-        this.recordReplayFrame();
-      }, 0);
+    if (needsInitial) this.scheduleReplayFrame(true);
+  }
+
+  private scheduleReplayFrame(initial: boolean): void {
+    const timer = this.replayTimer;
+    if (
+      !timer ||
+      timer.cancelFrame ||
+      document.hidden ||
+      performance.now() < this.replayBackoffUntil
+    )
+      return;
+    const run = (availableMs: number) => {
+      timer.cancelFrame = undefined;
+      timer.initialPending = false;
+      if (this.replayTimer !== timer || document.hidden || availableMs <= 0)
+        return;
+      this.recordReplayFrame(Math.min(availableMs, REPLAY_FRAME_BUDGET_MS));
+    };
+    if (
+      typeof window.requestIdleCallback === 'function' &&
+      typeof window.cancelIdleCallback === 'function'
+    ) {
+      const handle = window.requestIdleCallback((deadline) =>
+        run(deadline.timeRemaining()),
+      );
+      timer.cancelFrame = () => window.cancelIdleCallback(handle);
+    } else if (initial) {
+      const handle = setTimeout(() => run(REPLAY_FRAME_BUDGET_MS), 0);
+      timer.cancelFrame = () => clearTimeout(handle);
+    } else {
+      run(REPLAY_FRAME_BUDGET_MS);
     }
   }
 
-  private recordReplayFrame(): void {
-    if (document.hidden) return;
+  private recordReplayFrame(budgetMs: number): void {
     try {
       const start = performance.now();
-      const frame = captureReplayFrame(window);
+      const frame = captureReplayFrame(window, budgetMs);
+      const duration = performance.now() - start;
+      // A browser layout read can outlast a cooperative slice. Back off on
+      // expensive pages so the next interval does not repeat the same work.
+      if (duration >= REPLAY_FRAME_BUDGET_MS * 2)
+        this.replayBackoffUntil = performance.now() + 10_000;
       if (!frame) return;
       void this.enqueueLog(
         'info',
         'Screen captured',
         {
           screen: btoa(String.fromCharCode(...frame)),
-          _duration_ms: String(Math.round(performance.now() - start)),
+          _duration_ms: String(Math.round(duration)),
         },
         LogType.REPLAY,
       );
@@ -2845,7 +2936,7 @@ export class BrowserCapture {
   private stopReplay(): void {
     if (this.replayTimer) {
       clearInterval(this.replayTimer.handle);
-      clearTimeout(this.replayTimer.initial);
+      this.replayTimer.cancelFrame?.();
     }
     this.replayTimer = undefined;
   }
@@ -2881,9 +2972,15 @@ export class BrowserCapture {
     this.uploader?.start();
   }
 
-  async shutdown(): Promise<void> {
-    if (this.closed) return;
-    this.closed = true;
+  shutdown(): Promise<void> {
+    if (!this.shutdownWork) {
+      this.closed = true;
+      this.shutdownWork = Promise.resolve().then(() => this.finishShutdown());
+    }
+    return this.shutdownWork;
+  }
+
+  private async finishShutdown(): Promise<void> {
     this.stopReplay();
     this.workflowDebugger.stop();
     window.removeEventListener('error', this.onWindowError);
@@ -2892,9 +2989,12 @@ export class BrowserCapture {
     this.networkPollTimer = undefined;
     this.transport?.close();
     this.uploader?.stop();
-    this.regex.close();
-    await this.configurationUpdates;
-    await this.pending;
+    try {
+      await this.configurationUpdates;
+      await this.pending;
+    } finally {
+      this.regex.close();
+    }
     await Promise.all(this.issueWrites);
     for (const name of ['pointerdown', 'keydown', 'touchstart'] as const)
       window.removeEventListener(name, this.activityListener);

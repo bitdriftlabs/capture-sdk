@@ -186,6 +186,9 @@ export class CaptureUploader {
   async flush(): Promise<void> {
     if (!this.canFlush || this.flushing) return;
     this.flushing = true;
+    const store = this.options.store();
+    let unsent: CaptureBatch | undefined;
+    let disconnected = false;
     try {
       if (
         this.inFlight &&
@@ -200,33 +203,54 @@ export class CaptureUploader {
       this.chunkIndex = 0;
       this.pendingUpload = undefined;
       this.awaitingIntent = false;
-      const batch = await this.options
-        .store()
-        .claim(this.options.owner, Date.now(), this.leaseMs);
-      if (!batch || !this.canFlush) return;
-      this.inFlight = batch;
-      this.lastProgressMs = Date.now();
-      const logs = await this.options.store().readBatch(batch);
-      if (!logs.length) {
-        this.diagnostic('capture_lost_to_retention', batch.id);
-        await this.options.store().acknowledge(batch.id);
-        this.inFlight = undefined;
+      const batch = await store.claim(
+        this.options.owner,
+        Date.now(),
+        this.leaseMs,
+      );
+      if (!batch) return;
+      unsent = batch;
+      if (!this.canFlush) {
+        disconnected = true;
         return;
       }
-      if (!this.canFlush) return;
+      const logs = await store.readBatch(batch);
+      if (!this.canFlush) {
+        disconnected = true;
+        return;
+      }
+      if (!logs.length) {
+        this.diagnostic('capture_lost_to_retention', batch.id);
+        await store.acknowledge(batch.id);
+        unsent = undefined;
+        return;
+      }
       this.chunks = captureChunks(batch, logs, this.options.bufferUuid);
-      this.sendCurrentChunk();
+      this.inFlight = batch;
+      this.lastProgressMs = Date.now();
+      if (this.sendCurrentChunk()) unsent = undefined;
     } catch (error) {
       this.diagnostic('capture_upload_failed', String(error));
     } finally {
+      if (unsent) {
+        this.inFlight = undefined;
+        this.chunks = [];
+        this.pendingUpload = undefined;
+        try {
+          await store.releaseUnsent('captures', [unsent]);
+        } catch (error) {
+          this.diagnostic('capture_claim_release_failed', String(error));
+        }
+      }
       this.flushing = false;
+      if (disconnected && this.canFlush) void this.flush();
     }
   }
 
-  private sendCurrentChunk(): void {
+  private sendCurrentChunk(): boolean {
     const batch = this.inFlight;
     const chunk = this.chunks[this.chunkIndex];
-    if (!batch || !chunk) return;
+    if (!batch || !chunk) return false;
     this.pendingUpload = chunk.request;
     if (batch.intent) {
       const intent = create(LogUploadIntentRequestSchema, {
@@ -262,8 +286,11 @@ export class CaptureUploader {
       );
       if (!this.awaitingIntent)
         this.diagnostic('capture_transport_backpressure', chunk.id);
-    } else if (!this.options.send(chunk.request))
-      this.diagnostic('capture_transport_backpressure', chunk.id);
+      return this.awaitingIntent;
+    }
+    const sent = this.options.send(chunk.request);
+    if (!sent) this.diagnostic('capture_transport_backpressure', chunk.id);
+    return sent;
   }
 
   async onResponse(response: ApiResponse): Promise<void> {
@@ -410,36 +437,47 @@ export class CaptureUploader {
   async flushMetric(concurrency = 1, batchSize = 1): Promise<void> {
     if (!this.canFlush || this.flushingMetric) return;
     this.flushingMetric = true;
+    let disconnected = false;
     try {
       const now = Date.now();
       for (const [id, batch] of this.inFlightMetrics)
         if ((batch[0].leaseUntilMs ?? 0) <= now)
           this.inFlightMetrics.delete(id);
       while (this.canFlush && this.inFlightMetrics.size < concurrency) {
-        const batch = await this.options
-          .store()
-          .claimMetricBatch(
-            this.options.owner,
-            Date.now(),
-            this.leaseMs,
-            batchSize,
-          );
-        if (!batch.length || !this.canFlush) break;
+        const store = this.options.store();
+        const batch = await store.claimMetricBatch(
+          this.options.owner,
+          Date.now(),
+          this.leaseMs,
+          batchSize,
+        );
+        if (!batch.length) break;
+        if (!this.canFlush) {
+          disconnected = true;
+          await store.releaseUnsent('metricOutputs', batch);
+          break;
+        }
         const uploadId = batch[0].uploadBatchId ?? batch[0].id;
         this.inFlightMetrics.set(uploadId, batch);
-        if (!this.options.send(encodeMetricBatch(batch, uploadId)))
+        if (!this.options.send(encodeMetricBatch(batch, uploadId))) {
+          this.inFlightMetrics.delete(uploadId);
+          await store.releaseUnsent('metricOutputs', batch);
           this.diagnostic('metric_transport_backpressure', uploadId);
+          break;
+        }
       }
     } catch (error) {
       this.diagnostic('metric_upload_failed', String(error));
     } finally {
       this.flushingMetric = false;
+      if (disconnected && this.canFlush) void this.flushMetric();
     }
   }
 
   async flushSankey(): Promise<void> {
     if (!this.canFlush || this.flushingSankey) return;
     this.flushingSankey = true;
+    let disconnected = false;
     try {
       if (
         this.inFlightSankey &&
@@ -447,10 +485,18 @@ export class CaptureUploader {
       )
         return;
       this.inFlightSankey = undefined;
-      const output = await this.options
-        .store()
-        .claimSankey(this.options.owner, Date.now(), this.leaseMs);
-      if (!output || !this.canFlush) return;
+      const store = this.options.store();
+      const output = await store.claimSankey(
+        this.options.owner,
+        Date.now(),
+        this.leaseMs,
+      );
+      if (!output) return;
+      if (!this.canFlush) {
+        disconnected = true;
+        await store.releaseUnsent('sankeyOutputs', [output]);
+        return;
+      }
       this.inFlightSankey = output;
       if (
         !this.options.send(
@@ -465,12 +511,16 @@ export class CaptureUploader {
             },
           }),
         )
-      )
+      ) {
+        this.inFlightSankey = undefined;
+        await store.releaseUnsent('sankeyOutputs', [output]);
         this.diagnostic('sankey_transport_backpressure', output.id);
+      }
     } catch (error) {
       this.diagnostic('sankey_upload_failed', String(error));
     } finally {
       this.flushingSankey = false;
+      if (disconnected && this.canFlush) void this.flushSankey();
     }
   }
 
@@ -500,17 +550,27 @@ export class CaptureUploader {
     const now = Date.now();
     if ((this.inFlightIssue?.report.leaseUntilMs ?? 0) > now) return;
     this.flushingIssue = true;
+    let disconnected = false;
     this.inFlightIssue = undefined;
     try {
       const report = await store.claimIssueReport(now, this.leaseMs);
-      if (!report || !this.canFlush) return;
+      if (!report) return;
+      if (!this.canFlush) {
+        disconnected = true;
+        await store.releaseUnsent('issueReports', [report]);
+        return;
+      }
       this.inFlightIssue = { report, awaitingIntent: true };
-      if (!this.sendIssue(report, true))
+      if (!this.sendIssue(report, true)) {
+        this.inFlightIssue = undefined;
+        await store.releaseUnsent('issueReports', [report]);
         this.diagnostic('issue_report_transport_backpressure', report.id);
+      }
     } catch (error) {
       this.diagnostic('issue_report_upload_failed', String(error));
     } finally {
       this.flushingIssue = false;
+      if (disconnected && this.canFlush) void this.flushIssues();
     }
   }
 

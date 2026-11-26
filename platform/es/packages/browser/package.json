@@ -9,16 +9,18 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/browser.js"
-    }
+    },
+    "./regex-worker.js": "./dist/browser.regex-worker.js"
   },
   "files": [
     "dist/browser.js",
+    "dist/browser.regex-worker.js",
     "dist/**/*.d.ts",
     "LICENSE"
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --minify --format=esm --platform=browser --target=es2022 --outfile=dist/browser.js && esbuild src/index.ts --bundle --minify --format=iife --global-name=BitdriftCapture --platform=browser --target=es2022 --outfile=dist/browser.global.js",
+    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --minify --format=esm --platform=browser --target=es2022 --outfile=dist/browser.js && esbuild src/index.ts --bundle --minify --format=iife --global-name=BitdriftCapture --platform=browser --target=es2022 --outfile=dist/browser.global.js && esbuild src/browser-regex-worker.ts --bundle --minify --format=iife --platform=browser --target=es2022 --outfile=dist/browser.regex-worker.js",
     "test": "jest --config jest.config.cjs --runInBand --watchman=false",
     "test:conformance": "jest --config jest.config.cjs --runInBand --watchman=false test/workflow-conformance.spec.ts"
   },

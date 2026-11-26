@@ -17,6 +17,7 @@ import { resolveStructuredJsonPath, type JsonPathToken } from './json-path.js';
 import { compareVersions } from './version.js';
 import {
   finishRegex,
+  RegexEvaluationError,
   regexCapture,
   regexTest,
   type RegexEvaluation,
@@ -486,6 +487,28 @@ export function* evaluateMatcher(
   }
 }
 
+type WorkflowEventKind =
+  | 'sessionStart'
+  | 'log'
+  | 'stateChange'
+  | 'commandStart'
+  | 'commandCompletion'
+  | 'commandCancelled';
+
+type WorkflowStateChange = {
+  scope: number;
+  key: string;
+  previous?: string;
+  next?: string;
+};
+
+type TransitionObserver = (
+  workflowId: string,
+  stateId: string,
+  transition: number | 'timeout',
+  timestampMs: number,
+) => void;
+
 /** A deliberately strict development subset. Unsupported server workflows are rejected. */
 export class WorkflowEngine {
   private readonly definitions = new Map<string, WorkflowDefinition>();
@@ -498,11 +521,10 @@ export class WorkflowEngine {
 
   constructor(
     private readonly sampleRoll: () => number = randomSampleRoll,
-    private readonly onTransition?: (
+    private readonly onTransition?: TransitionObserver,
+    private readonly onRegexFailure?: (
+      error: RegexEvaluationError,
       workflowId: string,
-      stateId: string,
-      transition: number | 'timeout',
-      timestampMs: number,
     ) => void,
   ) {}
 
@@ -1000,20 +1022,9 @@ export class WorkflowEngine {
   private *processEvent(
     log: BrowserLog,
     sampledRoll: number,
-    kind:
-      | 'sessionStart'
-      | 'log'
-      | 'stateChange'
-      | 'commandStart'
-      | 'commandCompletion'
-      | 'commandCancelled',
+    kind: WorkflowEventKind,
     processingNowMs: number,
-    change?: {
-      scope: number;
-      key: string;
-      previous?: string;
-      next?: string;
-    },
+    change?: WorkflowStateChange,
     commandToken?: string,
   ): RegexEvaluation<WorkflowEffect[]> {
     const effects: WorkflowEffect[] = [];
@@ -1066,478 +1077,21 @@ export class WorkflowEngine {
         !definition.states[0].transitions.some((item) => item.onNewSession)
       )
         continue;
-      const active = this.runs.get(definition.id) ?? [];
-      const initial = definition.states[0];
-      if (
-        !active.some((run) =>
-          run.states.some(
-            (state, index) =>
-              state === initial.id &&
-              run.deadlines[index] === null &&
-              run.counts[index].every((count) => count === 0),
-          ),
-        )
-      ) {
-        const armInitial =
-          definition.execution === 'parallel' || active.length === 0;
-        active.unshift({
-          states: [initial.id],
-          deadlines: [
-            armInitial && initial.timeout
-              ? processingNowMs + initial.timeout.durationMs
-              : null,
-          ],
-          counts: [initial.transitions.map(() => 0)],
-          savedFields: [{}],
-          savedTimestamps: [{}],
-          sankeyStates: [{}],
-          pendingCommands: [null],
-          startedAtMs: log.timestampMs,
-          matchedLogs: 0,
-        });
-      }
-      const nextRuns: Run[] = [];
-      const orderedRuns =
-        definition.execution === 'exclusive' ? [...active].reverse() : active;
-      let activeProgressed = false;
-      let replacementSignature: Record<string, string> | undefined;
-      let replaced = false;
-      for (const run of orderedRuns) {
-        if (replacementSignature && !replaced) {
-          const original = run.savedFields?.[0] ?? {};
-          if (
-            Object.entries(replacementSignature).every(
-              ([id, value]) => original[id] === value,
-            )
-          ) {
-            replaced = true;
-            // Native replaces the matching run in place. Keep the progressed
-            // initial run at that position rather than at the front.
-            const replacement = nextRuns.shift();
-            if (replacement) nextRuns.push(replacement);
-            continue;
-          }
-        }
-        // Rust's exclusive evaluator treats index zero as the dormant initial
-        // run even when an older active run loops back to the initial state.
-        // State equality alone would process the same log through both runs.
-        const isInitial =
-          definition.execution === 'exclusive'
-            ? run === active[0]
-            : run.states.some(
-                (state, index) =>
-                  state === initial.id &&
-                  run.deadlines[index] === null &&
-                  run.counts[index].every((count) => count === 0),
-              );
-        if (
-          definition.execution === 'exclusive' &&
-          isInitial &&
-          activeProgressed
-        ) {
-          nextRuns.push(run);
-          continue;
-        }
-        if (
-          definition.maxDurationMs !== undefined &&
-          run.firstProgressAtMs !== undefined &&
-          log.timestampMs - run.firstProgressAtMs > definition.maxDurationMs
-        )
-          continue;
-        const states: string[] = [];
-        const deadlines: Array<number | null> = [];
-        const counts: number[][] = [];
-        const savedFields: Record<string, string>[] = [];
-        const savedTimestamps: Record<string, number>[] = [];
-        const sankeyStates: Record<string, SankeyState>[] = [];
-        const pendingCommands: NonNullable<Run['pendingCommands']> = [];
-        const runEffects: WorkflowEffect[] = [];
-        let matchedLogs = run.matchedLogs;
-        let progressed = false;
-        let transitioned = false;
-        let commandStarted = false;
-        let tracingActive = run.tracingActive ?? false;
-        const initialCandidate =
-          definition.execution === 'parallel' &&
-          run.firstProgressAtMs === undefined &&
-          run.states.length === 1 &&
-          run.states[0] === initial.id;
-        for (const [index, stateId] of run.states.entries()) {
-          const state = definition.states.find((item) => item.id === stateId);
-          if (!state) continue;
-          const stateCounts = [...run.counts[index]];
-          const fieldsAtState = run.savedFields?.[index] ?? {};
-          const timestampsAtState = run.savedTimestamps?.[index] ?? {};
-          const sankeyAtState = run.sankeyStates?.[index] ?? {};
-          const pendingAtState = run.pendingCommands?.[index] ?? null;
-          let nextPending = pendingAtState;
-          let abandonState = false;
-          const transitions: WorkflowTransition[] = [];
-          for (const [transitionIndex, item] of state.transitions.entries()) {
-            if (
-              pendingAtState &&
-              transitionIndex !== pendingAtState.transitionIndex
-            )
-              continue;
-            let didMatch = false;
-            if (kind === 'sessionStart') didMatch = item.onNewSession === true;
-            else if (
-              (kind === 'log' ||
-                kind === 'commandStart' ||
-                kind === 'commandCompletion' ||
-                kind === 'commandCancelled') &&
-              item.matcher &&
-              !pendingAtState
-            )
-              didMatch = yield* evaluateMatcher(
-                log,
-                item.matcher,
-                sampledRoll,
-                this.state,
-                fieldsAtState,
-              );
-            else if (item.commandMatch) {
-              if (pendingAtState) {
-                if (
-                  kind !== 'commandCompletion' ||
-                  commandToken !== pendingAtState.token
-                )
-                  continue;
-                if (
-                  item.commandMatch.outcomeMatcher &&
-                  !(yield* evaluateMatcher(
-                    log,
-                    item.commandMatch.outcomeMatcher,
-                    sampledRoll,
-                    this.state,
-                    fieldsAtState,
-                  ))
-                ) {
-                  abandonState = true;
-                  continue;
-                }
-                didMatch = true;
-                nextPending = null;
-              } else if (kind === 'log') {
-                const cooldownKey = `${definition.id.length}:${definition.id}:${state.id.length}:${state.id}:${transitionIndex}`;
-                const last = this.commandCooldowns.get(cooldownKey);
-                if (
-                  last === undefined ||
-                  processingNowMs - last >=
-                    item.commandMatch.minimumExecutionIntervalMs
-                ) {
-                  const token = crypto.randomUUID();
-                  this.commandCooldowns.set(cooldownKey, processingNowMs);
-                  nextPending = {
-                    transitionIndex,
-                    token,
-                    startedAtMs: processingNowMs,
-                    details: JSON.stringify({
-                      key: item.commandMatch.selector.key,
-                      args: item.commandMatch.selector.arguments,
-                    }),
-                  };
-                  commandStarted = true;
-                  progressed = true;
-                  runEffects.push({
-                    workflowId: definition.id,
-                    action: {
-                      type: 'runCommand',
-                      selector: item.commandMatch.selector,
-                      token,
-                    },
-                    trigger: log,
-                  });
-                }
-                continue;
-              }
-            } else if (kind === 'stateChange' && item.stateChange && change) {
-              const rule = item.stateChange;
-              didMatch =
-                rule.scope === change.scope &&
-                rule.key === change.key &&
-                (rule.previous === undefined ||
-                  (yield* compareStateValue(
-                    change.previous,
-                    rule.previous,
-                    fieldsAtState,
-                  ))) &&
-                (yield* compareStateValue(
-                  change.next,
-                  rule.next,
-                  fieldsAtState,
-                )) &&
-                (!rule.extra ||
-                  (yield* evaluateMatcher(
-                    { ...log, message: '', level: 'debug' },
-                    rule.extra,
-                    sampledRoll,
-                    this.state,
-                    fieldsAtState,
-                  )));
-            }
-            if (!didMatch) continue;
-            matchedLogs += 1;
-            progressed = true;
-            stateCounts[transitionIndex] += 1;
-            const complete = stateCounts[transitionIndex] === (item.count ?? 1);
-            if (complete)
-              this.onTransition?.(
-                definition.id,
-                state.id,
-                transitionIndex,
-                log.timestampMs,
-              );
-            if (complete) transitions.push(item);
-          }
-          if (abandonState) continue;
-          if (!transitions.length) {
-            const timeout = state.timeout;
-            const deadline = run.deadlines[index];
-            if (timeout && deadline !== null && processingNowMs >= deadline) {
-              this.onTransition?.(
-                definition.id,
-                state.id,
-                'timeout',
-                log.timestampMs,
-              );
-              progressed = true;
-              transitioned = true;
-              const timeoutSankeys = cloneSankeyStates(sankeyAtState);
-              for (const action of timeout.actions ?? []) {
-                const path =
-                  action.type === 'sankey'
-                    ? timeoutSankeys[action.id]
-                    : undefined;
-                if (action.type === 'sankey' && !path) continue;
-                runEffects.push({
-                  workflowId: definition.id,
-                  action,
-                  trigger: log,
-                  savedFields: fieldsAtState,
-                  savedTimestamps: timestampsAtState,
-                  sankeyPath: path
-                    ? {
-                        nodes: path.nodes.map((node) => node.value),
-                        isTrimmed: path.isTrimmed,
-                      }
-                    : undefined,
-                });
-                if (action.type === 'sankey') delete timeoutSankeys[action.id];
-              }
-              if (
-                timeout.actions?.some(
-                  (action) => action.type === 'startTracing',
-                )
-              )
-                tracingActive = true;
-              const destination = definition.states.find(
-                (item) => item.id === timeout.to,
-              );
-              if (
-                destination &&
-                (destination.transitions.length || destination.timeout)
-              ) {
-                states.push(destination.id);
-                deadlines.push(
-                  destination.timeout
-                    ? processingNowMs + destination.timeout.durationMs
-                    : null,
-                );
-                counts.push(destination.transitions.map(() => 0));
-                savedFields.push({ ...fieldsAtState });
-                savedTimestamps.push({ ...timestampsAtState });
-                sankeyStates.push(timeoutSankeys);
-                pendingCommands.push(null);
-              }
-            } else {
-              states.push(stateId);
-              deadlines.push(deadline);
-              counts.push(stateCounts);
-              savedFields.push({ ...fieldsAtState });
-              savedTimestamps.push({ ...timestampsAtState });
-              sankeyStates.push(cloneSankeyStates(sankeyAtState));
-              pendingCommands.push(nextPending);
-            }
-            continue;
-          }
-          transitioned = true;
-          for (const transition of transitions) {
-            const transitionFields = { ...fieldsAtState };
-            const transitionTimestamps = { ...timestampsAtState };
-            const transitionSankeys = cloneSankeyStates(sankeyAtState);
-            for (const extraction of transition.extractions ?? []) {
-              if (extraction.type === 'timestamp') {
-                transitionTimestamps[extraction.id] = log.timestampMs;
-                continue;
-              }
-              if (extraction.type === 'sankey') {
-                const sourceValue =
-                  extraction.source.type === 'field'
-                    ? matchableField(log, extraction.source.key)
-                    : undefined;
-                const candidate =
-                  extraction.source.type === 'fixed'
-                    ? extraction.source.value
-                    : extraction.source.path && sourceValue !== undefined
-                      ? resolveStructuredJsonPath(
-                          sourceValue,
-                          extraction.source.path,
-                        )
-                      : sourceValue;
-                if (
-                  typeof candidate !== 'string' &&
-                  typeof candidate !== 'number' &&
-                  typeof candidate !== 'boolean'
-                )
-                  continue;
-                const state = transitionSankeys[extraction.id] ?? {
-                  nodes: [],
-                  isTrimmed: false,
-                };
-                state.nodes.push({
-                  value: String(candidate),
-                  countsTowardLimit: extraction.countsTowardLimit,
-                });
-                if (extraction.limit > 0 && extraction.countsTowardLimit) {
-                  const counted = state.nodes.filter(
-                    (node) => node.countsTowardLimit,
-                  );
-                  if (counted.length > extraction.limit) {
-                    state.nodes.splice(
-                      state.nodes.findIndex((node) => node.countsTowardLimit),
-                      1,
-                    );
-                    state.isTrimmed = true;
-                  }
-                }
-                transitionSankeys[extraction.id] = state;
-                continue;
-              }
-              const candidate =
-                extraction.type === 'message'
-                  ? log.message
-                  : matchableField(log, extraction.key);
-              if (
-                typeof candidate === 'string' ||
-                typeof candidate === 'number' ||
-                typeof candidate === 'boolean'
-              ) {
-                const value = extraction.regexCapture
-                  ? yield* regexCapture(
-                      extraction.regexCapture,
-                      String(candidate),
-                    )
-                  : String(candidate);
-                if (value !== undefined)
-                  transitionFields[extraction.id] = value;
-              }
-            }
-            for (const action of transition.actions ?? []) {
-              const path =
-                action.type === 'sankey'
-                  ? transitionSankeys[action.id]
-                  : undefined;
-              if (action.type === 'sankey' && !path) continue;
-              runEffects.push({
-                workflowId: definition.id,
-                action,
-                trigger: log,
-                savedFields: transitionFields,
-                savedTimestamps: transitionTimestamps,
-                sankeyPath: path
-                  ? {
-                      nodes: path.nodes.map((node) => node.value),
-                      isTrimmed: path.isTrimmed,
-                    }
-                  : undefined,
-              });
-              if (action.type === 'sankey') delete transitionSankeys[action.id];
-            }
-            if (
-              transition.actions?.some(
-                (action) => action.type === 'startTracing',
-              )
-            )
-              tracingActive = true;
-            const destination = definition.states.find(
-              (item) => item.id === transition.to,
-            );
-            if (
-              destination &&
-              (destination.transitions.length || destination.timeout)
-            ) {
-              states.push(transition.to);
-              deadlines.push(
-                destination.timeout
-                  ? processingNowMs + destination.timeout.durationMs
-                  : null,
-              );
-              counts.push(destination.transitions.map(() => 0));
-              savedFields.push(transitionFields);
-              savedTimestamps.push(transitionTimestamps);
-              sankeyStates.push(transitionSankeys);
-              pendingCommands.push(null);
-            }
-          }
-        }
-        if (
-          definition.maxMatchedLogs !== undefined &&
-          matchedLogs > definition.maxMatchedLogs
-        )
-          continue;
-        if (tracingActive && !states.length)
-          for (const effect of runEffects)
-            if (
-              effect.action.type === 'capture' &&
-              effect.action.streamMaxLogs !== undefined
-            )
-              effect.tracingLease = true;
-        effects.push(...runEffects);
-        if (definition.execution === 'exclusive' && !isInitial && progressed)
-          activeProgressed = true;
-        if (definition.execution === 'exclusive' && isInitial && progressed)
-          nextRuns.length = 0;
-        if (initialCandidate && transitioned && savedFields.length) {
-          const signature = savedFields[0];
-          if (Object.keys(signature).length) replacementSignature = signature;
-        }
-        if (states.length)
-          nextRuns.push({
-            ...run,
-            tracingActive,
-            states,
-            deadlines,
-            counts,
-            savedFields,
-            savedTimestamps,
-            sankeyStates,
-            pendingCommands,
-            matchedLogs,
-            firstProgressAtMs:
-              run.firstProgressAtMs ??
-              (transitioned || commandStarted ? log.timestampMs : undefined),
-          });
-      }
-      this.runs.set(
-        definition.id,
-        definition.execution === 'exclusive'
-          ? nextRuns.reverse()
-          : nextRuns.slice(0, definition.maxActiveRuns || 10),
-      );
-      const remaining = this.runs.get(definition.id);
-      if (
-        definition.execution === 'exclusive' &&
-        remaining?.length === 1 &&
-        initial.timeout
-      ) {
-        const run = remaining[0];
-        if (
-          run.states.length === 1 &&
-          run.states[0] === initial.id &&
-          run.deadlines[0] === null
-        )
-          run.deadlines[0] = processingNowMs + initial.timeout.durationMs;
+      try {
+        effects.push(
+          ...(yield* this.evaluateDefinition(
+            definition,
+            log,
+            sampledRoll,
+            kind,
+            processingNowMs,
+            change,
+            commandToken,
+          )),
+        );
+      } catch (error) {
+        if (!(error instanceof RegexEvaluationError)) throw error;
+        this.onRegexFailure?.(error, definition.id);
       }
     }
     for (const effect of effects) {
@@ -1564,6 +1118,498 @@ export class WorkflowEngine {
         destinationBufferIds: effect.action.streamDestinationIds?.slice(),
       });
     }
+    return effects;
+  }
+
+  private *evaluateDefinition(
+    definition: WorkflowDefinition,
+    log: BrowserLog,
+    sampledRoll: number,
+    kind: WorkflowEventKind,
+    processingNowMs: number,
+    change?: WorkflowStateChange,
+    commandToken?: string,
+  ): RegexEvaluation<WorkflowEffect[]> {
+    const effects: WorkflowEffect[] = [];
+    const cooldowns = new Map<string, number>();
+    const observations: Parameters<TransitionObserver>[] = [];
+    let active = this.runs.get(definition.id) ?? [];
+    const initial = definition.states[0];
+    if (
+      !active.some((run) =>
+        run.states.some(
+          (state, index) =>
+            state === initial.id &&
+            run.deadlines[index] === null &&
+            run.counts[index].every((count) => count === 0),
+        ),
+      )
+    ) {
+      const armInitial =
+        definition.execution === 'parallel' || active.length === 0;
+      active = [
+        {
+          states: [initial.id],
+          deadlines: [
+            armInitial && initial.timeout
+              ? processingNowMs + initial.timeout.durationMs
+              : null,
+          ],
+          counts: [initial.transitions.map(() => 0)],
+          savedFields: [{}],
+          savedTimestamps: [{}],
+          sankeyStates: [{}],
+          pendingCommands: [null],
+          startedAtMs: log.timestampMs,
+          matchedLogs: 0,
+        },
+        ...active,
+      ];
+    }
+    const nextRuns: Run[] = [];
+    const orderedRuns =
+      definition.execution === 'exclusive' ? [...active].reverse() : active;
+    let activeProgressed = false;
+    let replacementSignature: Record<string, string> | undefined;
+    let replaced = false;
+    for (const run of orderedRuns) {
+      if (replacementSignature && !replaced) {
+        const original = run.savedFields?.[0] ?? {};
+        if (
+          Object.entries(replacementSignature).every(
+            ([id, value]) => original[id] === value,
+          )
+        ) {
+          replaced = true;
+          // Native replaces the matching run in place. Keep the progressed
+          // initial run at that position rather than at the front.
+          const replacement = nextRuns.shift();
+          if (replacement) nextRuns.push(replacement);
+          continue;
+        }
+      }
+      // Rust's exclusive evaluator treats index zero as the dormant initial
+      // run even when an older active run loops back to the initial state.
+      // State equality alone would process the same log through both runs.
+      const isInitial =
+        definition.execution === 'exclusive'
+          ? run === active[0]
+          : run.states.some(
+              (state, index) =>
+                state === initial.id &&
+                run.deadlines[index] === null &&
+                run.counts[index].every((count) => count === 0),
+            );
+      if (
+        definition.execution === 'exclusive' &&
+        isInitial &&
+        activeProgressed
+      ) {
+        nextRuns.push(run);
+        continue;
+      }
+      if (
+        definition.maxDurationMs !== undefined &&
+        run.firstProgressAtMs !== undefined &&
+        log.timestampMs - run.firstProgressAtMs > definition.maxDurationMs
+      )
+        continue;
+      const states: string[] = [];
+      const deadlines: Array<number | null> = [];
+      const counts: number[][] = [];
+      const savedFields: Record<string, string>[] = [];
+      const savedTimestamps: Record<string, number>[] = [];
+      const sankeyStates: Record<string, SankeyState>[] = [];
+      const pendingCommands: NonNullable<Run['pendingCommands']> = [];
+      const runEffects: WorkflowEffect[] = [];
+      let matchedLogs = run.matchedLogs;
+      let progressed = false;
+      let transitioned = false;
+      let commandStarted = false;
+      let tracingActive = run.tracingActive ?? false;
+      const initialCandidate =
+        definition.execution === 'parallel' &&
+        run.firstProgressAtMs === undefined &&
+        run.states.length === 1 &&
+        run.states[0] === initial.id;
+      for (const [index, stateId] of run.states.entries()) {
+        const state = definition.states.find((item) => item.id === stateId);
+        if (!state) continue;
+        const stateCounts = [...run.counts[index]];
+        const fieldsAtState = run.savedFields?.[index] ?? {};
+        const timestampsAtState = run.savedTimestamps?.[index] ?? {};
+        const sankeyAtState = run.sankeyStates?.[index] ?? {};
+        const pendingAtState = run.pendingCommands?.[index] ?? null;
+        let nextPending = pendingAtState;
+        let abandonState = false;
+        const transitions: WorkflowTransition[] = [];
+        for (const [transitionIndex, item] of state.transitions.entries()) {
+          if (
+            pendingAtState &&
+            transitionIndex !== pendingAtState.transitionIndex
+          )
+            continue;
+          let didMatch = false;
+          if (kind === 'sessionStart') didMatch = item.onNewSession === true;
+          else if (
+            (kind === 'log' ||
+              kind === 'commandStart' ||
+              kind === 'commandCompletion' ||
+              kind === 'commandCancelled') &&
+            item.matcher &&
+            !pendingAtState
+          )
+            didMatch = yield* evaluateMatcher(
+              log,
+              item.matcher,
+              sampledRoll,
+              this.state,
+              fieldsAtState,
+            );
+          else if (item.commandMatch) {
+            if (pendingAtState) {
+              if (
+                kind !== 'commandCompletion' ||
+                commandToken !== pendingAtState.token
+              )
+                continue;
+              if (
+                item.commandMatch.outcomeMatcher &&
+                !(yield* evaluateMatcher(
+                  log,
+                  item.commandMatch.outcomeMatcher,
+                  sampledRoll,
+                  this.state,
+                  fieldsAtState,
+                ))
+              ) {
+                abandonState = true;
+                continue;
+              }
+              didMatch = true;
+              nextPending = null;
+            } else if (kind === 'log') {
+              const cooldownKey = `${definition.id.length}:${definition.id}:${state.id.length}:${state.id}:${transitionIndex}`;
+              const last =
+                cooldowns.get(cooldownKey) ??
+                this.commandCooldowns.get(cooldownKey);
+              if (
+                last === undefined ||
+                processingNowMs - last >=
+                  item.commandMatch.minimumExecutionIntervalMs
+              ) {
+                const token = crypto.randomUUID();
+                cooldowns.set(cooldownKey, processingNowMs);
+                nextPending = {
+                  transitionIndex,
+                  token,
+                  startedAtMs: processingNowMs,
+                  details: JSON.stringify({
+                    key: item.commandMatch.selector.key,
+                    args: item.commandMatch.selector.arguments,
+                  }),
+                };
+                commandStarted = true;
+                progressed = true;
+                runEffects.push({
+                  workflowId: definition.id,
+                  action: {
+                    type: 'runCommand',
+                    selector: item.commandMatch.selector,
+                    token,
+                  },
+                  trigger: log,
+                });
+              }
+              continue;
+            }
+          } else if (kind === 'stateChange' && item.stateChange && change) {
+            const rule = item.stateChange;
+            didMatch =
+              rule.scope === change.scope &&
+              rule.key === change.key &&
+              (rule.previous === undefined ||
+                (yield* compareStateValue(
+                  change.previous,
+                  rule.previous,
+                  fieldsAtState,
+                ))) &&
+              (yield* compareStateValue(
+                change.next,
+                rule.next,
+                fieldsAtState,
+              )) &&
+              (!rule.extra ||
+                (yield* evaluateMatcher(
+                  { ...log, message: '', level: 'debug' },
+                  rule.extra,
+                  sampledRoll,
+                  this.state,
+                  fieldsAtState,
+                )));
+          }
+          if (!didMatch) continue;
+          matchedLogs += 1;
+          progressed = true;
+          stateCounts[transitionIndex] += 1;
+          const complete = stateCounts[transitionIndex] === (item.count ?? 1);
+          if (complete && this.onTransition)
+            observations.push([
+              definition.id,
+              state.id,
+              transitionIndex,
+              log.timestampMs,
+            ]);
+          if (complete) transitions.push(item);
+        }
+        if (abandonState) continue;
+        if (!transitions.length) {
+          const timeout = state.timeout;
+          const deadline = run.deadlines[index];
+          if (timeout && deadline !== null && processingNowMs >= deadline) {
+            if (this.onTransition)
+              observations.push([
+                definition.id,
+                state.id,
+                'timeout',
+                log.timestampMs,
+              ]);
+            progressed = true;
+            transitioned = true;
+            const timeoutSankeys = cloneSankeyStates(sankeyAtState);
+            for (const action of timeout.actions ?? []) {
+              const path =
+                action.type === 'sankey'
+                  ? timeoutSankeys[action.id]
+                  : undefined;
+              if (action.type === 'sankey' && !path) continue;
+              runEffects.push({
+                workflowId: definition.id,
+                action,
+                trigger: log,
+                savedFields: fieldsAtState,
+                savedTimestamps: timestampsAtState,
+                sankeyPath: path
+                  ? {
+                      nodes: path.nodes.map((node) => node.value),
+                      isTrimmed: path.isTrimmed,
+                    }
+                  : undefined,
+              });
+              if (action.type === 'sankey') delete timeoutSankeys[action.id];
+            }
+            if (
+              timeout.actions?.some((action) => action.type === 'startTracing')
+            )
+              tracingActive = true;
+            const destination = definition.states.find(
+              (item) => item.id === timeout.to,
+            );
+            if (
+              destination &&
+              (destination.transitions.length || destination.timeout)
+            ) {
+              states.push(destination.id);
+              deadlines.push(
+                destination.timeout
+                  ? processingNowMs + destination.timeout.durationMs
+                  : null,
+              );
+              counts.push(destination.transitions.map(() => 0));
+              savedFields.push({ ...fieldsAtState });
+              savedTimestamps.push({ ...timestampsAtState });
+              sankeyStates.push(timeoutSankeys);
+              pendingCommands.push(null);
+            }
+          } else {
+            states.push(stateId);
+            deadlines.push(deadline);
+            counts.push(stateCounts);
+            savedFields.push({ ...fieldsAtState });
+            savedTimestamps.push({ ...timestampsAtState });
+            sankeyStates.push(cloneSankeyStates(sankeyAtState));
+            pendingCommands.push(nextPending);
+          }
+          continue;
+        }
+        transitioned = true;
+        for (const transition of transitions) {
+          const transitionFields = { ...fieldsAtState };
+          const transitionTimestamps = { ...timestampsAtState };
+          const transitionSankeys = cloneSankeyStates(sankeyAtState);
+          for (const extraction of transition.extractions ?? []) {
+            if (extraction.type === 'timestamp') {
+              transitionTimestamps[extraction.id] = log.timestampMs;
+              continue;
+            }
+            if (extraction.type === 'sankey') {
+              const sourceValue =
+                extraction.source.type === 'field'
+                  ? matchableField(log, extraction.source.key)
+                  : undefined;
+              const candidate =
+                extraction.source.type === 'fixed'
+                  ? extraction.source.value
+                  : extraction.source.path && sourceValue !== undefined
+                    ? resolveStructuredJsonPath(
+                        sourceValue,
+                        extraction.source.path,
+                      )
+                    : sourceValue;
+              if (
+                typeof candidate !== 'string' &&
+                typeof candidate !== 'number' &&
+                typeof candidate !== 'boolean'
+              )
+                continue;
+              const state = transitionSankeys[extraction.id] ?? {
+                nodes: [],
+                isTrimmed: false,
+              };
+              state.nodes.push({
+                value: String(candidate),
+                countsTowardLimit: extraction.countsTowardLimit,
+              });
+              if (extraction.limit > 0 && extraction.countsTowardLimit) {
+                const counted = state.nodes.filter(
+                  (node) => node.countsTowardLimit,
+                );
+                if (counted.length > extraction.limit) {
+                  state.nodes.splice(
+                    state.nodes.findIndex((node) => node.countsTowardLimit),
+                    1,
+                  );
+                  state.isTrimmed = true;
+                }
+              }
+              transitionSankeys[extraction.id] = state;
+              continue;
+            }
+            const candidate =
+              extraction.type === 'message'
+                ? log.message
+                : matchableField(log, extraction.key);
+            if (
+              typeof candidate === 'string' ||
+              typeof candidate === 'number' ||
+              typeof candidate === 'boolean'
+            ) {
+              const value = extraction.regexCapture
+                ? yield* regexCapture(
+                    extraction.regexCapture,
+                    String(candidate),
+                  )
+                : String(candidate);
+              if (value !== undefined) transitionFields[extraction.id] = value;
+            }
+          }
+          for (const action of transition.actions ?? []) {
+            const path =
+              action.type === 'sankey'
+                ? transitionSankeys[action.id]
+                : undefined;
+            if (action.type === 'sankey' && !path) continue;
+            runEffects.push({
+              workflowId: definition.id,
+              action,
+              trigger: log,
+              savedFields: transitionFields,
+              savedTimestamps: transitionTimestamps,
+              sankeyPath: path
+                ? {
+                    nodes: path.nodes.map((node) => node.value),
+                    isTrimmed: path.isTrimmed,
+                  }
+                : undefined,
+            });
+            if (action.type === 'sankey') delete transitionSankeys[action.id];
+          }
+          if (
+            transition.actions?.some((action) => action.type === 'startTracing')
+          )
+            tracingActive = true;
+          const destination = definition.states.find(
+            (item) => item.id === transition.to,
+          );
+          if (
+            destination &&
+            (destination.transitions.length || destination.timeout)
+          ) {
+            states.push(transition.to);
+            deadlines.push(
+              destination.timeout
+                ? processingNowMs + destination.timeout.durationMs
+                : null,
+            );
+            counts.push(destination.transitions.map(() => 0));
+            savedFields.push(transitionFields);
+            savedTimestamps.push(transitionTimestamps);
+            sankeyStates.push(transitionSankeys);
+            pendingCommands.push(null);
+          }
+        }
+      }
+      if (
+        definition.maxMatchedLogs !== undefined &&
+        matchedLogs > definition.maxMatchedLogs
+      )
+        continue;
+      if (tracingActive && !states.length)
+        for (const effect of runEffects)
+          if (
+            effect.action.type === 'capture' &&
+            effect.action.streamMaxLogs !== undefined
+          )
+            effect.tracingLease = true;
+      effects.push(...runEffects);
+      if (definition.execution === 'exclusive' && !isInitial && progressed)
+        activeProgressed = true;
+      if (definition.execution === 'exclusive' && isInitial && progressed)
+        nextRuns.length = 0;
+      if (initialCandidate && transitioned && savedFields.length) {
+        const signature = savedFields[0];
+        if (Object.keys(signature).length) replacementSignature = signature;
+      }
+      if (states.length)
+        nextRuns.push({
+          ...run,
+          tracingActive,
+          states,
+          deadlines,
+          counts,
+          savedFields,
+          savedTimestamps,
+          sankeyStates,
+          pendingCommands,
+          matchedLogs,
+          firstProgressAtMs:
+            run.firstProgressAtMs ??
+            (transitioned || commandStarted ? log.timestampMs : undefined),
+        });
+    }
+    this.runs.set(
+      definition.id,
+      definition.execution === 'exclusive'
+        ? nextRuns.reverse()
+        : nextRuns.slice(0, definition.maxActiveRuns || 10),
+    );
+    const remaining = this.runs.get(definition.id);
+    if (
+      definition.execution === 'exclusive' &&
+      remaining?.length === 1 &&
+      initial.timeout
+    ) {
+      const run = remaining[0];
+      if (
+        run.states.length === 1 &&
+        run.states[0] === initial.id &&
+        run.deadlines[0] === null
+      )
+        run.deadlines[0] = processingNowMs + initial.timeout.durationMs;
+    }
+    for (const [key, timestamp] of cooldowns)
+      this.commandCooldowns.set(key, timestamp);
+    for (const observation of observations) this.onTransition?.(...observation);
     return effects;
   }
 }

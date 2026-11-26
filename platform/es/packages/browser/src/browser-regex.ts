@@ -12,6 +12,14 @@
  * references in the format already delivered by the server.
  */
 
+import {
+  createRegexEvaluator,
+  installRegexWorker,
+  type RegexRequest,
+  type RegexResult,
+  type ReplacementPart,
+} from './regex-evaluator.js';
+
 const MAX_PATTERN_LENGTH = 1024;
 const MAX_CACHE_ENTRIES = 128;
 const patterns = new Map<string, RegExp>();
@@ -19,7 +27,7 @@ const captures = new Map<string, RegExp>();
 
 function compile(pattern: string, flags: string): RegExp {
   if (pattern.length > MAX_PATTERN_LENGTH)
-    throw new Error('browser regex pattern length exceeded');
+    throw new RegexEvaluationError('browser regex pattern length exceeded');
   return new RegExp(pattern, flags);
 }
 
@@ -57,14 +65,14 @@ export function compileRegexCapture(pattern: string): RegExp {
   return cachePattern(captures, pattern, regex);
 }
 
-type ReplacementPart = string | number | { name: string };
-
 function replacementParts(
   substitution: string,
   slots: RegExpExecArray,
 ): ReplacementPart[] {
   if (substitution.length > 1024)
-    throw new Error('browser regex substitution length exceeded');
+    throw new RegexEvaluationError(
+      'browser regex substitution length exceeded',
+    );
   const parts: ReplacementPart[] = [];
   const token = /\$\$|\$(?:\{([A-Za-z_]\w*|\d+)\}|([A-Za-z_]\w*|\d+))/y;
   let start = 0;
@@ -98,67 +106,9 @@ function replacementParts(
   return parts;
 }
 
-type RegexRequest =
-  | { kind: 'test'; pattern: string; value: string }
-  | { kind: 'capture'; pattern: string; value: string }
-  | {
-      kind: 'replace';
-      pattern: string;
-      value: string;
-      parts: ReplacementPart[];
-    };
-type RegexResult = boolean | string | undefined;
 export type RegexEvaluation<T> = Generator<RegexRequest, T, RegexResult>;
 
-// The worker loads this factory from either SDK bundle. All dependencies must
-// stay inside the factory so the worker source also works in script-tag builds.
-function createRegexEvaluator() {
-  const cache = new Map<string, RegExp>();
-  return (request: RegexRequest): RegexResult => {
-    const { pattern, value, kind } = request;
-    const flags = kind === 'replace' ? 'gu' : 'u';
-    const key = flags + ':' + pattern;
-    let regex = cache.get(key);
-    if (!regex) {
-      regex = new RegExp(pattern, flags);
-      if (cache.size >= 128) cache.delete(cache.keys().next().value!);
-      cache.set(key, regex);
-    }
-    if (kind === 'test') return regex.test(value);
-    if (kind === 'capture') return regex.exec(value)?.[1];
-    const output: string[] = [];
-    let cursor = 0;
-    let replacements = 0;
-    let length = 0;
-    for (const match of value.matchAll(regex)) {
-      if (++replacements > 1024)
-        throw new Error('browser regex replacement limit exceeded');
-      const index = match.index!;
-      const prefix = value.slice(cursor, index);
-      length += prefix.length;
-      output.push(prefix);
-      if (length > 262_144)
-        throw new Error('browser regex replacement output limit exceeded');
-      for (const part of request.parts) {
-        const segment =
-          typeof part === 'string'
-            ? part
-            : ((typeof part === 'number'
-                ? match[part]
-                : match.groups?.[part.name]) ?? '');
-        length += segment.length;
-        if (length > 262_144)
-          throw new Error('browser regex replacement output limit exceeded');
-        if (segment.length) output.push(segment);
-      }
-      cursor = index + match[0].length;
-    }
-    if (length + value.length - cursor > 262_144)
-      throw new Error('browser regex replacement output limit exceeded');
-    output.push(value.slice(cursor));
-    return output.join('');
-  };
-}
+export class RegexEvaluationError extends Error {}
 
 const executeRegex = createRegexEvaluator();
 
@@ -203,6 +153,8 @@ export class RegexWorker {
   private closed = false;
   private readonly disabledPatterns = new Set<string>();
 
+  constructor(private readonly externalUrl?: string) {}
+
   evaluation() {
     let remaining = 512;
     let elapsed = 0;
@@ -210,51 +162,76 @@ export class RegexWorker {
       let step = evaluation.next();
       while (!step.done) {
         const request = step.value;
-        if (
-          --remaining < 0 ||
-          elapsed >= 250 ||
-          request.value.length > 262_144 ||
-          request.pattern.length > MAX_PATTERN_LENGTH
-        )
-          throw new Error('browser regex evaluation budget exceeded');
-        const start = performance.now();
-        const deadline = this.worker ? 50 : 150;
-        const result = await this.run(
-          request,
-          Math.min(deadline, 250 - elapsed),
-        );
-        elapsed += performance.now() - start;
+        let result: RegexResult;
+        try {
+          if (
+            --remaining < 0 ||
+            elapsed >= 250 ||
+            request.value.length > 262_144 ||
+            request.pattern.length > MAX_PATTERN_LENGTH
+          )
+            throw new RegexEvaluationError(
+              'browser regex evaluation budget exceeded',
+            );
+          const start = performance.now();
+          const deadline = this.worker ? 50 : 150;
+          try {
+            result = await this.run(request, deadline, 250 - elapsed);
+          } finally {
+            elapsed += performance.now() - start;
+          }
+        } catch (error) {
+          // Deliver failure at the suspended matcher so its caller can abandon
+          // the whole decision, including any enclosing negation.
+          step = evaluation.throw(error);
+          continue;
+        }
         step = evaluation.next(result);
       }
       return step.value;
     };
   }
 
-  private run(request: RegexRequest, timeoutMs: number): Promise<RegexResult> {
+  private run(
+    request: RegexRequest,
+    deadline: number,
+    remainingMs: number,
+  ): Promise<RegexResult> {
     if (
       this.closed ||
       this.disabled ||
       this.disabledPatterns.has(request.pattern)
     )
-      return Promise.reject(new Error('browser regex worker unavailable'));
+      return Promise.reject(
+        new RegexEvaluationError('browser regex worker unavailable'),
+      );
     let worker: Worker;
     try {
       if (!this.worker) {
-        const source = `const evaluate = (${createRegexEvaluator.toString()})();
-          self.onmessage = ({ data }) => {
-            try { self.postMessage({ result: evaluate(data) }); }
-            catch { self.postMessage({ error: true }); }
-          };`;
-        this.workerUrl = URL.createObjectURL(
-          new Blob([source], { type: 'text/javascript' }),
-        );
-        this.worker = new Worker(this.workerUrl);
+        if (this.externalUrl !== undefined) {
+          const url = new URL(this.externalUrl, window.location.href);
+          if (
+            url.origin !== window.location.origin ||
+            !['http:', 'https:'].includes(url.protocol)
+          )
+            throw new Error('regex worker URL must be same-origin');
+          this.worker = new Worker(url);
+        } else {
+          const source = `(${installRegexWorker.toString()})((
+            ${createRegexEvaluator.toString()})(), self);`;
+          this.workerUrl = URL.createObjectURL(
+            new Blob([source], { type: 'text/javascript' }),
+          );
+          this.worker = new Worker(this.workerUrl);
+        }
       }
       worker = this.worker;
     } catch {
       this.disabled = true;
       this.releaseWorkerUrl();
-      return Promise.reject(new Error('could not start browser regex worker'));
+      return Promise.reject(
+        new RegexEvaluationError('could not start browser regex worker'),
+      );
     }
     return new Promise((resolve, reject) => {
       const finish = () => {
@@ -271,30 +248,36 @@ export class RegexWorker {
         this.worker = undefined;
         reject(error);
       };
-      const timer = setTimeout(() => {
-        if (this.disabledPatterns.size < 128)
-          this.disabledPatterns.add(request.pattern);
-        else this.disabled = true;
-        fail(new Error('browser regex worker timed out'));
-      }, timeoutMs);
+      const timer = setTimeout(
+        () => {
+          if (deadline <= remainingMs) {
+            if (this.disabledPatterns.size < 128)
+              this.disabledPatterns.add(request.pattern);
+            else this.disabled = true;
+          }
+          fail(new RegexEvaluationError('browser regex worker timed out'));
+        },
+        Math.min(deadline, remainingMs),
+      );
       this.cancel = fail;
       worker.onmessage = ({ data }) => {
         finish();
-        if (data.error) reject(new Error('browser regex evaluation failed'));
+        if (data.error)
+          reject(new RegexEvaluationError('browser regex evaluation failed'));
         else resolve(data.result);
       };
       worker.onerror = (event) => {
         // A worker startup failure can be caused by the page's CSP.
         event.preventDefault();
         this.disabled = true;
-        fail(new Error('browser regex worker failed'));
+        fail(new RegexEvaluationError('browser regex worker failed'));
       };
       worker.onmessageerror = () =>
-        fail(new Error('browser regex worker response failed'));
+        fail(new RegexEvaluationError('browser regex worker response failed'));
       try {
         worker.postMessage(request);
       } catch {
-        fail(new Error('browser regex worker request failed'));
+        fail(new RegexEvaluationError('browser regex worker request failed'));
       }
     });
   }
@@ -306,7 +289,7 @@ export class RegexWorker {
 
   close(): void {
     this.closed = true;
-    this.cancel?.(new Error('browser regex worker closed'));
+    this.cancel?.(new RegexEvaluationError('browser regex worker closed'));
     this.worker?.terminate();
     this.worker = undefined;
   }

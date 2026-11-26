@@ -12,7 +12,7 @@ Evidence keys, all relative to the owning repository: `A` = `capture-sdk/platfor
 
 ## Capability matrix
 
-Browser host-impact regression coverage lives in `platform/es/packages/browser/test/host-impact.spec.ts` and `platform/es/tests/browser/host-impact.integration.spec.ts`. The tests cover IndexedDB writes at capacity, bounded and migrated capture manifests, native regex worker deadlines and CSP failure, generated-log fan-out, synchronous field snapshot limits, session activity writes, idle upload polling, fallback memory, and replay traversal.
+Browser host-impact regression coverage lives in `platform/es/packages/browser/test/host-impact.spec.ts` and `platform/es/tests/browser/host-impact.integration.spec.ts`. The tests cover IndexedDB writes at capacity, capture admission and lifetime under storage pressure, native regex worker deadlines, scoped failure, and same-origin worker packaging under CSP, generated-log fan-out, bounded provider snapshots and structured-field routing, session activity writes, upload claim recovery, worker-backed shutdown, fallback memory, and replay traversal.
 
 The 2026-11-20 Android-targeted browser PoC on `monorepo` `e8b7caa12` verified that `/v1/mux/ws` delivered the expected capture action, captured two IndexedDB-backed sessions with original attribution in Timeline, and produced the expected count and approximate histogram in workflow charts. This records local evidence for `BUF-06`, `OUT-01`, and `NET-04`. The earlier dedicated Web backend evidence remains scoped to its recorded revisions. See `platform/es/tests/browser/evidence/backend-upstream-mux-local.json`.
 

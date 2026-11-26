@@ -20,7 +20,7 @@ type Rectangle = [ViewType, number, number, number, number];
 
 const MAX_RECTANGLES = 800;
 const MAX_VISITED_ELEMENTS = 2_000;
-const FRAME_BUDGET_MS = 8;
+export const REPLAY_FRAME_BUDGET_MS = 8;
 
 function viewType(element: Element, style: CSSStyleDeclaration): ViewType {
   const tag = element.tagName.toLowerCase();
@@ -49,71 +49,98 @@ function viewType(element: Element, style: CSSStyleDeclaration): ViewType {
   return ViewType.View;
 }
 
-/** Captures only rectangles and coarse element types in the existing replay format. */
-export function captureReplayFrame(target: Window): Uint8Array | undefined {
-  const deadline = performance.now() + FRAME_BUDGET_MS;
+interface ReplayNode {
+  zIndex: number;
+  rectangle?: Rectangle;
+  children: ReplayNode[];
+}
+
+/** Captures rectangles and coarse element types from the part of the DOM reached in this slice. */
+export function captureReplayFrame(
+  target: Window,
+  budgetMs = REPLAY_FRAME_BUDGET_MS,
+): Uint8Array | undefined {
+  const deadline = performance.now() + budgetMs;
   const hasTime = () => performance.now() < deadline;
   const { body } = target.document;
   const width = Math.min(32_767, Math.floor(target.innerWidth));
   const height = Math.min(32_767, Math.floor(target.innerHeight));
   if (!body || width < 1 || height < 1) return undefined;
-  const stack = [body as Element];
-  const rectangles = new Map<string, Rectangle>();
+  const root: ReplayNode = { zIndex: 0, children: [] };
+  const stack: Array<{
+    parent: ReplayNode;
+    siblings: ArrayLike<Element>;
+    index: number;
+  }> = [{ parent: root, siblings: [body], index: 0 }];
   let visited = 0;
+  let measured = 0;
   while (
     stack.length &&
     hasTime() &&
-    visited++ < MAX_VISITED_ELEMENTS &&
-    rectangles.size < MAX_RECTANGLES
+    visited < MAX_VISITED_ELEMENTS &&
+    measured < MAX_RECTANGLES
   ) {
-    const element = stack.pop()!;
-    const style = target.getComputedStyle(element);
+    const frame = stack[stack.length - 1];
+    if (frame.index >= frame.siblings.length) {
+      stack.pop();
+      continue;
+    }
+    const element = frame.siblings[frame.index++];
+    visited++;
     if (
-      style.display === 'none' ||
-      style.visibility === 'hidden' ||
-      style.opacity === '0' ||
       element.getAttribute('aria-hidden') === 'true' ||
       element.hasAttribute('data-bitdrift-replay-block')
     )
       continue;
-
+    const style = target.getComputedStyle(element);
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.opacity === '0'
+    )
+      continue;
     if (!hasTime()) break;
     const rect = element.getBoundingClientRect();
     const left = Math.max(0, Math.round(rect.left));
     const top = Math.max(0, Math.round(rect.top));
     const right = Math.min(width, Math.round(rect.right));
     const bottom = Math.min(height, Math.round(rect.bottom));
+    const node: ReplayNode = {
+      zIndex: Number.parseInt(style.zIndex, 10) || 0,
+      children: [],
+    };
     if (right > left && bottom > top) {
-      const type = viewType(element, style);
-      const bounds = `${left}~${top}~${right - left}~${bottom - top}`;
-      if (type !== ViewType.View)
-        rectangles.delete(`${ViewType.View}~${bounds}`);
-      rectangles.set(`${type}~${bounds}`, [
-        type,
+      node.rectangle = [
+        viewType(element, style),
         left,
         top,
         right - left,
         bottom - top,
-      ]);
+      ];
+      measured++;
     }
+    frame.parent.children.push(node);
     const tag = element.tagName.toLowerCase();
-    if (tag === 'svg' || tag === 'iframe') continue;
-    const count = Math.min(
-      element.children.length,
-      MAX_VISITED_ELEMENTS - visited - stack.length,
-    );
-    const children = [];
-    for (let index = 0; index < count && hasTime(); index++) {
-      const child = element.children[index];
-      children.push({
-        child,
-        zIndex: Number.parseInt(target.getComputedStyle(child).zIndex, 10) || 0,
-      });
+    if (tag !== 'svg' && tag !== 'iframe' && element.children.length)
+      stack.push({ parent: node, siblings: element.children, index: 0 });
+  }
+  if (!measured) return undefined;
+
+  const rectangles = new Map<string, Rectangle>();
+  const paintOrder = [root];
+  while (paintOrder.length) {
+    const node = paintOrder.pop()!;
+    if (node.rectangle) {
+      const [type, x, y, w, h] = node.rectangle;
+      const bounds = `${x}~${y}~${w}~${h}`;
+      if (type !== ViewType.View)
+        rectangles.delete(`${ViewType.View}~${bounds}`);
+      rectangles.set(`${type}~${bounds}`, node.rectangle);
     }
-    if (!hasTime()) break;
-    // Use a stack while visiting siblings in ascending paint order.
-    children.sort((left, right) => left.zIndex - right.zIndex);
-    for (const { child } of children.reverse()) stack.push(child);
+    // Sort only siblings whose geometry was visited. Read each child's style once.
+    node.children.sort((left, right) => left.zIndex - right.zIndex);
+    for (let index = node.children.length - 1; index >= 0; index--)
+      paintOrder.push(node.children[index]);
   }
 
   const frame = new Uint8Array((rectangles.size + 1) * 9);

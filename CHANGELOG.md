@@ -25,6 +25,7 @@
 - Web preview: Preserve the device ID across equivalent endpoint URLs and when either browser storage API is unavailable.
 - Web preview: Request strict IndexedDB durability for captures and retry aborted capture writes once.
 - Web preview: Run configured regexes in a time-limited worker, bound log and capture queues, and reduce host-page work during input, idle upload, and replay.
+- Web preview: Isolate regex failures to the affected routing or workflow decision and support a same-origin worker under strict CSP. Bound capture writes before admission, preserve pending captures during pruning, and recover unsent claims after reconnect. Avoid repeated field snapshots and unnecessary replay layout reads.
 
 ### Android
 
