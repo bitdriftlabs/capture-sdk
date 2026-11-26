@@ -48,6 +48,8 @@ type CaptureChunk = {
   request: ApiRequest;
 };
 
+class CaptureEncodingError extends Error {}
+
 function captureChunks(
   batch: CaptureBatch,
   logs: BrowserLog[],
@@ -82,7 +84,9 @@ function captureChunks(
     )
       continue;
     if (groups[index].length === 1)
-      throw new Error('single captured log exceeds WebSocket message limit');
+      throw new CaptureEncodingError(
+        'single captured log exceeds WebSocket message limit',
+      );
     const middle = Math.floor(groups[index].length / 2);
     groups.splice(
       index,
@@ -131,6 +135,7 @@ export class CaptureUploader {
   private flushingSankey = false;
   private flushingIssue = false;
   private timer?: ReturnType<typeof setInterval>;
+  private captureWake?: ReturnType<typeof setTimeout>;
   private flushing = false;
   private stopped = false;
   private paused = false;
@@ -170,6 +175,8 @@ export class CaptureUploader {
     this.paused = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    clearTimeout(this.captureWake);
+    this.captureWake = undefined;
   }
 
   stop(): void {
@@ -189,6 +196,7 @@ export class CaptureUploader {
     const store = this.options.store();
     let unsent: CaptureBatch | undefined;
     let disconnected = false;
+    let retired = false;
     try {
       if (
         this.inFlight &&
@@ -230,7 +238,19 @@ export class CaptureUploader {
       this.lastProgressMs = Date.now();
       if (this.sendCurrentChunk()) unsent = undefined;
     } catch (error) {
-      this.diagnostic('capture_upload_failed', String(error));
+      const failed = unsent;
+      unsent = undefined;
+      if (failed && error instanceof CaptureEncodingError) {
+        try {
+          retired = await store.discardClaimedCapture(failed);
+          if (retired)
+            this.diagnostic('capture_unencodable_dropped', failed.id);
+        } catch (cause) {
+          this.diagnostic('capture_discard_failed', String(cause));
+        }
+      } else {
+        this.diagnostic('capture_upload_failed', String(error));
+      }
     } finally {
       if (unsent) {
         this.inFlight = undefined;
@@ -244,6 +264,11 @@ export class CaptureUploader {
       }
       this.flushing = false;
       if (disconnected && this.canFlush) void this.flush();
+      if (retired && this.canFlush && this.captureWake === undefined)
+        this.captureWake = setTimeout(() => {
+          this.captureWake = undefined;
+          void this.flush();
+        }, 0);
     }
   }
 

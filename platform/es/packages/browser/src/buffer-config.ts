@@ -28,6 +28,9 @@ import {
   type RegexEvaluation,
 } from './browser-regex.js';
 
+/** A structured tag may shadow both JavaScript coercion hooks. */
+class BufferTagValueError extends Error {}
+
 type Predicate = (log: BrowserLog) => RegexEvaluation<boolean>;
 type ConfiguredBuffer = {
   id: string;
@@ -129,11 +132,16 @@ function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
           if (matchType === 2) compileBrowserRegex(matchValue);
           return function* (log) {
             const value = matchableField(log, tagKey);
-            return (
-              value !== undefined &&
-              value !== null &&
-              (yield* stringMatch(String(value), matchValue, matchType))
-            );
+            if (value === undefined || value === null) return false;
+            let text: string;
+            try {
+              text = String(value);
+            } catch {
+              throw new BufferTagValueError(
+                'buffer tag cannot be converted to a string',
+              );
+            }
+            return yield* stringMatch(text, matchValue, matchType);
           };
         }
         case 'typeMatch':
@@ -205,15 +213,24 @@ export class BufferRouter {
 
   *evaluate(
     log: BrowserLog,
-    onRegexFailure?: (error: RegexEvaluationError, bufferId: string) => void,
+    onFailure?: (
+      error: RegexEvaluationError | BufferTagValueError,
+      bufferId: string,
+    ) => void,
   ): RegexEvaluation<string[]> {
     const ids = [];
     for (const buffer of this.buffers) {
       try {
         if (yield* buffer.matches(log)) ids.push(buffer.id);
       } catch (error) {
-        if (!(error instanceof RegexEvaluationError)) throw error;
-        onRegexFailure?.(error, buffer.id);
+        if (
+          !(
+            error instanceof RegexEvaluationError ||
+            error instanceof BufferTagValueError
+          )
+        )
+          throw error;
+        onFailure?.(error, buffer.id);
       }
     }
     return ids;
