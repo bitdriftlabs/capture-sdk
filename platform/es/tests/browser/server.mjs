@@ -53,6 +53,7 @@ import { StateValueSchema } from '../../packages/browser/dist/generated/bitdrift
 import { StateValueMatchSchema } from '../../packages/browser/dist/generated/bitdrift_public/protobuf/state/v1/matcher_pb.js';
 
 const uploads = new Set();
+const logUploadAttempts = [];
 const received = [];
 const activeSockets = new Set();
 const handshakes = new Map();
@@ -728,6 +729,7 @@ const handleRequest = async (request, response) => {
             }
           : {
               uploads: [...uploads],
+              logUploadAttempts,
               logs: received,
               activeConnections: activeSockets.size,
               intentCount,
@@ -899,6 +901,7 @@ const handleRequest = async (request, response) => {
   }
   if (request.method === 'POST' && url.pathname === '/__reset') {
     uploads.clear();
+    logUploadAttempts.length = 0;
     received.length = 0;
     dropNextAck = false;
     dropNextCommandAck = false;
@@ -1300,6 +1303,7 @@ sockets.on('connection', (socket) => {
       }
       if (request.requestType.case !== 'logUpload') return;
       const upload = request.requestType.value;
+      logUploadAttempts.push(upload.uploadUuid);
       if (!uploads.has(upload.uploadUuid)) {
         uploads.add(upload.uploadUuid);
         for (const bytes of upload.protoLogs) {

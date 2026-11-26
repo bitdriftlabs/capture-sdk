@@ -69,6 +69,14 @@ export function matchableField(
   return key === '_generate_log_id' ? log.generatedLogId : undefined;
 }
 
+export interface BrowserSessionConfiguration {
+  /** Seeds a fresh tab session. Supply a distinct ID for each tab. */
+  initialSessionId?: string;
+  /** Defaults to 30 minutes. Set to null to disable inactivity rotation. */
+  inactivityTimeoutMs?: number | null;
+  onSessionChanged?: (current: string, previous?: string) => void;
+}
+
 export interface BrowserOptions {
   appId: string;
   /** Application version used for backend targeting and metric attribution. */
@@ -88,6 +96,8 @@ export interface BrowserOptions {
   apiKey: string;
   /** Preview transport endpoint; omitted until the backend WebSocket route is available. */
   webSocketUrl?: string;
+  sessionConfiguration?: BrowserSessionConfiguration;
+  /** Legacy shorthand for sessionConfiguration.inactivityTimeoutMs. */
   inactivityTimeoutMs?: number;
   maxStoredBytes?: number;
   /** Maximum encoded bytes for one application log; defaults to 64 KiB. */
@@ -107,6 +117,7 @@ export interface BrowserOptions {
   maxPendingMetrics?: number;
   maxPendingSankeys?: number;
   maxPendingGeneratedLogs?: number;
+  /** Legacy shorthand for sessionConfiguration.onSessionChanged. */
   onSessionChanged?: (current: string, previous?: string) => void;
   onDiagnostic?: (code: string, detail?: string) => void;
   onMetric?: (name: string, value: number) => void;
