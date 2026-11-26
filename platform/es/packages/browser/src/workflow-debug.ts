@@ -19,6 +19,8 @@ import type { ServerStateChange } from './server-state.js';
 import type { BrowserLog } from './types.js';
 import { WorkflowEngine, type WorkflowDefinition } from './workflow.js';
 
+import type { RegexEvaluation } from './browser-regex.js';
+
 /** Runs the debugger's live graph without committing its workflow actions. */
 export class WorkflowDebugger {
   private engine?: WorkflowEngine;
@@ -45,6 +47,7 @@ export class WorkflowDebugger {
     const engine = new WorkflowEngine(
       undefined,
       (workflowId, stateId, index, at) => {
+        if (this.engine !== engine) return;
         let states = this.counts.get(workflowId);
         if (!states) this.counts.set(workflowId, (states = new Map()));
         let transitions = states.get(stateId);
@@ -78,20 +81,22 @@ export class WorkflowDebugger {
     this.timer = setInterval(() => this.publish(), 1_000);
   }
 
-  record(
+  *evaluate(
     log: BrowserLog,
     nowMs: number,
     stateChange?: ServerStateChange,
-  ): void {
+  ): RegexEvaluation<void> {
+    const engine = this.engine;
+    if (!engine) return;
     if (stateChange)
-      this.engine?.processStateChange(
+      yield* engine.evaluateStateChange(
         stateChange.scope,
         stateChange.key,
         stateChange.value,
         log,
         nowMs,
       );
-    else this.engine?.process(log, nowMs);
+    else yield* engine.evaluateLog(log, nowMs);
   }
 
   stop(): void {

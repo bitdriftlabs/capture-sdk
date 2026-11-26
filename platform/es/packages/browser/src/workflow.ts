@@ -15,7 +15,12 @@
 import { matchableField, type BrowserLog, type FieldValue } from './types.js';
 import { resolveStructuredJsonPath, type JsonPathToken } from './json-path.js';
 import { compareVersions } from './version.js';
-import { compileRegexCapture, compileBrowserRegex } from './browser-regex.js';
+import {
+  finishRegex,
+  regexCapture,
+  regexTest,
+  type RegexEvaluation,
+} from './browser-regex.js';
 import type { BrowserCommandSelector } from './command.js';
 
 export type ValueMatcher =
@@ -250,15 +255,15 @@ export interface WorkflowEffect {
   sankeyPath?: { nodes: string[]; isTrimmed: boolean };
 }
 
-function compare(
+function* compare(
   candidate: FieldValue | undefined,
   predicate: ValueMatcher,
   savedFields: Readonly<Record<string, string>> = {},
-): boolean {
+): RegexEvaluation<boolean> {
   if (predicate.op === 'regex')
     return (
       typeof candidate === 'string' &&
-      compileBrowserRegex(predicate.value).test(candidate)
+      (yield* regexTest(predicate.value, candidate))
     );
   if (predicate.op === 'set')
     return candidate !== undefined && candidate !== null;
@@ -350,11 +355,11 @@ function compare(
   }
 }
 
-function compareStateValue(
+function* compareStateValue(
   candidate: string | undefined,
   predicate: ValueMatcher,
   savedFields: Readonly<Record<string, string>>,
-): boolean {
+): RegexEvaluation<boolean> {
   if (
     'kind' in predicate &&
     predicate.kind === 'int' &&
@@ -364,7 +369,7 @@ function compareStateValue(
       Number(candidate) > 2147483647)
   )
     return false;
-  return compare(candidate, predicate, savedFields);
+  return yield* compare(candidate, predicate, savedFields);
 }
 
 /** Rust parses string DataValues as f64 and casts them to i32 for int rules. */
@@ -407,17 +412,29 @@ export function matches(
   state: ReadonlyMap<string, string> = new Map(),
   savedFields: Readonly<Record<string, string>> = {},
 ): boolean {
+  return finishRegex(
+    evaluateMatcher(log, matcher, sampledRoll, state, savedFields),
+  );
+}
+
+export function* evaluateMatcher(
+  log: BrowserLog,
+  matcher: Matcher,
+  sampledRoll = randomSampleRoll(),
+  state: ReadonlyMap<string, string> = new Map(),
+  savedFields: Readonly<Record<string, string>> = {},
+): RegexEvaluation<boolean> {
   switch (matcher.type) {
     case 'message':
-      return compare(log.message, matcher.predicate, savedFields);
+      return yield* compare(log.message, matcher.predicate, savedFields);
     case 'field':
-      return compare(
+      return yield* compare(
         matchableField(log, matcher.key),
         matcher.predicate,
         savedFields,
       );
     case 'logLevel':
-      return compare(
+      return yield* compare(
         ['trace', 'debug', 'info', 'warning', 'error', 'critical'].indexOf(
           log.level,
         ),
@@ -430,11 +447,11 @@ export function matches(
       const field = matchableField(log, matcher.key);
       return (
         field !== undefined &&
-        compare(
+        (yield* compare(
           resolveStructuredJsonPath(field, matcher.path),
           matcher.predicate,
           savedFields,
-        )
+        ))
       );
     }
     case 'sampled':
@@ -444,18 +461,28 @@ export function matches(
       );
     case 'state': {
       const value = state.get(`${matcher.scope}:${matcher.key}`);
-      return compareStateValue(value, matcher.predicate, savedFields);
+      return yield* compareStateValue(value, matcher.predicate, savedFields);
     }
     case 'and':
-      return matcher.children.every((child) =>
-        matches(log, child, sampledRoll, state, savedFields),
-      );
+      for (const child of matcher.children)
+        if (
+          !(yield* evaluateMatcher(log, child, sampledRoll, state, savedFields))
+        )
+          return false;
+      return true;
     case 'or':
-      return matcher.children.some((child) =>
-        matches(log, child, sampledRoll, state, savedFields),
-      );
+      for (const child of matcher.children)
+        if (yield* evaluateMatcher(log, child, sampledRoll, state, savedFields))
+          return true;
+      return false;
     case 'not':
-      return !matches(log, matcher.child, sampledRoll, state, savedFields);
+      return !(yield* evaluateMatcher(
+        log,
+        matcher.child,
+        sampledRoll,
+        state,
+        savedFields,
+      ));
   }
 }
 
@@ -870,6 +897,13 @@ export class WorkflowEngine {
     log: BrowserLog,
     processingNowMs = log.timestampMs,
   ): WorkflowEffect[] {
+    return finishRegex(this.evaluateLog(log, processingNowMs));
+  }
+
+  *evaluateLog(
+    log: BrowserLog,
+    processingNowMs = log.timestampMs,
+  ): RegexEvaluation<WorkflowEffect[]> {
     // Native rolls once per event, sharing the decision across workflows and branches.
     const sampledRoll = this.sampleRoll();
     const newSession = this.sessionId !== log.sessionId;
@@ -882,9 +916,14 @@ export class WorkflowEngine {
     this.pendingSessionStart = false;
     return [
       ...(sessionStart
-        ? this.processEvent(log, sampledRoll, 'sessionStart', processingNowMs)
+        ? yield* this.processEvent(
+            log,
+            sampledRoll,
+            'sessionStart',
+            processingNowMs,
+          )
         : []),
-      ...this.processEvent(log, sampledRoll, 'log', processingNowMs),
+      ...(yield* this.processEvent(log, sampledRoll, 'log', processingNowMs)),
     ];
   }
 
@@ -894,9 +933,20 @@ export class WorkflowEngine {
     token: string,
     processingNowMs = log.timestampMs,
   ): WorkflowEffect[] {
+    return finishRegex(
+      this.evaluateCommandTelemetry(log, phase, token, processingNowMs),
+    );
+  }
+
+  *evaluateCommandTelemetry(
+    log: BrowserLog,
+    phase: 'start' | 'completion' | 'cancelled',
+    token: string,
+    processingNowMs = log.timestampMs,
+  ): RegexEvaluation<WorkflowEffect[]> {
     if (this.sessionId !== log.sessionId) return [];
     if (phase === 'cancelled') this.cancelPendingCommand(token);
-    return this.processEvent(
+    return yield* this.processEvent(
       log,
       this.sampleRoll(),
       phase === 'start'
@@ -917,6 +967,18 @@ export class WorkflowEngine {
     trigger: BrowserLog,
     processingNowMs = trigger.timestampMs,
   ): WorkflowEffect[] {
+    return finishRegex(
+      this.evaluateStateChange(scope, key, value, trigger, processingNowMs),
+    );
+  }
+
+  *evaluateStateChange(
+    scope: number,
+    key: string,
+    value: string | undefined,
+    trigger: BrowserLog,
+    processingNowMs = trigger.timestampMs,
+  ): RegexEvaluation<WorkflowEffect[]> {
     const previous = this.getState(scope, key);
     if (previous === value) return [];
     this.setState(scope, key, value);
@@ -926,7 +988,7 @@ export class WorkflowEngine {
       this.sessionId = trigger.sessionId;
       this.pendingSessionStart = true;
     }
-    return this.processEvent(
+    return yield* this.processEvent(
       trigger,
       this.sampleRoll(),
       'stateChange',
@@ -935,7 +997,7 @@ export class WorkflowEngine {
     );
   }
 
-  private processEvent(
+  private *processEvent(
     log: BrowserLog,
     sampledRoll: number,
     kind:
@@ -953,7 +1015,7 @@ export class WorkflowEngine {
       next?: string;
     },
     commandToken?: string,
-  ): WorkflowEffect[] {
+  ): RegexEvaluation<WorkflowEffect[]> {
     const effects: WorkflowEffect[] = [];
     const continuing: StreamingRun[] = [];
     for (const stream of kind === 'log' ||
@@ -1110,123 +1172,124 @@ export class WorkflowEngine {
           const pendingAtState = run.pendingCommands?.[index] ?? null;
           let nextPending = pendingAtState;
           let abandonState = false;
-          const transitions = state.transitions.filter(
-            (item, transitionIndex) => {
-              if (
-                pendingAtState &&
-                transitionIndex !== pendingAtState.transitionIndex
-              )
-                return false;
-              let didMatch = false;
-              if (kind === 'sessionStart')
-                didMatch = item.onNewSession === true;
-              else if (
-                (kind === 'log' ||
-                  kind === 'commandStart' ||
-                  kind === 'commandCompletion' ||
-                  kind === 'commandCancelled') &&
-                item.matcher &&
-                !pendingAtState
-              )
-                didMatch = matches(
-                  log,
-                  item.matcher,
-                  sampledRoll,
-                  this.state,
-                  fieldsAtState,
-                );
-              else if (item.commandMatch) {
-                if (pendingAtState) {
-                  if (
-                    kind !== 'commandCompletion' ||
-                    commandToken !== pendingAtState.token
-                  )
-                    return false;
-                  if (
-                    item.commandMatch.outcomeMatcher &&
-                    !matches(
-                      log,
-                      item.commandMatch.outcomeMatcher,
-                      sampledRoll,
-                      this.state,
-                      fieldsAtState,
-                    )
-                  ) {
-                    abandonState = true;
-                    return false;
-                  }
-                  didMatch = true;
-                  nextPending = null;
-                } else if (kind === 'log') {
-                  const cooldownKey = `${definition.id.length}:${definition.id}:${state.id.length}:${state.id}:${transitionIndex}`;
-                  const last = this.commandCooldowns.get(cooldownKey);
-                  if (
-                    last === undefined ||
-                    processingNowMs - last >=
-                      item.commandMatch.minimumExecutionIntervalMs
-                  ) {
-                    const token = crypto.randomUUID();
-                    this.commandCooldowns.set(cooldownKey, processingNowMs);
-                    nextPending = {
-                      transitionIndex,
-                      token,
-                      startedAtMs: processingNowMs,
-                      details: JSON.stringify({
-                        key: item.commandMatch.selector.key,
-                        args: item.commandMatch.selector.arguments,
-                      }),
-                    };
-                    commandStarted = true;
-                    progressed = true;
-                    runEffects.push({
-                      workflowId: definition.id,
-                      action: {
-                        type: 'runCommand',
-                        selector: item.commandMatch.selector,
-                        token,
-                      },
-                      trigger: log,
-                    });
-                  }
-                  return false;
+          const transitions: WorkflowTransition[] = [];
+          for (const [transitionIndex, item] of state.transitions.entries()) {
+            if (
+              pendingAtState &&
+              transitionIndex !== pendingAtState.transitionIndex
+            )
+              continue;
+            let didMatch = false;
+            if (kind === 'sessionStart') didMatch = item.onNewSession === true;
+            else if (
+              (kind === 'log' ||
+                kind === 'commandStart' ||
+                kind === 'commandCompletion' ||
+                kind === 'commandCancelled') &&
+              item.matcher &&
+              !pendingAtState
+            )
+              didMatch = yield* evaluateMatcher(
+                log,
+                item.matcher,
+                sampledRoll,
+                this.state,
+                fieldsAtState,
+              );
+            else if (item.commandMatch) {
+              if (pendingAtState) {
+                if (
+                  kind !== 'commandCompletion' ||
+                  commandToken !== pendingAtState.token
+                )
+                  continue;
+                if (
+                  item.commandMatch.outcomeMatcher &&
+                  !(yield* evaluateMatcher(
+                    log,
+                    item.commandMatch.outcomeMatcher,
+                    sampledRoll,
+                    this.state,
+                    fieldsAtState,
+                  ))
+                ) {
+                  abandonState = true;
+                  continue;
                 }
-              } else if (kind === 'stateChange' && item.stateChange && change) {
-                const rule = item.stateChange;
-                didMatch =
-                  rule.scope === change.scope &&
-                  rule.key === change.key &&
-                  (rule.previous === undefined ||
-                    compareStateValue(
-                      change.previous,
-                      rule.previous,
-                      fieldsAtState,
-                    )) &&
-                  compareStateValue(change.next, rule.next, fieldsAtState) &&
-                  (!rule.extra ||
-                    matches(
-                      { ...log, message: '', level: 'debug' },
-                      rule.extra,
-                      sampledRoll,
-                      this.state,
-                      fieldsAtState,
-                    ));
+                didMatch = true;
+                nextPending = null;
+              } else if (kind === 'log') {
+                const cooldownKey = `${definition.id.length}:${definition.id}:${state.id.length}:${state.id}:${transitionIndex}`;
+                const last = this.commandCooldowns.get(cooldownKey);
+                if (
+                  last === undefined ||
+                  processingNowMs - last >=
+                    item.commandMatch.minimumExecutionIntervalMs
+                ) {
+                  const token = crypto.randomUUID();
+                  this.commandCooldowns.set(cooldownKey, processingNowMs);
+                  nextPending = {
+                    transitionIndex,
+                    token,
+                    startedAtMs: processingNowMs,
+                    details: JSON.stringify({
+                      key: item.commandMatch.selector.key,
+                      args: item.commandMatch.selector.arguments,
+                    }),
+                  };
+                  commandStarted = true;
+                  progressed = true;
+                  runEffects.push({
+                    workflowId: definition.id,
+                    action: {
+                      type: 'runCommand',
+                      selector: item.commandMatch.selector,
+                      token,
+                    },
+                    trigger: log,
+                  });
+                }
+                continue;
               }
-              if (!didMatch) return false;
-              matchedLogs += 1;
-              progressed = true;
-              stateCounts[transitionIndex] += 1;
-              const complete =
-                stateCounts[transitionIndex] === (item.count ?? 1);
-              if (complete)
-                this.onTransition?.(
-                  definition.id,
-                  state.id,
-                  transitionIndex,
-                  log.timestampMs,
-                );
-              return complete;
-            },
-          );
+            } else if (kind === 'stateChange' && item.stateChange && change) {
+              const rule = item.stateChange;
+              didMatch =
+                rule.scope === change.scope &&
+                rule.key === change.key &&
+                (rule.previous === undefined ||
+                  (yield* compareStateValue(
+                    change.previous,
+                    rule.previous,
+                    fieldsAtState,
+                  ))) &&
+                (yield* compareStateValue(
+                  change.next,
+                  rule.next,
+                  fieldsAtState,
+                )) &&
+                (!rule.extra ||
+                  (yield* evaluateMatcher(
+                    { ...log, message: '', level: 'debug' },
+                    rule.extra,
+                    sampledRoll,
+                    this.state,
+                    fieldsAtState,
+                  )));
+            }
+            if (!didMatch) continue;
+            matchedLogs += 1;
+            progressed = true;
+            stateCounts[transitionIndex] += 1;
+            const complete = stateCounts[transitionIndex] === (item.count ?? 1);
+            if (complete)
+              this.onTransition?.(
+                definition.id,
+                state.id,
+                transitionIndex,
+                log.timestampMs,
+              );
+            if (complete) transitions.push(item);
+          }
           if (abandonState) continue;
           if (!transitions.length) {
             const timeout = state.timeout;
@@ -1361,9 +1424,10 @@ export class WorkflowEngine {
                 typeof candidate === 'boolean'
               ) {
                 const value = extraction.regexCapture
-                  ? compileRegexCapture(extraction.regexCapture).exec(
+                  ? yield* regexCapture(
+                      extraction.regexCapture,
                       String(candidate),
-                    )?.[1]
+                    )
                   : String(candidate);
                 if (value !== undefined)
                   transitionFields[extraction.id] = value;

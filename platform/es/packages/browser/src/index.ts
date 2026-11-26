@@ -58,7 +58,7 @@ import { resolveGeneratedFields } from './generated-log.js';
 import { sankeyPathId } from './sankey.js';
 import {
   resolveMetricTags,
-  resolveMetricTagSets,
+  evaluateMetricTagSets,
   resolveMetricValue,
   selectMetricEffects,
 } from './metric-value.js';
@@ -72,6 +72,7 @@ import type {
   BrowserStatus,
   CaptureBatch,
   Fields,
+  FieldValue,
   GeneratedLogOutput,
   LogLevel,
   LogStore,
@@ -80,8 +81,13 @@ import type {
   SankeyOutput,
   WorkflowCommitLoss,
 } from './types.js';
-import { WorkflowEngine, matches } from './workflow.js';
-import type { Matcher, WorkflowDefinition } from './workflow.js';
+import { WorkflowEngine, evaluateMatcher } from './workflow.js';
+import { RegexWorker } from './browser-regex.js';
+import type {
+  Matcher,
+  WorkflowDefinition,
+  WorkflowEffect,
+} from './workflow.js';
 import {
   compileLogMatcher,
   compileWorkflows,
@@ -152,6 +158,9 @@ const DEFAULT_REPLAY_INTERVAL_MS = 3_000;
 const MIN_REPLAY_INTERVAL_MS = 1_000;
 const DEFAULT_INACTIVITY_TIMEOUT_MS = 30 * 60_000;
 const DEFAULT_MAX_LOG_BYTES = 64 * 1024;
+const MAX_GENERATED_EVENTS = 64;
+const MAX_GENERATED_BYTES = 512 * 1024;
+const MAX_MEMORY_LOG_BYTES = 2 * 1024 * 1024;
 const DEFAULT_MAX_FIELDS = 128;
 const DEFAULT_MAX_STAGED_LOGS = 1000;
 const DEFAULT_MAX_STAGED_BYTES = 1024 * 1024;
@@ -211,9 +220,68 @@ function installationNamespaces(
   return [legacyKey];
 }
 
-/** Capture JSON-compatible fields at call time so later app mutations cannot rewrite a log. */
-function snapshotFields(fields: Fields): Fields {
-  return JSON.parse(JSON.stringify(fields)) as Fields;
+class FieldLimit extends Error {
+  constructor(
+    readonly limit: 'bytes' | 'fields',
+    readonly attempted: number,
+  ) {
+    super(`browser field snapshot ${limit} limit`);
+  }
+}
+
+/** Snapshot JSON data with bounded traversal before allocating an encoded copy. */
+function snapshotFields(
+  fields: Fields,
+  maxBytes = DEFAULT_MAX_LOG_BYTES,
+  maxFields = DEFAULT_MAX_FIELDS,
+): Fields {
+  let remaining = maxBytes;
+  const charge = (size: number) => {
+    remaining -= size;
+    if (remaining < 0) throw new FieldLimit('bytes', maxBytes - remaining);
+  };
+  const seen = new Set<object>();
+  const copy = (value: FieldValue, depth: number): FieldValue => {
+    charge(typeof value === 'string' ? value.length + 2 : 1);
+    if (value === null || typeof value !== 'object')
+      return typeof value === 'number' && !Number.isFinite(value)
+        ? null
+        : value;
+    if (depth >= 64 || seen.has(value))
+      throw new Error('invalid or deeply nested browser log field');
+    seen.add(value);
+    try {
+      if (Array.isArray(value)) {
+        if (value.length > remaining) charge(value.length);
+        const result = [];
+        for (let index = 0; index < value.length; index++) {
+          const entry = Object.getOwnPropertyDescriptor(value, index)?.value;
+          result.push(copy(entry ?? null, depth + 1));
+        }
+        return result;
+      }
+      const result: Fields = Object.create(null);
+      let count = 0;
+      for (const key in value) {
+        if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+        if (depth === 0 && ++count > maxFields)
+          throw new FieldLimit('fields', count);
+        charge(key.length + 3);
+        const entry = Object.getOwnPropertyDescriptor(value, key)?.value;
+        if (typeof entry === 'bigint') throw new Error('invalid bigint field');
+        if (
+          entry !== undefined &&
+          typeof entry !== 'function' &&
+          typeof entry !== 'symbol'
+        )
+          result[key] = copy(entry, depth + 1);
+      }
+      return result;
+    } finally {
+      seen.delete(value);
+    }
+  };
+  return copy(fields, 0) as Fields;
 }
 
 /** Bounded document-memory staging before the first successful browser initialization. */
@@ -224,7 +292,11 @@ export function logBeforeInitialize(
 ): void {
   if (typeof window === 'undefined') return;
   try {
-    const copy = snapshotFields(fields);
+    if (typeof message !== 'string' || message.length > MAX_PREINIT_BYTES) {
+      preInitDropped += 1;
+      return;
+    }
+    const copy = snapshotFields(fields, MAX_PREINIT_BYTES - message.length);
     const timestampMs = Date.now();
     const bytes = new TextEncoder().encode(
       JSON.stringify({ level, message, fields: copy, timestampMs }),
@@ -306,6 +378,7 @@ export function initialize(options: BrowserOptions): Promise<BrowserCapture> {
   connectionWindow()[connectionSlot] = ownerToken;
   const diagnosticCounts = new Map<string, number>();
   const onDiagnostic = options.onDiagnostic;
+  let deliveringDiagnostic = false;
   const safeOptions: BrowserOptions = {
     ...options,
     onDiagnostic: (code, detail) => {
@@ -317,10 +390,14 @@ export function initialize(options: BrowserOptions): Promise<BrowserCapture> {
             Number.MAX_SAFE_INTEGER,
           ),
         );
+      if (!onDiagnostic || deliveringDiagnostic) return;
+      deliveringDiagnostic = true;
       try {
-        onDiagnostic?.(code, detail);
+        onDiagnostic(code, detail);
       } catch {
         // Application callbacks cannot interrupt SDK initialization or work.
+      } finally {
+        deliveringDiagnostic = false;
       }
     },
   };
@@ -372,6 +449,7 @@ function compileBrowserWorkflows(
 
 export class BrowserCapture {
   readonly workflows = new WorkflowEngine();
+  private readonly regex = new RegexWorker();
   private readonly workflowDebugger = new WorkflowDebugger(
     (debugData) =>
       this.transport?.sendImmediately(
@@ -381,7 +459,8 @@ export class BrowserCapture {
       ) ?? false,
   );
   private readonly commands = new CommandRegistry();
-  private readonly fields: Fields = {};
+  private fields: Fields = Object.create(null);
+  private collectingFields = false;
   private readonly fieldProviders: Array<() => Fields> = [];
   private readonly activityListener = () => this.session.activity();
   private readonly navigationTarget?: EventTarget;
@@ -423,8 +502,10 @@ export class BrowserCapture {
   private replayTimer?: {
     handle: ReturnType<typeof setInterval>;
     intervalMs: number;
+    initial?: ReturnType<typeof setTimeout>;
   };
   private lastLogOrder = 0;
+  private generatedSinceYield = 0;
   private hasWorkflowConfiguration = false;
   private pending = Promise.resolve();
   private stagedLogCount = 0;
@@ -550,6 +631,10 @@ export class BrowserCapture {
         options.maxPendingMetrics ?? 1000,
         options.maxPendingGeneratedLogs ?? 1000,
         options.maxPendingSankeys ?? 10,
+        Math.min(
+          MAX_MEMORY_LOG_BYTES,
+          options.maxStoredBytes ?? MAX_MEMORY_LOG_BYTES,
+        ),
       );
     }
     let configuration: Uint8Array | undefined;
@@ -890,6 +975,13 @@ export class BrowserCapture {
       this.options.onDiagnostic?.('state_staging_limit', 'count');
       return Promise.resolve();
     }
+    const stateBudget =
+      (this.options.maxStagedStateBytes ?? DEFAULT_MAX_STAGED_STATE_BYTES) -
+      this.stagedStateBytes;
+    if (key.length + (value?.length ?? 0) > stateBudget) {
+      this.options.onDiagnostic?.('state_staging_limit', 'bytes');
+      return Promise.resolve();
+    }
     let stagedBytes: number;
     try {
       stagedBytes = new TextEncoder().encode(
@@ -988,7 +1080,9 @@ export class BrowserCapture {
 
   addField(key: string, value: Fields[string]): void {
     try {
-      this.fields[key] = snapshotFields({ value }).value;
+      this.fields = this.mergeFields(this.logBudget, this.fields, {
+        [key]: value,
+      });
     } catch (error) {
       this.options.onDiagnostic?.('invalid_persistent_field', String(error));
     }
@@ -1122,8 +1216,13 @@ export class BrowserCapture {
 
   /** Temporary local format; server-delivered workflows use configureWorkflows. */
   configurePreviewWorkflows(definitions: WorkflowDefinition[]): void {
-    this.workflows.configure(definitions);
-    this.hasWorkflowConfiguration = true;
+    if (this.closed) return;
+    const snapshot = structuredClone(definitions);
+    new WorkflowEngine().configure(snapshot);
+    this.pending = this.pending.then(() => {
+      this.workflows.configure(snapshot);
+      this.hasWorkflowConfiguration = true;
+    });
   }
 
   /** Evaluate synchronous dynamic fields at each log call; earlier providers win. */
@@ -1147,6 +1246,28 @@ export class BrowserCapture {
     };
   }
 
+  private get logBudget(): number {
+    return Math.min(
+      this.options.maxLogBytes ?? DEFAULT_MAX_LOG_BYTES,
+      this.options.maxStoredBytes ?? 10 * 1024 * 1024,
+    );
+  }
+
+  private mergeFields(maxBytes: number, ...sources: Fields[]): Fields {
+    const maxFields = this.options.maxFieldsPerLog ?? DEFAULT_MAX_FIELDS;
+    const merged: Fields = Object.create(null);
+    let count = 0;
+    for (const source of sources)
+      for (const key in source) {
+        const descriptor = Object.getOwnPropertyDescriptor(source, key);
+        if (!descriptor || !('value' in descriptor)) continue;
+        if (!(key in merged) && ++count > maxFields)
+          throw new FieldLimit('fields', count);
+        merged[key] = descriptor.value;
+      }
+    return snapshotFields(merged, maxBytes, maxFields);
+  }
+
   log(level: LogLevel, message: string, fields: Fields = {}): Promise<void> {
     return this.enqueueLog(level, message, fields);
   }
@@ -1163,7 +1284,7 @@ export class BrowserCapture {
       return undefined;
     }
     try {
-      const fields = snapshotFields(options.fields ?? {});
+      const fields = this.mergeFields(this.logBudget, options.fields ?? {});
       return new BrowserSpan(
         name,
         (eventFields, timestampMs) =>
@@ -1205,25 +1326,65 @@ export class BrowserCapture {
       this.options.onDiagnostic?.('log_staging_limit', 'count');
       return Promise.resolve();
     }
+    const stagingBudget =
+      (this.options.maxStagedBytes ?? DEFAULT_MAX_STAGED_BYTES) -
+      this.stagedLogBytes;
+    if (typeof message !== 'string') {
+      this.options.onDiagnostic?.('invalid_log');
+      return Promise.resolve();
+    }
+    if (message.length > this.logBudget) {
+      this.options.onDiagnostic?.('log_too_large', String(message.length));
+      return Promise.resolve();
+    }
+    if (message.length > stagingBudget) {
+      this.options.onDiagnostic?.('log_staging_limit', 'bytes');
+      return Promise.resolve();
+    }
+    const fieldBudget =
+      Math.min(stagingBudget, this.logBudget) - message.length;
     let eventFields: Fields;
-    const provided: Fields = {};
-    for (const provider of this.fieldProviders) {
-      try {
-        for (const [key, value] of Object.entries(snapshotFields(provider())))
-          if (!(key in provided)) provided[key] = value;
-      } catch (error) {
+    try {
+      let provided: Fields = Object.create(null);
+      if (!this.collectingFields) {
+        this.collectingFields = true;
         try {
-          this.options.onDiagnostic?.('field_provider_failed', String(error));
-        } catch {
-          // Host callbacks must not break logging.
+          // A provider can log or unregister itself. Iterate a bounded snapshot.
+          for (const provider of this.fieldProviders.slice()) {
+            try {
+              provided = this.mergeFields(this.logBudget, provider(), provided);
+            } catch (error) {
+              this.options.onDiagnostic?.(
+                'field_provider_failed',
+                String(error),
+              );
+            }
+          }
+        } finally {
+          this.collectingFields = false;
         }
       }
-    }
-    try {
-      eventFields = snapshotFields({ ...provided, ...this.fields, ...fields });
+      eventFields = this.mergeFields(
+        fieldBudget,
+        provided,
+        this.fields,
+        fields,
+      );
     } catch (error) {
+      if (error instanceof FieldLimit) {
+        if (error.limit === 'bytes' && stagingBudget < this.logBudget)
+          this.options.onDiagnostic?.('log_staging_limit', 'bytes');
+        else
+          this.options.onDiagnostic?.(
+            error.limit === 'fields' ? 'log_field_limit' : 'log_too_large',
+            String(error.attempted),
+          );
+        return Promise.resolve();
+      }
       this.options.onDiagnostic?.('invalid_fields', String(error));
-      eventFields = snapshotFields(this.fields);
+      // Persistent fields are already a bounded snapshot. Copy the top level
+      // because filters may assign and delete fields while recording this log.
+      eventFields = { ...this.fields };
     }
     let stagedBytes: number;
     try {
@@ -1290,6 +1451,10 @@ export class BrowserCapture {
       'sessionId' | 'tabId' | 'parentSessionId' | 'previousSessionId'
     >,
   ): Promise<void> {
+    if (pendingOutput && ++this.generatedSinceYield >= 8) {
+      this.generatedSinceYield = 0;
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
     const nowMs =
       existingLog?.timestampMs ??
       pendingOutput?.timestampMs ??
@@ -1321,12 +1486,24 @@ export class BrowserCapture {
       fields,
       bytes: 0,
     };
-    if (!stateChange && !log.filtersApplied) {
-      this.filterChain?.apply(log, this.workflows.stateSnapshot());
-      if (this.hasWorkflowConfiguration) log.filtersApplied = true;
+    const evaluate = this.regex.evaluation();
+    try {
+      if (!stateChange && !log.filtersApplied) {
+        if (this.filterChain)
+          await evaluate(
+            this.filterChain.evaluate(log, this.workflows.stateSnapshot()),
+          );
+        if (this.hasWorkflowConfiguration) log.filtersApplied = true;
+      }
+      if (!stateChange && !log.bufferIds && this.bufferRouter)
+        log.bufferIds = await evaluate(this.bufferRouter.evaluate(log));
+    } catch (error) {
+      this.options.onDiagnostic?.('regex_event_dropped', String(error));
+      if (pendingOutput) await this.store.discardGeneratedLog(pendingOutput.id);
+      else if (existingLog && !stateChange)
+        await this.store.discardLog(existingLog.id);
+      return;
     }
-    if (!stateChange && !log.bufferIds && this.bufferRouter)
-      log.bufferIds = this.bufferRouter.ids(log);
     if (!existingLog)
       log.bytes = new TextEncoder().encode(JSON.stringify(log)).byteLength;
     if (!existingLog) {
@@ -1362,7 +1539,7 @@ export class BrowserCapture {
         return;
       }
     }
-    if (!stateChange && !existingLog) this.maybeTailLog(log);
+    if (!stateChange && !existingLog) await this.maybeTailLog(log, evaluate);
     if (!this.hasWorkflowConfiguration && !this.workflows.hasActiveStreams()) {
       try {
         await retryAbortedWrite(() => this.store.append(log));
@@ -1374,6 +1551,10 @@ export class BrowserCapture {
           this.options.maxPendingMetrics ?? 1000,
           this.options.maxPendingGeneratedLogs ?? 1000,
           this.options.maxPendingSankeys ?? 10,
+          Math.min(
+            MAX_MEMORY_LOG_BYTES,
+            this.options.maxStoredBytes ?? MAX_MEMORY_LOG_BYTES,
+          ),
         );
         this.store = this.memoryFallback;
         await this.store.append(log);
@@ -1384,22 +1565,34 @@ export class BrowserCapture {
     const originalBufferIds = log.bufferIds?.slice();
     const originalBytes = log.bytes;
     const processingNowMs = Date.now();
-    const effects = stateChange
-      ? this.workflows.processStateChange(
-          stateChange.scope,
-          stateChange.key,
-          stateChange.value,
-          log,
-          processingNowMs,
-        )
-      : commandPhase && commandToken
-        ? this.workflows.processCommandTelemetry(
-            log,
-            commandPhase,
-            commandToken,
-            processingNowMs,
-          )
-        : this.workflows.process(log, processingNowMs);
+    let effects: WorkflowEffect[];
+    try {
+      effects = await evaluate(
+        stateChange
+          ? this.workflows.evaluateStateChange(
+              stateChange.scope,
+              stateChange.key,
+              stateChange.value,
+              log,
+              processingNowMs,
+            )
+          : commandPhase && commandToken
+            ? this.workflows.evaluateCommandTelemetry(
+                log,
+                commandPhase,
+                commandToken,
+                processingNowMs,
+              )
+            : this.workflows.evaluateLog(log, processingNowMs),
+      );
+    } catch (error) {
+      this.workflows.restore(before, before.sessionId);
+      this.options.onDiagnostic?.('regex_event_dropped', String(error));
+      if (pendingOutput) await this.store.discardGeneratedLog(pendingOutput.id);
+      else if (existingLog && !stateChange)
+        await this.store.discardLog(existingLog.id);
+      return;
+    }
     if (this.bufferRouter) {
       const routed = new Set(log.bufferIds ?? []);
       let changed = false;
@@ -1447,35 +1640,46 @@ export class BrowserCapture {
     const streamCurrentLog = effects.some(
       (effect) => effect.action.type === 'stream',
     );
-    const metrics: MetricOutput[] = selectMetricEffects(effects, (id) =>
+    const metrics: MetricOutput[] = [];
+    const metricEffects = selectMetricEffects(effects, (id) =>
       this.workflows.executionOf(id),
-    ).flatMap((effect, index) => {
+    );
+    for (const [index, effect] of metricEffects.entries()) {
       const action = effect.action;
       const value = resolveMetricValue(action, effect.trigger);
-      if (value === undefined) return [];
-      const resolved = resolveMetricTagSets(
-        action,
-        effect.trigger,
-        (scope, key) => this.workflows.getState(scope, key),
-        (scope) => this.workflows.stateEntries(scope),
-      );
+      if (value === undefined) continue;
+      let resolved;
+      try {
+        resolved = await evaluate(
+          evaluateMetricTagSets(
+            action,
+            effect.trigger,
+            (scope, key) => this.workflows.getState(scope, key),
+            (scope) => this.workflows.stateEntries(scope),
+          ),
+        );
+      } catch (error) {
+        this.options.onDiagnostic?.('regex_metric_dropped', String(error));
+        continue;
+      }
       if (resolved.truncated)
         this.options.onDiagnostic?.('metric_multi_tag_limit');
-      return resolved.tags.map((tags, tagIndex) => ({
-        id: action.multiTag
-          ? `${log.id}:metric:${index}:${tagIndex}`
-          : `${log.id}:metric:${index}`,
-        sourceLogId: log.id,
-        workflowId: effect.workflowId,
-        sessionId: log.sessionId,
-        timestampMs: log.timestampMs,
-        name: action.name,
-        value,
-        kind: action.kind ?? 'counter',
-        tags,
-        status: 'pending' as const,
-      }));
-    });
+      for (const [tagIndex, tags] of resolved.tags.entries())
+        metrics.push({
+          id: action.multiTag
+            ? `${log.id}:metric:${index}:${tagIndex}`
+            : `${log.id}:metric:${index}`,
+          sourceLogId: log.id,
+          workflowId: effect.workflowId,
+          sessionId: log.sessionId,
+          timestampMs: log.timestampMs,
+          name: action.name,
+          value,
+          kind: action.kind ?? 'counter',
+          tags,
+          status: 'pending' as const,
+        });
+    }
     const sankeys: SankeyOutput[] = [];
     const seenSankeys = new Set<string>();
     for (const [index, effect] of effects.entries()) {
@@ -1515,16 +1719,26 @@ export class BrowserCapture {
       });
     }
     const generatedActionIds = new Set<string>();
-    const generatedLogs: GeneratedLogOutput[] = effects.flatMap(
-      (effect, index) => {
-        if (effect.action.type !== 'generatedLog') return [];
-        if (effect.action.id && generatedActionIds.has(effect.action.id))
-          return [];
-        if (effect.action.id) generatedActionIds.add(effect.action.id);
-        if (depth >= 8) {
-          this.options.onDiagnostic?.('generated_log_limit');
-          return [];
-        }
+    const generatedLogs: GeneratedLogOutput[] = [];
+    let generationEvents = pendingOutput
+      ? (pendingOutput.remainingEvents ?? 0)
+      : MAX_GENERATED_EVENTS;
+    let generationBytes = pendingOutput
+      ? (pendingOutput.remainingBytes ?? 0)
+      : MAX_GENERATED_BYTES;
+    let generationLimited = false;
+    for (const [index, effect] of effects.entries()) {
+      const action = effect.action;
+      if (action.type !== 'generatedLog') continue;
+      if (action.id && generatedActionIds.has(action.id)) continue;
+      if (action.id) generatedActionIds.add(action.id);
+      if (depth >= 8 || generationEvents === 0 || generationBytes === 0) {
+        generationLimited = true;
+        break;
+      }
+      try {
+        if (action.message.length > this.logBudget)
+          throw new FieldLimit('bytes', action.message.length);
         const output: GeneratedLogOutput = {
           id: `${log.id}:generated:${index}`,
           sourceLogId: log.id,
@@ -1534,54 +1748,56 @@ export class BrowserCapture {
           previousSessionId: log.previousSessionId,
           timestampMs: log.timestampMs,
           level: 'debug',
-          logType: effect.action.logType,
-          message: effect.action.message,
-          actionId: effect.action.id,
-          fields: snapshotFields({
-            ...this.fields,
-            ...effect.action.fields,
-            ...resolveGeneratedFields(
+          logType: action.logType,
+          message: action.message,
+          actionId: action.id,
+          fields: this.mergeFields(
+            this.logBudget - action.message.length,
+            this.fields,
+            action.fields ?? {},
+            resolveGeneratedFields(
               log,
-              effect.action.generatedFields ?? [],
+              action.generatedFields ?? [],
               effect.savedFields,
               effect.savedTimestamps,
             ),
-          }),
+          ),
           depth: depth + 1,
+          remainingEvents: 0,
+          remainingBytes: 0,
         };
-        const maxBytes = Math.min(
-          this.options.maxLogBytes ?? DEFAULT_MAX_LOG_BYTES,
-          this.options.maxStoredBytes ?? 10 * 1024 * 1024,
-        );
-        const outputBytes = new TextEncoder().encode(
+        // Reserve room for the remaining budget counters written with each output.
+        const bytes = new TextEncoder().encode(
           JSON.stringify(output),
         ).byteLength;
-        const fieldCount = Object.keys(output.fields).length;
-        if (fieldCount > (this.options.maxFieldsPerLog ?? DEFAULT_MAX_FIELDS)) {
-          try {
-            this.options.onDiagnostic?.(
-              'generated_log_field_limit',
-              String(fieldCount),
-            );
-          } catch {
-            // Diagnostics must not interrupt workflow processing.
-          }
-          return [];
+        if (bytes > this.logBudget) throw new FieldLimit('bytes', bytes);
+        if (bytes + 16 > generationBytes) {
+          generationLimited = true;
+          continue;
         }
-        if (outputBytes > maxBytes) {
-          try {
-            this.options.onDiagnostic?.(
-              'generated_log_too_large',
-              String(outputBytes),
-            );
-          } catch {
-            // Diagnostics must not interrupt workflow processing.
-          }
-          return [];
-        }
-        return [output];
-      },
-    );
+        generationEvents--;
+        generationBytes -= bytes + 16;
+        generatedLogs.push(output);
+      } catch (error) {
+        if (!(error instanceof FieldLimit)) throw error;
+        this.options.onDiagnostic?.(
+          error.limit === 'fields'
+            ? 'generated_log_field_limit'
+            : 'generated_log_too_large',
+          String(error.attempted),
+        );
+      }
+    }
+    if (generationLimited) this.options.onDiagnostic?.('generated_log_limit');
+    // Partition the remaining budget. Each persisted child owns a disjoint
+    // share, so restoring siblings after a reload cannot reset the root budget.
+    for (const [index, output] of generatedLogs.entries()) {
+      const childrenLeft = generatedLogs.length - index;
+      output.remainingEvents = Math.ceil(generationEvents / childrenLeft);
+      output.remainingBytes = Math.ceil(generationBytes / childrenLeft);
+      generationEvents -= output.remainingEvents;
+      generationBytes -= output.remainingBytes;
+    }
     const pendingCommands: PendingWorkflowCommand[] = effects.flatMap(
       (effect, index) => {
         if (
@@ -1643,6 +1859,10 @@ export class BrowserCapture {
         this.options.maxPendingMetrics ?? 1000,
         this.options.maxPendingGeneratedLogs ?? 1000,
         this.options.maxPendingSankeys ?? 10,
+        Math.min(
+          MAX_MEMORY_LOG_BYTES,
+          this.options.maxStoredBytes ?? MAX_MEMORY_LOG_BYTES,
+        ),
       );
       await this.memoryFallback.saveWorkflowConfiguration(
         new Uint8Array(),
@@ -1688,7 +1908,9 @@ export class BrowserCapture {
         String(loss.evictedCommands),
       );
     try {
-      this.workflowDebugger.record(log, processingNowMs, stateChange);
+      await evaluate(
+        this.workflowDebugger.evaluate(log, processingNowMs, stateChange),
+      );
     } catch (error) {
       this.workflowDebugger.stop();
       this.options.onDiagnostic?.('workflow_debug_failed', String(error));
@@ -2105,7 +2327,10 @@ export class BrowserCapture {
     return this.store.acknowledgeMetric(id);
   }
 
-  private maybeTailLog(log: BrowserLog): void {
+  private async maybeTailLog(
+    log: BrowserLog,
+    evaluate: ReturnType<RegexWorker['evaluation']>,
+  ): Promise<void> {
     const transport = this.transport;
     if (
       !this.liveTailStreams.size ||
@@ -2116,7 +2341,10 @@ export class BrowserCapture {
     try {
       const state = this.workflows.stateSnapshot();
       for (const [id, matcher] of this.liveTailStreams)
-        if (!matcher || matches(log, matcher, undefined, state))
+        if (
+          !matcher ||
+          (await evaluate(evaluateMatcher(log, matcher, undefined, state)))
+        )
           streamIds.push(id);
       if (
         streamIds.length &&
@@ -2184,6 +2412,7 @@ export class BrowserCapture {
         owner: this.session.documentId,
         bufferUuid: this.session.installationId,
         send: (request) => transport.send(request),
+        connected: () => transport.connectionState === 'connected',
         onTick: () => this.syncNetworkAvailability(),
         onDiagnostic: this.options.onDiagnostic,
       });
@@ -2214,6 +2443,7 @@ export class BrowserCapture {
     if (response.responseType.case === 'handshake') {
       this.liveTailStreams.clear();
       this.workflowDebugger.stop();
+      this.uploader?.wake();
     }
     try {
       await this.uploader?.onResponse(response);
@@ -2573,13 +2803,20 @@ export class BrowserCapture {
       ),
     );
     if (this.replayTimer?.intervalMs === intervalMs) return;
-    const wasRecording = this.replayTimer !== undefined;
+    const needsInitial =
+      !this.replayTimer || this.replayTimer.initial !== undefined;
     this.stopReplay();
     this.replayTimer = {
       handle: setInterval(() => this.recordReplayFrame(), intervalMs),
       intervalMs,
     };
-    if (!wasRecording) this.recordReplayFrame();
+    if (needsInitial) {
+      const replayTimer = this.replayTimer;
+      replayTimer.initial = setTimeout(() => {
+        replayTimer.initial = undefined;
+        this.recordReplayFrame();
+      }, 0);
+    }
   }
 
   private recordReplayFrame(): void {
@@ -2606,7 +2843,10 @@ export class BrowserCapture {
   }
 
   private stopReplay(): void {
-    if (this.replayTimer) clearInterval(this.replayTimer.handle);
+    if (this.replayTimer) {
+      clearInterval(this.replayTimer.handle);
+      clearTimeout(this.replayTimer.initial);
+    }
     this.replayTimer = undefined;
   }
   private syncNetworkAvailability(): void {
@@ -2651,6 +2891,8 @@ export class BrowserCapture {
     if (this.networkPollTimer) clearTimeout(this.networkPollTimer);
     this.networkPollTimer = undefined;
     this.transport?.close();
+    this.uploader?.stop();
+    this.regex.close();
     await this.configurationUpdates;
     await this.pending;
     await Promise.all(this.issueWrites);
@@ -2668,7 +2910,6 @@ export class BrowserCapture {
     window.removeEventListener('offline', this.offlineListener);
     window.removeEventListener('online', this.onlineListener);
     this.session.close();
-    this.uploader?.stop();
     this.commands.close();
     this.directCommands?.close();
     this.store.close();
