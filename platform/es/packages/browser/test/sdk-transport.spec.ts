@@ -522,6 +522,7 @@ describe('WF-01/BUF-05/NET-04/ID-02/ID-03/LOG-05 SDK transport integration', () 
       endpoint: 'https://example.test',
       webSocketUrl: 'wss://example.test/v1/mux/ws',
       apiKey: 'test-key',
+      sessionConfiguration: { initialSessionId: 'checkout-tab' },
     };
     const startedIntervals = jest.spyOn(globalThis, 'setInterval');
     const clearedIntervals = jest.spyOn(globalThis, 'clearInterval');
@@ -555,7 +556,7 @@ describe('WF-01/BUF-05/NET-04/ID-02/ID-03/LOG-05 SDK transport integration', () 
       handshake.requestType.value.stateUpdate?.startedSessions.map(
         (session) => session.sessionId,
       ),
-    ).toEqual([sdk.sessionId]);
+    ).toEqual(['checkout-tab']);
     await sdk.setFeatureFlagExposure('preconfig_flag', 'enabled');
     expect(
       sdk.workflows.getState(StateScope.FEATURE_FLAG, 'preconfig_flag'),

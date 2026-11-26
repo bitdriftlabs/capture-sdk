@@ -132,6 +132,96 @@ describe('SESS-01/SESS-02 session API', () => {
   });
 });
 
+describe('SESS-04 native-style session configuration', () => {
+  it('seeds the first log, supports no timeout, and preserves a proven reload', async () => {
+    const browser = browserGlobals();
+    const onSessionChanged = jest.fn();
+    const options = {
+      appId: `session-config-${crypto.randomUUID()}`,
+      endpoint: 'https://example.test',
+      apiKey: 'test-key',
+      inactivityTimeoutMs: 1,
+      onSessionChanged: jest.fn(),
+      sessionConfiguration: {
+        initialSessionId: 'checkout-tab',
+        inactivityTimeoutMs: null,
+        onSessionChanged,
+      },
+    };
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    try {
+      const first = await initialize(options);
+      await first.log('info', 'first log');
+      now.mockReturnValue(2_000_000);
+      expect(first.sessionId).toBe('checkout-tab');
+      const batch = await first.capture();
+      expect(await first.readCapture(batch)).toEqual([
+        expect.objectContaining({
+          message: 'first log',
+          sessionId: 'checkout-tab',
+        }),
+      ]);
+      browser.emitWindow('pagehide');
+      await first.shutdown();
+
+      const restored = await initialize({
+        ...options,
+        sessionConfiguration: {
+          ...options.sessionConfiguration,
+          initialSessionId: 'unused-reload-seed',
+        },
+      });
+      expect(restored.tabId).toBe(first.tabId);
+      expect(restored.sessionId).toBe('checkout-tab');
+      expect(onSessionChanged.mock.calls).toEqual([
+        ['checkout-tab', undefined],
+      ]);
+      expect(options.onSessionChanged).not.toHaveBeenCalled();
+      expect(restored.startNewSession('next-checkout')).toBe('next-checkout');
+      expect(onSessionChanged).toHaveBeenLastCalledWith(
+        'next-checkout',
+        'checkout-tab',
+      );
+      await restored.shutdown();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('uses its configured timeout and reports when saved history belongs to a different tab', async () => {
+    const browser = browserGlobals();
+    const options = {
+      appId: `session-config-${crypto.randomUUID()}`,
+      endpoint: 'https://example.test',
+      apiKey: 'test-key',
+      onDiagnostic: jest.fn(),
+      sessionConfiguration: { inactivityTimeoutMs: 500 },
+    };
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    try {
+      const first = await initialize(options);
+      const original = first.sessionId;
+      now.mockReturnValue(1_500);
+      const rotated = first.sessionId;
+      expect(rotated).not.toBe(original);
+      browser.emitWindow('pagehide');
+      await first.shutdown();
+
+      browser.setHistoryKey('different-tab-entry');
+      const otherTab = await initialize(options);
+      expect(otherTab.tabId).not.toBe(first.tabId);
+      expect(otherTab.sessionId).not.toBe(rotated);
+      expect(options.onDiagnostic).toHaveBeenCalledWith(
+        'session_restore_skipped',
+        'history_mismatch',
+      );
+      await otherTab.shutdown();
+    } finally {
+      now.mockRestore();
+    }
+  });
+});
+
 describe('INIT-03 startup limits', () => {
   it('rejects invalid numeric limits before reserving the document SDK slot', async () => {
     browserGlobals();
@@ -167,6 +257,42 @@ describe('INIT-03 startup limits', () => {
     await sdk.log('info', 'valid-after-rejections');
     await sdk.shutdown();
   });
+});
+
+test('BUF-05 retries an aborted capture transaction and commits a single durable manifest', async () => {
+  browserGlobals();
+  const sdk = await initialize({
+    appId: `capture-abort-${crypto.randomUUID()}`,
+    endpoint: 'https://example.test',
+    apiKey: 'test-key',
+  });
+  const originalPut = IDBObjectStore.prototype.put;
+  let attempts = 0;
+  const put = jest
+    .spyOn(IDBObjectStore.prototype, 'put')
+    .mockImplementation(function (this: IDBObjectStore, value, key) {
+      const request = originalPut.call(this, value, key);
+      if (this.name === 'captures' && ++attempts === 1)
+        this.transaction.abort();
+      return request;
+    });
+  try {
+    await sdk.log('info', 'retained');
+    const capture = await sdk.capture();
+    expect(attempts).toBe(2);
+    expect(await sdk.readCapture(capture)).toEqual([
+      expect.objectContaining({
+        message: 'retained',
+        sessionId: sdk.sessionId,
+      }),
+    ]);
+    expect(sdk.getStatus().persistence).toBe('indexeddb');
+    expect(await sdk.claimCapture()).toMatchObject({ id: capture.id });
+    expect(await sdk.claimCapture()).toBeUndefined();
+  } finally {
+    put.mockRestore();
+    await sdk.shutdown();
+  }
 });
 
 describe('ID-03/ID-04 state before workflow configuration', () => {

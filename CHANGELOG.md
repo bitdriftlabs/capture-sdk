@@ -14,6 +14,7 @@
 - Web preview: Record opt-in DOM wireframes for captured sessions in Timeline.
 - Web preview: Wait for queued workflow metric uploads with `flushMetrics()` before closing short-lived pages.
 - Web preview: Request temporary device codes and report live workflow debugger step counts.
+- Web preview: Configure an initial tab session ID and opt out of inactivity-based session rotation.
 
 **Changed**
 
@@ -22,6 +23,7 @@
 **Fixed**
 
 - Web preview: Preserve the device ID across equivalent endpoint URLs and when either browser storage API is unavailable.
+- Web preview: Request strict IndexedDB durability for captures and retry aborted capture writes once.
 
 ### Android
 

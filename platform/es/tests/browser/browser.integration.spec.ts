@@ -673,6 +673,9 @@ test('SESS-03 interaction extends the session until the inactivity boundary', as
     baseTime + timeoutMs - 1,
   );
   await page.getByRole('button', { name: 'Log retained event' }).click();
+  await expect
+    .poll(async () => (await status(page)).retainedLogCommitted)
+    .toBe(true);
   expect((await status(page)).sessionId).toBe(original.sessionId);
 
   await page.evaluate(
@@ -682,8 +685,10 @@ test('SESS-03 interaction extends the session until the inactivity boundary', as
     baseTime + 2 * timeoutMs - 1,
   );
   await page.getByRole('button', { name: 'Log retained event' }).click();
+  await expect
+    .poll(async () => (await status(page)).sessionId)
+    .not.toBe(original.sessionId);
   const rotated = await status(page);
-  expect(rotated.sessionId).not.toBe(original.sessionId);
   await page.getByRole('button', { name: 'Trigger workflow capture' }).click();
   await expect
     .poll(async () => {
@@ -1260,6 +1265,93 @@ test('BUF-05 another tab recovers an abandoned upload with the same ID', async (
     }),
   ]);
   await recoveryTab.close();
+});
+
+test('BUF-05 retries a pending capture once after browser restart and lost ACK', async ({
+  browserName,
+  baseURL,
+  request,
+}) => {
+  test.skip(
+    browserName === 'webkit',
+    'Playwright 1.46 WebKit persistent-context launcher segfaults before page creation on this host',
+  );
+  const browserType = { chromium, firefox, webkit }[browserName];
+  const profile = await mkdtemp(join(tmpdir(), 'capture-pending-restart-'));
+  const options = {
+    baseURL,
+    headless: true,
+    channel: test.info().project.name === 'edge' ? 'msedge' : undefined,
+  };
+  const received = async () =>
+    (await (await request.get('/__received')).json()) as {
+      logUploadAttempts: string[];
+      uploads: string[];
+      logs: Array<{
+        uploadUuid: string;
+        message: string;
+        sessionId: string;
+        stringFields: Record<string, string>;
+      }>;
+    };
+  try {
+    const first = await browserType.launchPersistentContext(profile, options);
+    let original: Status;
+    let uploadId: string;
+    try {
+      const page = await first.newPage();
+      await page.goto('/');
+      original = await status(page);
+      expect(original.sdkStatus?.persistence).toBe('indexeddb');
+      await request.post('/__drop-next-ack');
+      await page
+        .getByRole('button', { name: 'Trigger workflow capture' })
+        .click();
+      await expect
+        .poll(async () => (await received()).logUploadAttempts.length)
+        .toBe(1);
+      [uploadId] = (await received()).logUploadAttempts;
+    } finally {
+      await first.close();
+    }
+
+    const restarted = await browserType.launchPersistentContext(
+      profile,
+      options,
+    );
+    try {
+      const page = await restarted.newPage();
+      await page.addInitScript(() => {
+        const now = Date.now.bind(Date);
+        // Move past the dead document's 30-second claim lease.
+        Date.now = () => now() + 31_000;
+      });
+      await page.goto('/?page=after-pending-restart');
+      const resumed = await status(page);
+      expect(resumed.installationId).toBe(original.installationId);
+      expect(resumed.tabId).not.toBe(original.tabId);
+      expect(resumed.sessionId).not.toBe(original.sessionId);
+      await expect
+        .poll(async () => (await received()).logUploadAttempts)
+        .toEqual([uploadId, uploadId]);
+      const { uploads, logs } = await received();
+      expect(uploads).toEqual([uploadId]);
+      expect(logs).toEqual([
+        expect.objectContaining({
+          uploadUuid: uploadId,
+          message: 'trigger',
+          sessionId: original.sessionId,
+          stringFields: expect.objectContaining({
+            _bd_browser_tab_id: original.tabId,
+          }),
+        }),
+      ]);
+    } finally {
+      await restarted.close();
+    }
+  } finally {
+    await rm(profile, { recursive: true, force: true });
+  }
 });
 
 test('BUF-05 IndexedDB failure falls back to bounded document memory', async ({

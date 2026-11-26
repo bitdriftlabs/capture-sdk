@@ -94,6 +94,7 @@ import type { WorkflowSnapshot } from './workflow.js';
 export type {
   BrowserLog,
   BrowserOptions,
+  BrowserSessionConfiguration,
   BrowserStatus,
   CaptureBatch,
   Fields,
@@ -149,6 +150,7 @@ const REPLAY_ENABLED_KEY = 'session_replay.screens.enabled';
 const REPLAY_INTERVAL_KEY = 'session_replay.screens.interval_ms';
 const DEFAULT_REPLAY_INTERVAL_MS = 3_000;
 const MIN_REPLAY_INTERVAL_MS = 1_000;
+const DEFAULT_INACTIVITY_TIMEOUT_MS = 30 * 60_000;
 const DEFAULT_MAX_LOG_BYTES = 64 * 1024;
 const DEFAULT_MAX_FIELDS = 128;
 const DEFAULT_MAX_STAGED_LOGS = 1000;
@@ -164,6 +166,16 @@ const preInitLogs: Array<{
 }> = [];
 let preInitBytes = 0;
 let preInitDropped = 0;
+
+async function retryAbortedWrite<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (!(error instanceof DOMException) || error.name !== 'AbortError')
+      throw error;
+    return write();
+  }
+}
 
 function namespace(
   options: BrowserOptions,
@@ -245,8 +257,19 @@ export function initialize(options: BrowserOptions): Promise<BrowserCapture> {
     return Promise.reject(
       new Error('appId, endpoint, and apiKey are required'),
     );
+  const sessionConfiguration = options.sessionConfiguration;
+  if (
+    sessionConfiguration?.initialSessionId !== undefined &&
+    typeof sessionConfiguration.initialSessionId !== 'string'
+  )
+    return Promise.reject(new Error('invalid browser initialSessionId'));
   for (const [name, value, minimum] of [
     ['inactivityTimeoutMs', options.inactivityTimeoutMs, 1],
+    [
+      'sessionConfiguration.inactivityTimeoutMs',
+      sessionConfiguration?.inactivityTimeoutMs ?? undefined,
+      1,
+    ],
     ['maxStoredBytes', options.maxStoredBytes, 1],
     ['maxLogBytes', options.maxLogBytes, 1],
     ['maxFieldsPerLog', options.maxFieldsPerLog, 1],
@@ -481,13 +504,20 @@ export class BrowserCapture {
     ownerToken?: symbol,
   ): Promise<BrowserCapture> {
     let capture: BrowserCapture | undefined;
+    const sessionConfig = options.sessionConfiguration;
+    const onSessionChanged =
+      sessionConfig?.onSessionChanged ?? options.onSessionChanged;
     const session = await TabSession.create(
       key,
-      options.inactivityTimeoutMs ?? 30 * 60_000,
+      sessionConfig?.inactivityTimeoutMs === null
+        ? null
+        : (sessionConfig?.inactivityTimeoutMs ??
+            options.inactivityTimeoutMs ??
+            DEFAULT_INACTIVITY_TIMEOUT_MS),
       (current, previous) => {
         capture?.commands.cancelAll('session_changed');
         try {
-          options.onSessionChanged?.(current, previous);
+          onSessionChanged?.(current, previous);
         } catch (error) {
           try {
             options.onDiagnostic?.('session_callback_failed', String(error));
@@ -500,6 +530,7 @@ export class BrowserCapture {
         namespaces: installationNamespaces(options, key),
         onDiagnostic: options.onDiagnostic,
       },
+      sessionConfig?.initialSessionId,
     );
     let store: LogStore;
     try {
@@ -1334,7 +1365,7 @@ export class BrowserCapture {
     if (!stateChange && !existingLog) this.maybeTailLog(log);
     if (!this.hasWorkflowConfiguration && !this.workflows.hasActiveStreams()) {
       try {
-        await this.store.append(log);
+        await retryAbortedWrite(() => this.store.append(log));
       } catch (error) {
         this.options.onDiagnostic?.('storage_fallback', String(error));
         this.memoryFallback ??= new MemoryLogStore(
@@ -1580,21 +1611,23 @@ export class BrowserCapture {
     );
     let loss: WorkflowCommitLoss;
     try {
-      loss = await this.store.commitWorkflowEvent(
-        log,
-        this.session.tabId,
-        checkpoint,
-        captureCount,
-        metrics,
-        generatedLogs,
-        pendingOutput?.id,
-        streamCurrentLog,
-        captureBufferIds,
-        captureIntents,
-        !stateChange,
-        sankeys,
-        pendingCommands,
-        commandPhase && commandPhase !== 'start' ? commandToken : undefined,
+      loss = await retryAbortedWrite(() =>
+        this.store.commitWorkflowEvent(
+          log,
+          this.session.tabId,
+          checkpoint,
+          captureCount,
+          metrics,
+          generatedLogs,
+          pendingOutput?.id,
+          streamCurrentLog,
+          captureBufferIds,
+          captureIntents,
+          !stateChange,
+          sankeys,
+          pendingCommands,
+          commandPhase && commandPhase !== 'start' ? commandToken : undefined,
+        ),
       );
     } catch (error) {
       if (pendingOutput || (existingLog && !stateChange)) {
@@ -1935,11 +1968,15 @@ export class BrowserCapture {
   async capture(): Promise<CaptureBatch> {
     this.syncNetworkAvailability();
     await this.pending;
-    const batch = await this.store.capture(this.session.sessionId, Date.now(), {
-      type: 'explicit',
-      id: 'browser-explicit-capture',
-      bufferId: '',
-    });
+    const sessionId = this.session.sessionId;
+    const nowMs = Date.now();
+    const batch = await retryAbortedWrite(() =>
+      this.store.capture(sessionId, nowMs, {
+        type: 'explicit',
+        id: 'browser-explicit-capture',
+        bufferId: '',
+      }),
+    );
     void this.uploader?.flush();
     return batch;
   }

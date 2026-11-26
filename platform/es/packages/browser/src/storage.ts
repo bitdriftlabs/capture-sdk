@@ -37,8 +37,11 @@ function requestResult<T>(request: IDBRequest<T>): Promise<T> {
 function transactionDone(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error);
-    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () =>
+      reject(
+        transaction.error ??
+          new DOMException('IndexedDB transaction aborted', 'AbortError'),
+      );
   });
 }
 
@@ -807,6 +810,9 @@ export class IndexedDbLogStore implements LogStore {
         'configuration',
       ],
       'readwrite',
+      captureCount > 0 || streamCurrentLog
+        ? { durability: 'strict' }
+        : undefined,
     );
     try {
       const logs = tx.objectStore('logs');
@@ -1257,6 +1263,7 @@ export class IndexedDbLogStore implements LogStore {
         'configuration',
       ],
       'readwrite',
+      { durability: 'strict' },
     );
     await this.pruneIfNeeded(tx, nowMs, 0);
     const logs = await requestResult(
