@@ -1499,6 +1499,7 @@ it('records an initial wireframe and another every three seconds while the page 
     sessionReplay: true,
   });
   try {
+    jest.advanceTimersByTime(0);
     const batch = await sdk.capture();
     const logs = await sdk.readCapture(batch);
     expect(logs).toHaveLength(1);
@@ -1546,6 +1547,7 @@ it('records an initial wireframe and another every three seconds while the page 
     expect(await countFrames()).toBe(3);
     for (const listener of listeners.get('pageshow') ?? [])
       listener(new Event('pageshow'));
+    jest.advanceTimersByTime(0);
     expect(await countFrames()).toBe(4);
     jest.advanceTimersByTime(3_000);
     expect(await countFrames()).toBe(5);
@@ -1629,6 +1631,7 @@ it('changes replay cadence and enablement from runtime snapshots for an opted-in
     };
     const countFrames = async () =>
       (await sdk.readCapture(await sdk.capture())).length;
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     jest.advanceTimersByTime(3_999);
     expect(await countFrames()).toBe(1);
     jest.advanceTimersByTime(1);
@@ -1644,6 +1647,7 @@ it('changes replay cadence and enablement from runtime snapshots for an opted-in
     jest.advanceTimersByTime(4_000);
     expect(await countFrames()).toBe(3);
     await update('resumed', true, 2_000);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     jest.advanceTimersByTime(2_000);
     expect(await countFrames()).toBe(5);
 

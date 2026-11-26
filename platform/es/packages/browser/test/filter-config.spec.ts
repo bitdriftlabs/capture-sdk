@@ -482,3 +482,50 @@ describe('LOG-07 configured filter transforms', () => {
     await resumed.shutdown();
   });
 });
+
+it('discards pre-configuration logs whose scrub fails when the worker is blocked', async () => {
+  browserGlobals();
+  const OriginalWorker = globalThis.Worker;
+  globalThis.Worker = class extends OriginalWorker {
+    constructor(url: string) {
+      super(url);
+      throw new DOMException('worker blocked', 'SecurityError');
+    }
+  };
+  const sdk = await initialize({
+    appId: `blocked-worker-scrub-${crypto.randomUUID()}`,
+    endpoint: 'https://example.test',
+    apiKey: 'test-key',
+  });
+  try {
+    await sdk.log('info', 'go', { secret: 'private' });
+    const queued = await sdk.capture();
+    const scrub = chain([
+      create(Filter_TransformSchema, {
+        transformType: {
+          case: 'regexMatchAndSubstituteField',
+          value: create(Filter_Transform_RegexMatchAndSubstituteFieldSchema, {
+            scrubbingTarget: { case: 'name', value: 'secret' },
+            pattern: 'private',
+            substitution: '<removed>',
+          }),
+        },
+      }),
+    ]);
+    await sdk.configureWorkflows(
+      create(W.WorkflowsConfigurationSchema),
+      undefined,
+      scrub,
+    );
+    expect(await sdk.readCapture(queued)).toEqual([]);
+    await sdk.log('info', 'go', { secret: 'another private value' });
+    await sdk.log('info', 'later');
+    expect(
+      (await sdk.readCapture(await sdk.capture())).map((log) => log.message),
+    ).toEqual(['later']);
+    expect(sdk.getStatus().diagnosticCounts.regex_event_dropped).toBe(2);
+  } finally {
+    await sdk.shutdown();
+    globalThis.Worker = OriginalWorker;
+  }
+});

@@ -461,7 +461,7 @@ describe('BUF-01 and BUF-06 IndexedDB persistence', () => {
           0,
           [metric(`metric-${index}`)],
         );
-      expect(scans.get('logs')).toBeLessThanOrEqual(1);
+      expect(scans.get('logs') ?? 0).toBeLessThanOrEqual(1);
       expect(scans.get('metricOutputs') ?? 0).toBe(0);
       expect(scans.get('generatedLogs') ?? 0).toBe(0);
       expect(scans.get('sankeyOutputs') ?? 0).toBe(0);

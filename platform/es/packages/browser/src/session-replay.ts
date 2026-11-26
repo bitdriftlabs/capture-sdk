@@ -20,6 +20,7 @@ type Rectangle = [ViewType, number, number, number, number];
 
 const MAX_RECTANGLES = 800;
 const MAX_VISITED_ELEMENTS = 2_000;
+const FRAME_BUDGET_MS = 8;
 
 function viewType(element: Element, style: CSSStyleDeclaration): ViewType {
   const tag = element.tagName.toLowerCase();
@@ -50,6 +51,8 @@ function viewType(element: Element, style: CSSStyleDeclaration): ViewType {
 
 /** Captures only rectangles and coarse element types in the existing replay format. */
 export function captureReplayFrame(target: Window): Uint8Array | undefined {
+  const deadline = performance.now() + FRAME_BUDGET_MS;
+  const hasTime = () => performance.now() < deadline;
   const { body } = target.document;
   const width = Math.min(32_767, Math.floor(target.innerWidth));
   const height = Math.min(32_767, Math.floor(target.innerHeight));
@@ -59,6 +62,7 @@ export function captureReplayFrame(target: Window): Uint8Array | undefined {
   let visited = 0;
   while (
     stack.length &&
+    hasTime() &&
     visited++ < MAX_VISITED_ELEMENTS &&
     rectangles.size < MAX_RECTANGLES
   ) {
@@ -73,6 +77,7 @@ export function captureReplayFrame(target: Window): Uint8Array | undefined {
     )
       continue;
 
+    if (!hasTime()) break;
     const rect = element.getBoundingClientRect();
     const left = Math.max(0, Math.round(rect.left));
     const top = Math.max(0, Math.round(rect.top));
@@ -98,13 +103,14 @@ export function captureReplayFrame(target: Window): Uint8Array | undefined {
       MAX_VISITED_ELEMENTS - visited - stack.length,
     );
     const children = [];
-    for (let index = 0; index < count; index++) {
+    for (let index = 0; index < count && hasTime(); index++) {
       const child = element.children[index];
       children.push({
         child,
         zIndex: Number.parseInt(target.getComputedStyle(child).zIndex, 10) || 0,
       });
     }
+    if (!hasTime()) break;
     // Use a stack while visiting siblings in ascending paint order.
     children.sort((left, right) => left.zIndex - right.zIndex);
     for (const { child } of children.reverse()) stack.push(child);

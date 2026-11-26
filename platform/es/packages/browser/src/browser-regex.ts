@@ -14,8 +14,6 @@
 
 const MAX_PATTERN_LENGTH = 1024;
 const MAX_CACHE_ENTRIES = 128;
-const MAX_REPLACEMENTS = 1024;
-const MAX_REPLACEMENT_OUTPUT_LENGTH = 262_144;
 const patterns = new Map<string, RegExp>();
 const captures = new Map<string, RegExp>();
 
@@ -45,7 +43,7 @@ export function compileBrowserRegex(pattern: string): RegExp {
 // The empty alternative lets us inspect capture slots without matching sample
 // input. The wrapper is noncapturing, so it leaves group numbers unchanged.
 function captureSlots(pattern: string): RegExpExecArray {
-  return new RegExp(`(?:${pattern})|`, 'u').exec('')!;
+  return new RegExp(`|(?:${pattern})`, 'u').exec('')!;
 }
 
 export function compileRegexCapture(pattern: string): RegExp {
@@ -100,47 +98,216 @@ function replacementParts(
   return parts;
 }
 
-export function compileRegexReplace(
+type RegexRequest =
+  | { kind: 'test'; pattern: string; value: string }
+  | { kind: 'capture'; pattern: string; value: string }
+  | {
+      kind: 'replace';
+      pattern: string;
+      value: string;
+      parts: ReplacementPart[];
+    };
+type RegexResult = boolean | string | undefined;
+export type RegexEvaluation<T> = Generator<RegexRequest, T, RegexResult>;
+
+// The worker loads this factory from either SDK bundle. All dependencies must
+// stay inside the factory so the worker source also works in script-tag builds.
+function createRegexEvaluator() {
+  const cache = new Map<string, RegExp>();
+  return (request: RegexRequest): RegexResult => {
+    const { pattern, value, kind } = request;
+    const flags = kind === 'replace' ? 'gu' : 'u';
+    const key = flags + ':' + pattern;
+    let regex = cache.get(key);
+    if (!regex) {
+      regex = new RegExp(pattern, flags);
+      if (cache.size >= 128) cache.delete(cache.keys().next().value!);
+      cache.set(key, regex);
+    }
+    if (kind === 'test') return regex.test(value);
+    if (kind === 'capture') return regex.exec(value)?.[1];
+    const output: string[] = [];
+    let cursor = 0;
+    let replacements = 0;
+    let length = 0;
+    for (const match of value.matchAll(regex)) {
+      if (++replacements > 1024)
+        throw new Error('browser regex replacement limit exceeded');
+      const index = match.index!;
+      const prefix = value.slice(cursor, index);
+      length += prefix.length;
+      output.push(prefix);
+      if (length > 262_144)
+        throw new Error('browser regex replacement output limit exceeded');
+      for (const part of request.parts) {
+        const segment =
+          typeof part === 'string'
+            ? part
+            : ((typeof part === 'number'
+                ? match[part]
+                : match.groups?.[part.name]) ?? '');
+        length += segment.length;
+        if (length > 262_144)
+          throw new Error('browser regex replacement output limit exceeded');
+        if (segment.length) output.push(segment);
+      }
+      cursor = index + match[0].length;
+    }
+    if (length + value.length - cursor > 262_144)
+      throw new Error('browser regex replacement output limit exceeded');
+    output.push(value.slice(cursor));
+    return output.join('');
+  };
+}
+
+const executeRegex = createRegexEvaluator();
+
+export function finishRegex<T>(evaluation: RegexEvaluation<T>): T {
+  let step = evaluation.next();
+  while (!step.done) step = evaluation.next(executeRegex(step.value));
+  return step.value;
+}
+
+export function* regexTest(
   pattern: string,
-  substitution: string,
-): { replace(value: string): string } {
-  const regex = compile(pattern, 'gu');
+  value: string,
+): RegexEvaluation<boolean> {
+  return (yield { kind: 'test', pattern, value }) === true;
+}
+
+export function* regexCapture(
+  pattern: string,
+  value: string,
+): RegexEvaluation<string | undefined> {
+  return (yield { kind: 'capture', pattern, value }) as string | undefined;
+}
+
+export function compileRegexReplace(pattern: string, substitution: string) {
+  compile(pattern, 'gu');
   const slots = captureSlots(pattern);
   if (slots.length > 33)
     throw new Error('browser filter regex capture limit exceeded');
   const parts = replacementParts(substitution, slots);
-  return {
-    replace(value) {
-      const output: string[] = [];
-      let cursor = 0;
-      let replacements = 0;
-      let length = 0;
-      for (const match of value.matchAll(regex)) {
-        if (++replacements > MAX_REPLACEMENTS)
-          throw new Error('browser regex replacement limit exceeded');
-        // A built-in RegExp match always has an index. The shared TS type
-        // also covers custom matchAll implementations where it is optional.
-        const index = match.index!;
-        const prefix = value.slice(cursor, index);
-        const replacement = parts
-          .map((part) =>
-            typeof part === 'string'
-              ? part
-              : ((typeof part === 'number'
-                  ? match[part]
-                  : match.groups?.[part.name]) ?? ''),
-          )
-          .join('');
-        length += prefix.length + replacement.length;
-        cursor = index + match[0].length;
-        if (length > MAX_REPLACEMENT_OUTPUT_LENGTH)
-          throw new Error('browser regex replacement output limit exceeded');
-        output.push(prefix, replacement);
+  function* evaluate(value: string): RegexEvaluation<string> {
+    return (yield { kind: 'replace', pattern, value, parts }) as string;
+  }
+  return { evaluate, replace: (value: string) => finishRegex(evaluate(value)) };
+}
+
+/** Only the SDK's worker executes configured regexes in the host-page pipeline. */
+export class RegexWorker {
+  private worker?: Worker;
+  private workerUrl?: string;
+  private cancel?: (error: Error) => void;
+  private disabled = false;
+  private closed = false;
+  private readonly disabledPatterns = new Set<string>();
+
+  evaluation() {
+    let remaining = 512;
+    let elapsed = 0;
+    return async <T>(evaluation: RegexEvaluation<T>): Promise<T> => {
+      let step = evaluation.next();
+      while (!step.done) {
+        const request = step.value;
+        if (
+          --remaining < 0 ||
+          elapsed >= 250 ||
+          request.value.length > 262_144 ||
+          request.pattern.length > MAX_PATTERN_LENGTH
+        )
+          throw new Error('browser regex evaluation budget exceeded');
+        const start = performance.now();
+        const deadline = this.worker ? 50 : 150;
+        const result = await this.run(
+          request,
+          Math.min(deadline, 250 - elapsed),
+        );
+        elapsed += performance.now() - start;
+        step = evaluation.next(result);
       }
-      if (length + value.length - cursor > MAX_REPLACEMENT_OUTPUT_LENGTH)
-        throw new Error('browser regex replacement output limit exceeded');
-      output.push(value.slice(cursor));
-      return output.join('');
-    },
-  };
+      return step.value;
+    };
+  }
+
+  private run(request: RegexRequest, timeoutMs: number): Promise<RegexResult> {
+    if (
+      this.closed ||
+      this.disabled ||
+      this.disabledPatterns.has(request.pattern)
+    )
+      return Promise.reject(new Error('browser regex worker unavailable'));
+    let worker: Worker;
+    try {
+      if (!this.worker) {
+        const source = `const evaluate = (${createRegexEvaluator.toString()})();
+          self.onmessage = ({ data }) => {
+            try { self.postMessage({ result: evaluate(data) }); }
+            catch { self.postMessage({ error: true }); }
+          };`;
+        this.workerUrl = URL.createObjectURL(
+          new Blob([source], { type: 'text/javascript' }),
+        );
+        this.worker = new Worker(this.workerUrl);
+      }
+      worker = this.worker;
+    } catch {
+      this.disabled = true;
+      this.releaseWorkerUrl();
+      return Promise.reject(new Error('could not start browser regex worker'));
+    }
+    return new Promise((resolve, reject) => {
+      const finish = () => {
+        clearTimeout(timer);
+        this.releaseWorkerUrl();
+        worker.onmessage = null;
+        worker.onerror = null;
+        worker.onmessageerror = null;
+        this.cancel = undefined;
+      };
+      const fail = (error: Error) => {
+        finish();
+        worker.terminate();
+        this.worker = undefined;
+        reject(error);
+      };
+      const timer = setTimeout(() => {
+        if (this.disabledPatterns.size < 128)
+          this.disabledPatterns.add(request.pattern);
+        else this.disabled = true;
+        fail(new Error('browser regex worker timed out'));
+      }, timeoutMs);
+      this.cancel = fail;
+      worker.onmessage = ({ data }) => {
+        finish();
+        if (data.error) reject(new Error('browser regex evaluation failed'));
+        else resolve(data.result);
+      };
+      worker.onerror = (event) => {
+        // A worker startup failure can be caused by the page's CSP.
+        event.preventDefault();
+        this.disabled = true;
+        fail(new Error('browser regex worker failed'));
+      };
+      worker.onmessageerror = () =>
+        fail(new Error('browser regex worker response failed'));
+      try {
+        worker.postMessage(request);
+      } catch {
+        fail(new Error('browser regex worker request failed'));
+      }
+    });
+  }
+
+  private releaseWorkerUrl(): void {
+    if (this.workerUrl) URL.revokeObjectURL(this.workerUrl);
+    this.workerUrl = undefined;
+  }
+
+  close(): void {
+    this.closed = true;
+    this.cancel?.(new Error('browser regex worker closed'));
+    this.worker?.terminate();
+    this.worker = undefined;
+  }
 }

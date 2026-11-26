@@ -529,7 +529,11 @@ describe('WF-04 state-change transition rules', () => {
     >;
     session.set(
       sessionKey,
-      JSON.stringify({ ...saved, handoffDocumentId: sdk.session.documentId }),
+      JSON.stringify({
+        ...saved,
+        historyKeys: ['entry'],
+        handoffDocumentId: sdk.session.documentId,
+      }),
     );
     const resumed = await initialize(options);
     expect(

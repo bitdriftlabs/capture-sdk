@@ -14,7 +14,11 @@
 import { matchableField, type BrowserLog } from './types.js';
 import type { WorkflowAction, WorkflowEffect } from './workflow.js';
 import { resolveExtractedJsonPath } from './json-path.js';
-import { compileBrowserRegex } from './browser-regex.js';
+import {
+  finishRegex,
+  regexTest,
+  type RegexEvaluation,
+} from './browser-regex.js';
 
 type MetricAction = Extract<WorkflowAction, { type: 'metric' }>;
 type MetricEffect = WorkflowEffect & { action: MetricAction };
@@ -132,21 +136,27 @@ export function resolveMetricTagSets(
   state: (scope: number, key: string) => string | undefined,
   stateEntries: (scope: number) => Array<[string, string]>,
 ): { tags: Array<Record<string, string>>; truncated: boolean } {
+  return finishRegex(evaluateMetricTagSets(action, log, state, stateEntries));
+}
+
+export function* evaluateMetricTagSets(
+  action: MetricAction,
+  log: BrowserLog,
+  state: (scope: number, key: string) => string | undefined,
+  stateEntries: (scope: number) => Array<[string, string]>,
+): RegexEvaluation<{
+  tags: Array<Record<string, string>>;
+  truncated: boolean;
+}> {
   const base = resolveMetricTags(action, log, state);
   if (!action.multiTag) return { tags: [base], truncated: false };
   const multi = action.multiTag;
-  const keyRegex =
-    multi.keyRegex === undefined
-      ? undefined
-      : compileBrowserRegex(multi.keyRegex);
-  const valueRegex =
-    multi.valueRegex === undefined
-      ? undefined
-      : compileBrowserRegex(multi.valueRegex);
+  const { keyRegex, valueRegex } = multi;
   const tags: Array<Record<string, string>> = [];
   for (const [key, value] of stateEntries(multi.scope)) {
-    if (keyRegex && !keyRegex.test(key)) continue;
-    if (valueRegex && !valueRegex.test(value)) continue;
+    if (keyRegex !== undefined && !(yield* regexTest(keyRegex, key))) continue;
+    if (valueRegex !== undefined && !(yield* regexTest(valueRegex, value)))
+      continue;
     if (tags.length >= MAX_MULTI_TAG_MATCHES) return { tags, truncated: true };
     tags.push(
       Object.fromEntries([

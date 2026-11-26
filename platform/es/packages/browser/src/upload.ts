@@ -107,6 +107,7 @@ export interface CaptureUploaderOptions {
   owner: string;
   bufferUuid: string;
   send: (request: ApiRequest) => boolean;
+  connected?: () => boolean;
   onTick?: () => void;
   onDiagnostic?: (code: string, detail?: string) => void;
   issueReportStore?: LogStore;
@@ -153,12 +154,12 @@ export class CaptureUploader {
           // Host diagnostics must not interrupt delivery.
         }
       }
-      if (this.paused || this.stopped) return;
-      void this.flush();
-      void this.flushMetric();
-      void this.flushSankey();
-      void this.flushIssues();
-    }, 1000);
+      this.wake();
+    }, 10_000);
+    this.wake();
+  }
+
+  wake(): void {
     void this.flush();
     void this.flushMetric();
     void this.flushSankey();
@@ -176,8 +177,14 @@ export class CaptureUploader {
     this.pause();
   }
 
+  private get canFlush(): boolean {
+    return (
+      !this.stopped && !this.paused && (this.options.connected?.() ?? true)
+    );
+  }
+
   async flush(): Promise<void> {
-    if (this.stopped || this.paused || this.flushing) return;
+    if (!this.canFlush || this.flushing) return;
     this.flushing = true;
     try {
       if (
@@ -196,7 +203,7 @@ export class CaptureUploader {
       const batch = await this.options
         .store()
         .claim(this.options.owner, Date.now(), this.leaseMs);
-      if (!batch) return;
+      if (!batch || !this.canFlush) return;
       this.inFlight = batch;
       this.lastProgressMs = Date.now();
       const logs = await this.options.store().readBatch(batch);
@@ -206,6 +213,7 @@ export class CaptureUploader {
         this.inFlight = undefined;
         return;
       }
+      if (!this.canFlush) return;
       this.chunks = captureChunks(batch, logs, this.options.bufferUuid);
       this.sendCurrentChunk();
     } catch (error) {
@@ -400,18 +408,14 @@ export class CaptureUploader {
   }
 
   async flushMetric(concurrency = 1, batchSize = 1): Promise<void> {
-    if (this.stopped || this.paused || this.flushingMetric) return;
+    if (!this.canFlush || this.flushingMetric) return;
     this.flushingMetric = true;
     try {
       const now = Date.now();
       for (const [id, batch] of this.inFlightMetrics)
         if ((batch[0].leaseUntilMs ?? 0) <= now)
           this.inFlightMetrics.delete(id);
-      while (
-        !this.stopped &&
-        !this.paused &&
-        this.inFlightMetrics.size < concurrency
-      ) {
+      while (this.canFlush && this.inFlightMetrics.size < concurrency) {
         const batch = await this.options
           .store()
           .claimMetricBatch(
@@ -420,7 +424,7 @@ export class CaptureUploader {
             this.leaseMs,
             batchSize,
           );
-        if (!batch.length) break;
+        if (!batch.length || !this.canFlush) break;
         const uploadId = batch[0].uploadBatchId ?? batch[0].id;
         this.inFlightMetrics.set(uploadId, batch);
         if (!this.options.send(encodeMetricBatch(batch, uploadId)))
@@ -434,7 +438,7 @@ export class CaptureUploader {
   }
 
   async flushSankey(): Promise<void> {
-    if (this.stopped || this.paused || this.flushingSankey) return;
+    if (!this.canFlush || this.flushingSankey) return;
     this.flushingSankey = true;
     try {
       if (
@@ -446,7 +450,7 @@ export class CaptureUploader {
       const output = await this.options
         .store()
         .claimSankey(this.options.owner, Date.now(), this.leaseMs);
-      if (!output) return;
+      if (!output || !this.canFlush) return;
       this.inFlightSankey = output;
       if (
         !this.options.send(
@@ -492,14 +496,14 @@ export class CaptureUploader {
 
   async flushIssues(): Promise<void> {
     const store = this.options.issueReportStore;
-    if (!store || this.stopped || this.paused || this.flushingIssue) return;
+    if (!store || !this.canFlush || this.flushingIssue) return;
     const now = Date.now();
     if ((this.inFlightIssue?.report.leaseUntilMs ?? 0) > now) return;
     this.flushingIssue = true;
     this.inFlightIssue = undefined;
     try {
       const report = await store.claimIssueReport(now, this.leaseMs);
-      if (!report || this.stopped || this.paused) return;
+      if (!report || !this.canFlush) return;
       this.inFlightIssue = { report, awaitingIntent: true };
       if (!this.sendIssue(report, true))
         this.diagnostic('issue_report_transport_backpressure', report.id);

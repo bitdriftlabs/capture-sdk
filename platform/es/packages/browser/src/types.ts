@@ -196,6 +196,8 @@ export interface GeneratedLogOutput {
   actionId?: string;
   fields: Fields;
   depth: number;
+  remainingEvents?: number;
+  remainingBytes?: number;
 }
 
 export interface PendingWorkflowCommand {
@@ -227,6 +229,7 @@ export interface IssueReportOutput {
 
 export interface LogStore {
   append(log: BrowserLog): Promise<void>;
+  discardLog(id: string): Promise<void>;
   commitWorkflowEvent(
     log: BrowserLog,
     checkpointKey: string,

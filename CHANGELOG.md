@@ -24,6 +24,7 @@
 
 - Web preview: Preserve the device ID across equivalent endpoint URLs and when either browser storage API is unavailable.
 - Web preview: Request strict IndexedDB durability for captures and retry aborted capture writes once.
+- Web preview: Run configured regexes in a time-limited worker, bound log and capture queues, and reduce host-page work during input, idle upload, and replay.
 
 ### Android
 
