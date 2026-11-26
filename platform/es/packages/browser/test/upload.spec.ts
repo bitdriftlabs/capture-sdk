@@ -387,21 +387,24 @@ describe('BUF-05/NET-02 recoverable capture delivery', () => {
     clock.mockRestore();
   }, 30_000);
 
-  it('retains rejected and backpressured captures until a later claim', async () => {
+  it('releases unsent claims promptly and retains server-rejected captures for retry', async () => {
     const store = new MemoryLogStore(10, 1000);
     await store.append(log('a', 'session-a'));
     const batch = await store.capture('session-a', 100);
     const diagnostics: string[] = [];
+    let accepted = false;
     const uploader = new CaptureUploader({
       store: () => store,
       owner: 'tab-a',
       bufferUuid: 'buffer',
-      send: () => false,
+      send: () => accepted,
       leaseMs: 30,
       onDiagnostic: (code) => diagnostics.push(code),
     });
     await uploader.flush();
     expect(diagnostics).toContain('capture_transport_backpressure');
+    accepted = true;
+    await uploader.flush();
     await uploader.onResponse(
       create(Api.ApiResponseSchema, {
         responseType: {
@@ -414,6 +417,7 @@ describe('BUF-05/NET-02 recoverable capture delivery', () => {
       }),
     );
     expect(diagnostics).toContain('capture_upload_rejected');
+    expect(await store.claim('tab-b', 100, 30)).toBeUndefined();
     jest.setSystemTime(131);
     expect((await store.claim('tab-b', 131, 30))?.id).toBe(batch.id);
     uploader.stop();

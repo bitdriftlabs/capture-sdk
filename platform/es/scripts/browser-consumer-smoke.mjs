@@ -56,6 +56,7 @@ try {
     'README.md',
     'package.json',
     'dist/browser.js',
+    'dist/browser.regex-worker.js',
     'dist/index.d.ts',
   ])
     assert(paths.has(required), `missing package file: ${required}`);
@@ -71,8 +72,8 @@ try {
     sdk.files
       .filter((file) => file.path.endsWith('.js'))
       .map((file) => file.path),
-    ['dist/browser.js'],
-    'npm package must ship the ES module bundle',
+    ['dist/browser.js', 'dist/browser.regex-worker.js'],
+    'npm package must ship the SDK bundle and the standalone worker',
   );
 
   writeFileSync(
