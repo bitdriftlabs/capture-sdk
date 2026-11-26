@@ -6,7 +6,16 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import 'fake-indexeddb/auto';
-import { initialize, IndexedDbLogStore, MemoryLogStore } from '../src/index.js';
+import { create } from '@bufbuild/protobuf';
+import {
+  initialize,
+  IndexedDbLogStore,
+  MemoryLogStore,
+  WorkflowProto,
+} from '../src/index.js';
+import { BufferRouter } from '../src/buffer-config.js';
+import { BufferConfigListSchema } from '../src/generated/bitdrift_public/protobuf/config/v1/config_pb.js';
+import { captureReplayFrame } from '../src/session-replay.js';
 import { CaptureUploader } from '../src/upload.js';
 import type { BrowserLog, Fields, LogStore } from '../src/types.js';
 import type { WorkflowDefinition } from '../src/workflow.js';
@@ -229,14 +238,14 @@ test('terminates an unresponsive regex worker while the host can run tasks', asy
     expect(host).toBe('host task ran');
     await logging;
     expect(terminate).toHaveBeenCalledTimes(1);
-    expect(sdk.getStatus().diagnosticCounts.regex_event_dropped).toBe(1);
+    expect(sdk.getStatus().diagnosticCounts.regex_workflow_skipped).toBe(1);
     sdk.configurePreviewWorkflows([
       twoStateWorkflow({ op: 'regex', value: '^fast$' }),
     ]);
     await sdk.log('info', 'fast');
     expect(
       (await sdk.readCapture(await sdk.capture())).map((log) => log.message),
-    ).toEqual(['fast']);
+    ).toEqual(['slow', 'fast']);
   } finally {
     await sdk.shutdown();
     globalThis.Worker = OriginalWorker;
@@ -436,12 +445,520 @@ test('defers the initial replay and stops requesting layout when the frame budge
     expect(style).not.toHaveBeenCalled();
     jest.advanceTimersByTime(0);
     expect(style).toHaveBeenCalledTimes(3);
-    expect(bounds).toHaveBeenCalledTimes(1);
+    expect(bounds).toHaveBeenCalledTimes(2);
     const logs = await sdk.readCapture(await sdk.capture());
     expect(logs[0]?.message).toBe('Screen captured');
   } finally {
     await sdk.shutdown();
     timer.mockRestore();
     jest.useRealTimers();
+  }
+});
+
+test('walks each provider snapshot once regardless of how many other providers are installed', async () => {
+  installPage();
+  const sdk = await initialize(options());
+  const payload = Array(256).fill(7);
+  sdk.addFieldProvider(() => ({ payload }));
+  for (let index = 1; index < 32; index++)
+    sdk.addFieldProvider(() => {
+      payload[0] = 99;
+      return { payload: [0] };
+    });
+  const descriptor = Object.getOwnPropertyDescriptor;
+  let arrayVisits = 0;
+  const instrument = jest
+    .spyOn(Object, 'getOwnPropertyDescriptor')
+    .mockImplementation((object, key) => {
+      if (Array.isArray(object)) arrayVisits++;
+      return descriptor(object, key);
+    });
+  try {
+    const recorded = sdk.log('info', 'provider fields');
+    expect(arrayVisits).toBeLessThanOrEqual(payload.length * 2);
+    await recorded;
+    const logs = await sdk.readCapture(await sdk.capture());
+    expect(logs[0]?.fields.payload).toEqual(Array(256).fill(7));
+  } finally {
+    instrument.mockRestore();
+    await sdk.shutdown();
+  }
+});
+
+test('preserves a pending capture when eviction reaches the hard cap without reaching headroom', async () => {
+  const store = await IndexedDbLogStore.open(crypto.randomUUID(), 1000, 60_000);
+  try {
+    for (let index = 0; index < 5; index++)
+      await store.append(row(`old-${index}`, 190, 10_000 + index));
+    const pending = await store.capture('session', 10_005);
+    await store.append(row('new', 100, 10_006));
+    expect(await store.claim('owner', 10_007, 30)).toMatchObject({
+      id: pending.id,
+    });
+    expect((await store.readBatch(pending)).map(({ id }) => id)).toEqual(
+      pending.eventIds,
+    );
+    expect(await store.loadUnprocessedLogs('tab')).toHaveLength(5);
+  } finally {
+    store.close();
+  }
+});
+
+test('bounds workflow manifest writes before storing a burst of capture actions', async () => {
+  const store = await IndexedDbLogStore.open(
+    crypto.randomUUID(),
+    10_000_000,
+    60_000,
+  );
+  const put = jest.spyOn(IDBObjectStore.prototype, 'put');
+  try {
+    for (let index = 0; index < 1_000; index++)
+      await store.append(row(crypto.randomUUID()));
+    const prior = await store.capture('session', 10_001);
+    put.mockClear();
+    await store.commitWorkflowEvent(
+      row(crypto.randomUUID(), 300, 10_002),
+      'tab',
+      { version: 1, configurationSignature: '[]', runs: [] },
+      64,
+    );
+    let batches = 0;
+    let bytes = 0;
+    for (const [index, [batch]] of put.mock.calls.entries()) {
+      if (put.mock.instances[index].name !== 'captures') continue;
+      batches++;
+      bytes +=
+        512 +
+        2 * (batch.id.length + batch.triggerSessionId.length) +
+        (batch.eventIds as string[]).reduce(
+          (sum, id) => sum + 16 + 2 * id.length,
+          0,
+        );
+    }
+    expect(bytes).toBeLessThanOrEqual(4 * 1024 * 1024);
+    expect(batches).toBeGreaterThan(1);
+    expect(batches).toBeLessThan(64);
+    expect((await store.claim('owner', 10_003, 30))?.id).not.toBe(prior.id);
+  } finally {
+    put.mockRestore();
+    store.close();
+  }
+});
+
+test('isolates a blocked worker from other buffers, existing logs, and workflow decisions', async () => {
+  installPage();
+  const worker = jest.spyOn(globalThis, 'Worker').mockImplementation(() => {
+    throw new DOMException('CSP blocked worker', 'SecurityError');
+  });
+  const onMetric = jest.fn();
+  const sdk = await initialize({ ...options(), onMetric });
+  try {
+    await sdk.log('info', 'before config');
+    const buffers = BufferRouter.compile(
+      create(BufferConfigListSchema, {
+        bufferConfig: [
+          {
+            id: 'regex',
+            type: 0,
+            filters: [
+              {
+                filter: {
+                  matchType: {
+                    case: 'notMatcher',
+                    value: {
+                      matchType: {
+                        case: 'baseMatcher',
+                        value: {
+                          matchType: {
+                            case: 'messageMatch',
+                            value: { matchType: 2, matchValue: '^different$' },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+          {
+            id: 'ordinary',
+            type: 0,
+            filters: [
+              {
+                filter: {
+                  matchType: {
+                    case: 'baseMatcher',
+                    value: {
+                      matchType: { case: 'anyMatch', value: {} },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    await sdk.configureWorkflows(
+      create(WorkflowProto.WorkflowsConfigurationSchema),
+      buffers,
+    );
+    const failing: WorkflowDefinition = {
+      id: 'failing',
+      execution: 'exclusive',
+      states: [
+        {
+          id: 'start',
+          transitions: [
+            {
+              to: 'primed',
+              matcher: {
+                type: 'message',
+                predicate: { op: 'equals', value: 'prime' },
+              },
+            },
+          ],
+        },
+        {
+          id: 'primed',
+          transitions: [
+            {
+              to: 'end',
+              matcher: {
+                type: 'message',
+                predicate: { op: 'equals', value: 'probe' },
+              },
+              actions: [{ type: 'metric', name: 'partial', value: 1 }],
+            },
+            {
+              to: 'end',
+              matcher: {
+                type: 'not',
+                child: {
+                  type: 'message',
+                  predicate: { op: 'regex', value: '^different$' },
+                },
+              },
+              actions: [{ type: 'metric', name: 'negation', value: 1 }],
+            },
+          ],
+        },
+        { id: 'end', transitions: [] },
+      ],
+    };
+    sdk.configurePreviewWorkflows([
+      failing,
+      twoStateWorkflow({ op: 'equals', value: 'probe' }, [
+        { type: 'metric', name: 'ordinary', value: 1 },
+      ]),
+    ]);
+    await sdk.log('info', 'prime');
+    const before = sdk.workflows
+      .snapshot()
+      .runs.find(([id]) => id === 'failing');
+    expect(before?.[1].some((run) => run.states.includes('primed'))).toBe(true);
+    await sdk.log('info', 'probe');
+    expect(
+      sdk.workflows.snapshot().runs.find(([id]) => id === 'failing'),
+    ).toEqual(before);
+    expect(onMetric.mock.calls).toEqual([['ordinary', 1]]);
+    const logs = await sdk.readCapture(await sdk.capture());
+    expect(logs.map(({ message, bufferIds }) => [message, bufferIds])).toEqual([
+      ['before config', ['ordinary']],
+      ['prime', ['ordinary']],
+      ['probe', ['ordinary']],
+    ]);
+    expect(sdk.getStatus().diagnosticCounts).toMatchObject({
+      regex_buffer_skipped: 3,
+      regex_workflow_skipped: 1,
+    });
+  } finally {
+    await sdk.shutdown();
+    worker.mockRestore();
+  }
+});
+
+test('preserves structured fields through exact buffer routing', async () => {
+  installPage();
+  const sdk = await initialize(options());
+  try {
+    const buffers = BufferRouter.compile(
+      create(BufferConfigListSchema, {
+        bufferConfig: [
+          {
+            id: 'structured',
+            type: 0,
+            filters: [
+              {
+                filter: {
+                  matchType: {
+                    case: 'baseMatcher',
+                    value: {
+                      matchType: {
+                        case: 'tagMatch',
+                        value: {
+                          tagKey: 'context',
+                          matchType: 0,
+                          matchValue: '[object Object]',
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    await sdk.configureWorkflows(
+      create(WorkflowProto.WorkflowsConfigurationSchema),
+      buffers,
+    );
+    await sdk.log('info', 'structured', { context: { route: '/checkout' } });
+    const logs = await sdk.readCapture(await sdk.capture());
+    expect(logs).toMatchObject([
+      {
+        fields: { context: { route: '/checkout' } },
+        bufferIds: ['structured'],
+      },
+    ]);
+    expect(
+      sdk.getStatus().diagnosticCounts.regex_event_dropped,
+    ).toBeUndefined();
+  } finally {
+    await sdk.shutdown();
+  }
+});
+
+test('drains queued worker-backed logs and their effects before shutdown completes', async () => {
+  installPage();
+  const onMetric = jest.fn();
+  const setup = { ...options(), onMetric };
+  const sdk = await initialize(setup);
+  sdk.configurePreviewWorkflows([
+    twoStateWorkflow({ op: 'regex', value: '^queued$' }, [
+      { type: 'metric', name: 'completed', value: 1 },
+    ]),
+  ]);
+  const logged = sdk.log('info', 'queued');
+  const shutdown = sdk.shutdown();
+  expect(sdk.shutdown()).toBe(shutdown);
+  await shutdown;
+  await logged;
+  expect(onMetric.mock.calls).toEqual([['completed', 1]]);
+  const reopened = await initialize(setup);
+  try {
+    expect(
+      (await reopened.readCapture(await reopened.capture())).map(
+        ({ message }) => message,
+      ),
+    ).toEqual(['queued']);
+  } finally {
+    await reopened.shutdown();
+  }
+});
+
+test.each(['IndexedDB', 'memory'])(
+  'reclaims an unsent capture immediately on reconnection in %s',
+  async (backend) => {
+    const store =
+      backend === 'IndexedDB'
+        ? await IndexedDbLogStore.open(crypto.randomUUID(), 10_000, 60_000)
+        : new MemoryLogStore(10, 60_000);
+    const now = Date.now();
+    await store.append(row('event', 300, now));
+    await store.capture('session', now);
+    let connected = true;
+    const original = store.readBatch.bind(store);
+    jest.spyOn(store, 'readBatch').mockImplementationOnce(async (batch) => {
+      connected = false;
+      return original(batch);
+    });
+    const send = jest.fn(() => true);
+    const uploader = new CaptureUploader({
+      store: () => store,
+      owner: 'owner',
+      bufferUuid: 'buffer',
+      connected: () => connected,
+      send,
+    });
+    try {
+      await uploader.flush();
+      expect(send).not.toHaveBeenCalled();
+      connected = true;
+      await uploader.flush();
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      uploader.stop();
+      store.close();
+    }
+  },
+);
+
+test('queues a historical span capture using the processing clock', async () => {
+  installPage();
+  const now = Date.now();
+  const oldEventTime = now - 2 * 86_400_000;
+  const sdk = await initialize({ ...options(), retentionMs: 7 * 86_400_000 });
+  try {
+    sdk.configurePreviewWorkflows([
+      twoStateWorkflow({ op: 'equals', value: '' }, [{ type: 'capture' }]),
+    ]);
+    expect(
+      sdk.startSpan('historical render', { startTimeMs: oldEventTime }),
+    ).toBeDefined();
+    await sdk.log('info', 'after span start');
+    const workflowCapture = await sdk.claimCapture();
+    expect(workflowCapture?.intent?.type).toBe('workflow');
+    expect(workflowCapture?.createdAtMs).toBeGreaterThanOrEqual(now);
+    expect(await sdk.readCapture(workflowCapture!)).toMatchObject([
+      { timestampMs: oldEventTime },
+    ]);
+  } finally {
+    await sdk.shutdown();
+  }
+});
+
+test('measures visible children before spending the replay budget on a wide sibling list', () => {
+  let clock = 0;
+  const timer = jest.spyOn(performance, 'now').mockImplementation(() => clock);
+  const children = Array.from({ length: 1000 }, (_, index) => ({
+    tagName: 'BUTTON',
+    children: [],
+    getAttribute: () => null,
+    hasAttribute: () => false,
+    getBoundingClientRect: () => ({
+      left: index + 1,
+      top: 1,
+      right: index + 10,
+      bottom: 10,
+    }),
+  }));
+  const body = {
+    ...children[0],
+    tagName: 'BODY',
+    children,
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: 320, bottom: 180 }),
+  };
+  const style = jest.fn(() => {
+    clock += 2;
+    return {
+      display: 'block',
+      opacity: '1',
+      visibility: 'visible',
+      zIndex: '0',
+      backgroundColor: 'transparent',
+    };
+  });
+  try {
+    const frame = captureReplayFrame({
+      document: { body },
+      getComputedStyle: style,
+      innerWidth: 320,
+      innerHeight: 180,
+    } as unknown as Window);
+    expect(style).toHaveBeenCalledTimes(4);
+    expect(frame?.[18]).toBe(0xf1);
+    expect(frame?.[27]).toBe(0xf1);
+  } finally {
+    timer.mockRestore();
+  }
+});
+
+test('backs off periodic replay after a single layout read overruns the frame budget', async () => {
+  const { page, viewport } = installPage();
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+  const style = jest.fn(() => ({
+    display: 'block',
+    opacity: '1',
+    visibility: 'visible',
+    zIndex: '0',
+    backgroundColor: 'transparent',
+  }));
+  let clock = 0;
+  const timer = jest.spyOn(performance, 'now').mockImplementation(() => clock);
+  Object.assign(viewport, {
+    body: {
+      tagName: 'DIV',
+      children: [],
+      getAttribute: () => null,
+      hasAttribute: () => false,
+      getBoundingClientRect: () => {
+        clock += 20;
+        return { left: 0, top: 0, right: 10, bottom: 10 };
+      },
+    },
+  });
+  Object.assign(page, {
+    document: viewport,
+    innerWidth: 320,
+    innerHeight: 180,
+    getComputedStyle: style,
+  });
+  const sdk = await initialize({
+    ...options(),
+    sessionReplay: { intervalMs: 1000 },
+  });
+  try {
+    jest.advanceTimersByTime(0);
+    expect(style).toHaveBeenCalledTimes(1);
+    clock += 1000;
+    jest.advanceTimersByTime(1000);
+    expect(style).toHaveBeenCalledTimes(1);
+    clock += 9001;
+    jest.advanceTimersByTime(1000);
+    expect(style).toHaveBeenCalledTimes(2);
+  } finally {
+    await sdk.shutdown();
+    timer.mockRestore();
+    jest.useRealTimers();
+  }
+});
+
+test.each(['IndexedDB', 'memory'])(
+  'an unsent release cannot cancel a newer claim in %s',
+  async (backend) => {
+    const store =
+      backend === 'IndexedDB'
+        ? await IndexedDbLogStore.open(crypto.randomUUID(), 10_000, 60_000)
+        : new MemoryLogStore(10, 60_000);
+    try {
+      await store.append(row('event'));
+      const queued = await store.capture('session', 10_000);
+      const first = await store.claim('first', 10_001, 30);
+      const second = await store.claim('second', 10_032, 30);
+      expect(first?.id).toBe(queued.id);
+      expect(second?.claimedBy).toBe('second');
+      await store.releaseUnsent('captures', [first!]);
+      expect(await store.claim('third', 10_033, 30)).toBeUndefined();
+      await store.releaseUnsent('captures', [second!]);
+      expect((await store.claim('third', 10_033, 30))?.id).toBe(queued.id);
+    } finally {
+      store.close();
+    }
+  },
+);
+
+test('a future event timestamp does not expire an existing pending capture', async () => {
+  installPage();
+  const sdk = await initialize(options());
+  try {
+    await sdk.log('info', 'pending history');
+    const pending = await sdk.capture();
+    // Advance the event timestamp past manifest expiry and the maintenance cadence.
+    expect(
+      sdk.startSpan('future event', {
+        startTimeMs: Date.now() + 2 * 86_400_000,
+      }),
+    ).toBeDefined();
+    await sdk.log('info', 'after span start');
+    expect((await sdk.claimCapture())?.id).toBe(pending.id);
+    expect(await sdk.readCapture(pending)).toMatchObject([
+      { message: 'pending history' },
+    ]);
+  } finally {
+    await sdk.shutdown();
   }
 });

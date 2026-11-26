@@ -23,6 +23,7 @@ import { matchableField, type BrowserLog } from './types.js';
 import {
   compileBrowserRegex,
   finishRegex,
+  RegexEvaluationError,
   regexTest,
   type RegexEvaluation,
 } from './browser-regex.js';
@@ -202,10 +203,19 @@ export class BufferRouter {
     return finishRegex(this.evaluate(log));
   }
 
-  *evaluate(log: BrowserLog): RegexEvaluation<string[]> {
+  *evaluate(
+    log: BrowserLog,
+    onRegexFailure?: (error: RegexEvaluationError, bufferId: string) => void,
+  ): RegexEvaluation<string[]> {
     const ids = [];
-    for (const buffer of this.buffers)
-      if (yield* buffer.matches(log)) ids.push(buffer.id);
+    for (const buffer of this.buffers) {
+      try {
+        if (yield* buffer.matches(log)) ids.push(buffer.id);
+      } catch (error) {
+        if (!(error instanceof RegexEvaluationError)) throw error;
+        onRegexFailure?.(error, buffer.id);
+      }
+    }
     return ids;
   }
 
