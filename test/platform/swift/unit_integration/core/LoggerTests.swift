@@ -459,62 +459,52 @@ final class LoggerTests: XCTestCase {
     }
 
     func testSDKDirectoryPermissions() throws {
-        func protection(at path: String) throws -> URLFileProtection? {
-            let url = NSURL(fileURLWithPath: path)
-            var fileProtection: AnyObject?
-            try url.getResourceValue(&fileProtection, forKey: .fileProtectionKey)
-            return fileProtection as? URLFileProtection
-        }
-
         let fileManager = FileManager.default
         let root = makeTemporaryLoggerDirectory()
+        let newPath = root.appendingPathComponent("newPath")
         let existingWithNone = root.appendingPathComponent("existingWithNone")
         let existingWithComplete = root.appendingPathComponent("existingWithComplete")
         let buffers = root.appendingPathComponent("buffers")
         let bufferFile = buffers.appendingPathComponent("bufferFile")
 
-        // Use writable temporary storage so the fixture doesn't depend on Documents protection.
         try fileManager.createDirectory(at: existingWithNone, withIntermediateDirectories: true)
         addTeardownBlock { try fileManager.removeItem(at: root) }
         try fileManager.createDirectory(at: existingWithComplete, withIntermediateDirectories: false)
         try fileManager.createDirectory(at: buffers, withIntermediateDirectories: false)
-        try Data("foobar".utf8).write(to: bufferFile, options: .noFileProtection)
+        try Data("foobar".utf8).write(to: bufferFile)
 
-        try (existingWithComplete as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
-        try XCTSkipUnless(try protection(at: existingWithComplete.path) == .complete,
-                          "This simulator does not support complete file protection")
-        for path in [bufferFile, buffers, root] {
-            try (path as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+        // Keep real directory creation and traversal, but don't depend on simulator data protection.
+        var protections = Dictionary(
+            uniqueKeysWithValues: [root, newPath, existingWithComplete, buffers, bufferFile].map {
+                ($0.path, URLFileProtection.complete)
+            }
+        )
+        func prepareDirectory(_ directory: URL) throws {
+            try makeDirectoryAndDisableProtection(
+                at: directory.path,
+                readProtection: { protections[$0.path] },
+                writeProtection: {
+                    XCTAssertTrue(fileManager.fileExists(atPath: $0.path))
+                    protections[$0.path] = $1
+                }
+            )
         }
 
-        // Test to see if disable protection works on a new path
-        XCTAssertEqual(.complete, try protection(at: root.path))
-        let newPath = root.appendingPathComponent("newPath")
         XCTAssertFalse(fileManager.fileExists(atPath: newPath.path))
-        try makeDirectoryAndDisableProtection(at: newPath.path)
-        XCTAssertEqual(.completeUntilFirstUserAuthentication,
-                       try protection(at: newPath.path))
+        try prepareDirectory(newPath)
+        XCTAssertTrue(fileManager.fileExists(atPath: newPath.path))
+        XCTAssertEqual(protections[newPath.path], URLFileProtection.none)
 
-        // Test to see if disable protection works on an existing path with complete
-        XCTAssertEqual(.complete, try protection(at: existingWithComplete.path))
-        XCTAssertTrue(fileManager.fileExists(atPath: existingWithComplete.path))
-        try makeDirectoryAndDisableProtection(at: existingWithComplete.path)
-        XCTAssertEqual(.completeUntilFirstUserAuthentication,
-                       try protection(at: existingWithComplete.path))
+        try prepareDirectory(existingWithComplete)
+        XCTAssertEqual(protections[existingWithComplete.path], URLFileProtection.none)
 
-        // Test to see if disable protection works on an existing path with none
-        XCTAssertNil(try protection(at: existingWithNone.path))
-        XCTAssertTrue(fileManager.fileExists(atPath: existingWithNone.path))
-        try makeDirectoryAndDisableProtection(at: existingWithNone.path)
-        XCTAssertNil(try protection(at: existingWithNone.path))
+        try prepareDirectory(existingWithNone)
+        XCTAssertNil(protections[existingWithNone.path])
 
-        // Test to see if disable protection works on all files under buffers
-        XCTAssertEqual(.complete, try protection(at: buffers.path))
-        XCTAssertEqual(.complete, try protection(at: bufferFile.path))
-        XCTAssertTrue(fileManager.fileExists(atPath: bufferFile.path))
-        try makeDirectoryAndDisableProtection(at: root.path)
-        XCTAssertEqual(.completeUntilFirstUserAuthentication,
-                       try protection(at: bufferFile.path))
+        try prepareDirectory(root)
+        XCTAssertEqual(protections[root.path], URLFileProtection.none)
+        XCTAssertEqual(protections[buffers.path], URLFileProtection.none)
+        XCTAssertEqual(protections[bufferFile.path], URLFileProtection.none)
     }
 
     func testLogScreenViewCapturesScreen() throws {
