@@ -121,11 +121,18 @@ therefore be removed by later SDK cleanup. This transition is not currently race
 for ordinary SDK startup is not a trigger-handoff barrier.
 
 Both modes prepare source facts when the platform-event listener starts. When ANR profiling is
-enabled, Capture saves the facts in its private preferences without reading or changing the app's
-process-state summary. On restart, Capture uses the saved facts only if they match the installation
-and the exited process in the same device boot. If the facts are missing or unreadable, the device
-rebooted, or the app just updated from an SDK that used the process-state summary, Capture may
-report the ANR without attaching a profile.
+enabled, Capture commits one entry to its private Android `SharedPreferences` on a background
+worker. It reads the previous run's facts before replacing them and does not read or change the
+app's process-state summary.
+
+On restart, Capture checks the saved entry's format and matches it against the installation, boot,
+exited PID, and plausible exit time. The entry has no application-level checksum: these checks
+can reject malformed or inconsistent data but cannot detect every change that leaves the entry
+valid. If usable facts are unavailable, including on the first restart after updating from an SDK
+that used the process-state summary, Capture can still report the ANR without a profile.
+
+ANR attribution assumes Capture runs in one app process. The preference is shared across app
+processes, so starting Capture in multiple processes can overwrite the facts needed for attribution.
 
 Java OOM reports carry source facts directly. Manual mode changes collection and file ownership, not
 the attribution requirements. A manual import can persist a profile before listener startup;

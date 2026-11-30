@@ -82,8 +82,8 @@ In **App Terminations**, select a specific reason and press **Force App Exit**:
 | Fatal ANR | `ANR_BLOCKING_GET`; close through Android's ANR dialog |
 | Unhandled Java OOM | `APP_CRASH_JVM_OOM`; require actual retained allocations and a persisted JVM report |
 | Direct-request coexistence | Use the existing stack-sampling profiler control; require one direct attachment and no crash adoption of its file |
-| Same-boot restart/update | Preserve app data and original/receiving versions; verify the app-owned summary is untouched and the profile is linked through the old SDK checkpoint |
-| Missing checkpoint or reboot before report discovery | Require the ordinary ANR report when Android retains the exit record, without a new profile link |
+| Same-boot restart/update | Preserve app data and original/receiving versions; verify the app-owned summary is untouched and the profile links using the prior run's SDK preferences |
+| Missing or mismatched ANR source preference, or reboot before report discovery | Require the ordinary ANR report when Android retains the exit record, without a new profile link |
 | Local opt-out | Fresh install with runtime flags true must not alter triggers, write ANR source facts, or adopt files |
 | Disable after opt-in | Restart with local opt-out or fatal reporting disabled; require removal of only previously claimed types |
 
