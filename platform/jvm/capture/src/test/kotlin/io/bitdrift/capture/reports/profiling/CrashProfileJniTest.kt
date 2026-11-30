@@ -23,6 +23,7 @@ import io.bitdrift.capture.events.performance.MemoryPressureLevel
 import io.bitdrift.capture.providers.DateProvider
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.Report
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.ReportType
+import io.bitdrift.capture.reports.exitinfo.PreviousRunAnrSource
 import io.bitdrift.capture.reports.persistence.IIssueReporterStore
 import io.bitdrift.capture.reports.processor.AnrReport
 import io.bitdrift.capture.reports.processor.IssueReporterProcessor
@@ -70,8 +71,8 @@ class CrashProfileJniTest {
         val prepared = checkNotNull(CrashProfileSource.current(context, ::encode))
         val facts = checkNotNull(captured)
         assertThat(CrashProfileSource.current(context) { error("source must be cached") }).isSameAs(prepared)
-        val path = temporary.root.resolve("anr_source")
-        AnrSourceStore { path }.publish(prepared)
+        val preferences = MockPreferences()
+        PreviousRunAnrSource(preferences) { 1L }.publish(prepared)
         val receiving =
             facts.copy(
                 pid = facts.pid + 1,
@@ -80,7 +81,7 @@ class CrashProfileJniTest {
                 elapsedNs = facts.elapsedNs + 3_000_000_000,
             )
         val exitWallMs = facts.wallNs / 1_000_000 + 1_000
-        val source = AnrSourceStore { path }.find(facts.pid, exitWallMs) { receiving }
+        val source = PreviousRunAnrSource(preferences) { 1L }.find(facts.pid, exitWallMs) { receiving }
         assertThat(source).isEqualTo(prepared.bytes)
 
         // Vary the API level passed to native code without changing the Android framework level.

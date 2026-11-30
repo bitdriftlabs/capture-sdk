@@ -7,12 +7,16 @@
 
 package io.bitdrift.capture.reports.exitinfo
 
+import android.app.ApplicationExitInfo
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import io.bitdrift.capture.IPreferences
 import io.bitdrift.capture.reports.jvmcrash.ICaptureUncaughtExceptionHandler
 import io.bitdrift.capture.reports.jvmcrash.IJvmCrashListener
+import io.bitdrift.capture.reports.profiling.API_ANR
+import io.bitdrift.capture.reports.profiling.CrashProfileFacts
+import io.bitdrift.capture.reports.profiling.PreparedCrashProfileSource
 import io.bitdrift.capture.utils.BuildVersionChecker
 
 /**
@@ -27,9 +31,13 @@ internal class PreviousRunInfoResolver(
     preferences: IPreferences,
     captureUncaughtExceptionHandler: ICaptureUncaughtExceptionHandler,
     private val buildVersionChecker: BuildVersionChecker = BuildVersionChecker(),
+    firstInstallTime: () -> Long? = { null },
 ) : IPreviousRunInfoResolver,
     IJvmCrashListener {
     private val previousRunInfoBelowApi30Store by lazy { PreviousRunInfoBelowApi30Store(preferences) }
+    private val anrSource by lazy(LazyThreadSafetyMode.NONE) {
+        if (buildVersionChecker.isAtLeast(API_ANR)) PreviousRunAnrSource(preferences, firstInstallTime) else null
+    }
 
     private val previousRunInfoBelowApi30State: PreviousRunInfoBelowApi30State?
 
@@ -48,6 +56,22 @@ internal class PreviousRunInfoResolver(
             getFromAppExitInfo()
         } else {
             getFromBelowApi30State()
+        }
+
+    @RequiresApi(API_ANR)
+    fun publishAnrSource(source: PreparedCrashProfileSource) {
+        anrSource?.publish(source)
+    }
+
+    @RequiresApi(API_ANR)
+    fun anrSourceFor(
+        exit: ApplicationExitInfo,
+        receivingFacts: () -> CrashProfileFacts?,
+    ): ByteArray? =
+        if (exit.reason == ApplicationExitInfo.REASON_ANR) {
+            anrSource?.find(exit.pid, exit.timestamp, receivingFacts)
+        } else {
+            null
         }
 
     /**

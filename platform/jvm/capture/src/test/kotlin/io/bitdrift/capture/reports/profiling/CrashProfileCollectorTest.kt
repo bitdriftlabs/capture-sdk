@@ -25,6 +25,7 @@ import io.bitdrift.capture.common.Runtime
 import io.bitdrift.capture.common.RuntimeConfig
 import io.bitdrift.capture.common.RuntimeFeature
 import io.bitdrift.capture.events.SafeEventListenerLogger
+import io.bitdrift.capture.reports.exitinfo.PreviousRunAnrSource
 import io.bitdrift.capture.reports.profiling.CrashProfileCollector.Companion.ANR
 import io.bitdrift.capture.reports.profiling.CrashProfileCollector.Companion.OOM
 import io.bitdrift.capture.reports.profiling.CrashProfileStore.CrashProfileFileOperations
@@ -58,8 +59,9 @@ class CrashProfileCollectorTest {
     private val encoded = mutableListOf<CrashProfileFacts>()
     private val store: CrashProfileStore = mock()
     private val pending = mutableListOf<Pair<String, String>>()
-    private val checkpoint get() = File(temporary.root, "anr_source")
-    private val anrSourceStore = AnrSourceStore { checkpoint }
+    private val anrPreferences = MockPreferences()
+    private val anrSource = PreviousRunAnrSource(anrPreferences) { 1L }
+    private val checkpoint get() = anrPreferences.getString(PreviousRunAnrSource.KEY)
 
     @Before
     fun setUp() {
@@ -101,7 +103,7 @@ class CrashProfileCollectorTest {
 
         assertThat(profiler.events).containsExactly("unregister")
         assertThat(profiler.triggerKinds).containsExactlyInAnyOrder(ANR, OOM)
-        assertThat(checkpoint).doesNotExist()
+        assertThat(checkpoint).isNull()
         assertThat(encoded).isEmpty()
         assertThat(submitted).isEmpty()
         assertThat(CrashProfileSource.oomSource).isNull()
@@ -134,7 +136,7 @@ class CrashProfileCollectorTest {
         assertThat(facts.pid).isEqualTo(Process.myPid())
         assertThat(facts.bootCount).isEqualTo(3)
         val source = encode(facts)
-        assertThat(checkpoint).isFile()
+        assertThat(checkpoint).isNotNull()
         assertThat(CrashProfileSource.oomSource).isEqualTo(source)
 
         profiler.deliver(ANR, "/anr")
@@ -190,7 +192,7 @@ class CrashProfileCollectorTest {
 
         collector().start()
 
-        assertThat(checkpoint).doesNotExist()
+        assertThat(checkpoint).isNull()
         assertThat(profiler.events).containsExactly("add=[oom]", "register")
         assertThat(CrashProfileSource.oomSource).isEqualTo(encode(encoded.single()))
     }
@@ -481,7 +483,7 @@ class CrashProfileCollectorTest {
         profiler.deliver(ANR, "/host")
 
         assertThat(profiler.events).containsExactly("unregister")
-        assertThat(checkpoint).isFile()
+        assertThat(checkpoint).isNotNull()
         assertThat(profiler.triggerKinds).containsExactlyInAnyOrder(ANR, OOM)
         assertThat(CrashProfileSource.oomSource).isNotNull()
         assertThat(submitted).isEmpty()
@@ -882,11 +884,16 @@ class CrashProfileCollectorTest {
     @Test
     fun checkpointWriteFailureDoesNotPreventTriggerRegistrationOrOomSource() {
         enable(anr = true, oom = true)
-        check(File(temporary.root, "anr_source.new").mkdir())
+        val failingPreferences =
+            object : IPreferences by anrPreferences {
+                override fun setStringBlocking(
+                    key: String,
+                    value: String?,
+                ): Boolean = false
+            }
+        collector(publishAnrSource = PreviousRunAnrSource(failingPreferences) { 1L }::publish).start()
 
-        collector().start()
-
-        assertThat(checkpoint).doesNotExist()
+        assertThat(checkpoint).isNull()
         assertThat(profiler.events).containsExactly("add=[anr, oom]", "register")
         assertThat(CrashProfileSource.oomSource).isNotNull()
     }
@@ -897,6 +904,7 @@ class CrashProfileCollectorTest {
         executor: Executor = Executor(Runnable::run),
         profileStore: CrashProfileStore = store,
         profilePreferences: IPreferences = preferences,
+        publishAnrSource: (PreparedCrashProfileSource) -> Unit = anrSource::publish,
         submit: (String, String, Boolean) -> Unit = { path, kind, retain -> submitted += Triple(path, kind, retain) },
     ) = CrashProfileCollector(
         context,
@@ -912,7 +920,7 @@ class CrashProfileCollectorTest {
         configuration,
         profilePreferences,
         profileStore,
-        anrSourceStore,
+        publishAnrSource,
     )
 
     private fun encode(facts: CrashProfileFacts): ByteArray = facts.toString().toByteArray()

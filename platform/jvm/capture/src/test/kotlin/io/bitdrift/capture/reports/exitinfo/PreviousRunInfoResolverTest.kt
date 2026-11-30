@@ -14,6 +14,9 @@ import com.nhaarman.mockitokotlin2.whenever
 import io.bitdrift.capture.MockPreferences
 import io.bitdrift.capture.fakes.FakeLatestAppExitInfoProvider
 import io.bitdrift.capture.reports.jvmcrash.ICaptureUncaughtExceptionHandler
+import io.bitdrift.capture.reports.profiling.API_ANR
+import io.bitdrift.capture.reports.profiling.CrashProfileFacts
+import io.bitdrift.capture.reports.profiling.PreparedCrashProfileSource
 import io.bitdrift.capture.utils.BuildVersionChecker
 import io.bitdrift.capture.utils.assertPreviousRunInfo
 import org.assertj.core.api.Assertions.assertThat
@@ -83,6 +86,37 @@ class PreviousRunInfoResolverTest {
             ).get()
 
         assertPreviousRunInfo(result, hasFatallyTerminated = true, terminationReason = ExitReason.AppNotResponding)
+    }
+
+    @Test
+    fun anrSourceUsesTheSelectedExitWithoutQueryingHistoryAgain() {
+        val provider: ILatestAppExitInfoProvider = mock()
+
+        fun resolver() = PreviousRunInfoResolver(provider, preferences, captureUncaughtExceptionHandler, buildVersionChecker) { 1L }
+        val facts = CrashProfileFacts(17, 7, 500_000_000, 101_000_000_000, 1_000_000_000)
+        val bytes = byteArrayOf(1, 2, 3)
+        resolver().publishAnrSource(PreparedCrashProfileSource(facts, bytes))
+        val current = resolver()
+        val exit: ApplicationExitInfo = mock()
+        whenever(exit.pid).thenReturn(facts.pid)
+        whenever(exit.timestamp).thenReturn(102_000)
+        val receiver = CrashProfileFacts(18, 7, 3_000_000_000, 104_000_000_000, 4_000_000_000)
+
+        whenever(exit.reason).thenReturn(ApplicationExitInfo.REASON_CRASH)
+        assertThat(current.anrSourceFor(exit) { receiver }).isNull()
+        whenever(exit.reason).thenReturn(ApplicationExitInfo.REASON_ANR)
+        assertThat(current.anrSourceFor(exit) { receiver }).isEqualTo(bytes)
+        verify(provider, never()).get()
+    }
+
+    @Test
+    fun anrSourceDoesNotPublishOnUnsupportedAndroid() {
+        whenever(buildVersionChecker.isAtLeast(API_ANR)).thenReturn(false)
+        val resolver =
+            PreviousRunInfoResolver(latestAppExitInfoProvider, preferences, captureUncaughtExceptionHandler, buildVersionChecker) { 1L }
+        val facts = CrashProfileFacts(17, 7, 500_000_000, 101_000_000_000, 1_000_000_000)
+        resolver.publishAnrSource(PreparedCrashProfileSource(facts, byteArrayOf(1)))
+        assertThat(preferences.getString(PreviousRunAnrSource.KEY)).isNull()
     }
 
     @Test

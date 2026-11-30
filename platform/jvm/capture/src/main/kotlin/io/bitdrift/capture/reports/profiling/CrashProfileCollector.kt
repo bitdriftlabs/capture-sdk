@@ -60,7 +60,7 @@ internal class CrashProfileCollector(
     private val configuration: Configuration,
     private val preferences: IPreferences,
     private val store: CrashProfileStore,
-    private val anrSourceStore: AnrSourceStore,
+    private val publishAnrSource: (PreparedCrashProfileSource) -> Unit,
 ) : IEventListenerLogger {
     @Volatile
     private var kinds: Set<String> = emptySet()
@@ -204,7 +204,7 @@ internal class CrashProfileCollector(
         CrashProfileSource.oomSource = if (OOM in available) source?.bytes else null
         if (source != null && ANR in available) {
             guarded("publish ANR source checkpoint") {
-                anrSourceStore.publish(source)
+                publishAnrSource(source)
             }
         }
         val owned = if (configuration.crashProfilingMode == CrashProfilingMode.AUTOMATIC) available else emptySet()

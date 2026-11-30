@@ -16,7 +16,7 @@ Opt-in grants the SDK exclusive ownership of each enabled trigger type and its r
 automatic mode. Multiple global listeners are supported, but trigger registrations have no
 per-library owner: adding the same type replaces its configuration. Do not register another ANR/OOM
 trigger consumer alongside automatic collection. The app can still set its process-state summary;
-Capture keeps the ANR source facts in a separate private file. Direct profiling continues using
+Capture keeps the ANR source facts in SDK preferences. Direct profiling continues using
 request-specific callbacks and must be ignored by crash adoption.
 
 Triggers persist across process restarts and reboots. Existing SDK preferences record claimed types
@@ -84,7 +84,7 @@ In **App Terminations**, select a specific reason and press **Force App Exit**:
 | Direct-request coexistence | Use the existing stack-sampling profiler control; require one direct attachment and no crash adoption of its file |
 | Same-boot restart/update | Preserve app data and original/receiving versions; verify the app-owned summary is untouched and the profile is linked through the old SDK checkpoint |
 | Missing checkpoint or reboot before report discovery | Require the ordinary ANR report when Android retains the exit record, without a new profile link |
-| Local opt-out | Fresh install with runtime flags true must not alter triggers, write a checkpoint, or adopt files |
+| Local opt-out | Fresh install with runtime flags true must not alter triggers, write ANR source facts, or adopt files |
 | Disable after opt-in | Restart with local opt-out or fatal reporting disabled; require removal of only previously claimed types |
 
 For ANR, send actual input during the block, then allow input-dispatch timeout. Use `uiautomator

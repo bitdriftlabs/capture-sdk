@@ -93,7 +93,6 @@ import io.bitdrift.capture.reports.processor.IIssueReporterProcessor
 import io.bitdrift.capture.reports.processor.ReportProcessingSession
 import io.bitdrift.capture.reports.profiling.API_ANR
 import io.bitdrift.capture.reports.profiling.API_OOM
-import io.bitdrift.capture.reports.profiling.AnrSourceStore
 import io.bitdrift.capture.reports.profiling.CrashProfileCollector
 import io.bitdrift.capture.reports.profiling.CrashProfileKind
 import io.bitdrift.capture.reports.profiling.CrashProfileSource
@@ -107,7 +106,6 @@ import kotlinx.coroutines.asExecutor
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.io.File
-import java.io.IOException
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
@@ -211,17 +209,13 @@ internal class LoggerImpl(
 
     private val latestAppExitInfoProvider: ILatestAppExitInfoProvider = LatestAppExitInfoProvider(activityManager, preferences)
     private val previousRunInfoResolver =
-        PreviousRunInfoResolver(latestAppExitInfoProvider, preferences, captureUncaughtExceptionHandler)
+        PreviousRunInfoResolver(
+            latestAppExitInfoProvider,
+            preferences,
+            captureUncaughtExceptionHandler,
+            firstInstallTime = { clientAttributes.firstInstallTime },
+        )
     private val isSdkDirectoryFirstCreated: Boolean
-    private val anrSourceStore =
-        if (Build.VERSION.SDK_INT >= API_ANR) {
-            AnrSourceStore {
-                val noBackup = context.noBackupFilesDir ?: throw IOException("App no-backup directory is unavailable")
-                File(noBackup, "bitdrift_capture_anr_source")
-            }
-        } else {
-            null
-        }
 
     private val issueReporter: IssueReporter? =
         if (configuration.enableFatalIssueReporting) {
@@ -235,7 +229,7 @@ internal class LoggerImpl(
                 tempDirectoryPath = context.cacheDir.path,
                 anrSource = { exit ->
                     if (Build.VERSION.SDK_INT >= API_ANR) {
-                        anrSourceStore?.find(exit.pid, exit.timestamp) { CrashProfileSource.capture(context) }
+                        previousRunInfoResolver.anrSourceFor(exit) { CrashProfileSource.capture(context) }
                     } else {
                         null
                     }
@@ -407,7 +401,7 @@ internal class LoggerImpl(
                         File(sdkDirectory, CrashProfileStore.DIRECTORY),
                         runtime,
                     ),
-                    checkNotNull(anrSourceStore),
+                    previousRunInfoResolver::publishAnrSource,
                 )
             // TODO: Reconcile persisted trigger ownership independently of platform_events.enabled.
             // When the listener never starts, even local opt-out cannot remove previously claimed types.
