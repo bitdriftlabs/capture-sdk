@@ -19,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import java.util.Base64
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -67,7 +68,7 @@ class PreviousRunAnrSourceTest {
         assertThat(persisted.getString(KEY)).isEqualTo(original)
         assertThat(memory.getString(KEY)).isNotEqualTo(original)
         assertThat(lookup(current)).isEqualTo(source.bytes)
-        assertThat(ShadowLog.getLogsForTag(LOG_TAG).map { it.msg }).contains("Could not commit ANR source checkpoint")
+        assertThat(ShadowLog.getLogsForTag(LOG_TAG).map { it.msg }).contains("Could not commit ANR source preference")
 
         current.publish(nextSource)
         current.publish(nextSource)
@@ -80,16 +81,15 @@ class PreviousRunAnrSourceTest {
         val preferences = MockPreferences()
         assertThat(lookup(PreviousRunAnrSource(preferences) { INSTALL_MS })).isNull()
         listOf(
-            "x".repeat(513),
-            "2:$INSTALL_MS:17:7:101000:1000:3:AQID",
-            "1:$INSTALL_MS:17:7:${Long.MAX_VALUE}:1000:3:AQID",
-            "1:$INSTALL_MS:17:7:101000:1000:3:INVALID!",
-            "1:$INSTALL_MS:17:7:101000:1000:3:AQI=",
+            "1:$INSTALL_MS:17:7:101000:1000:3:AQID",
+            "$INSTALL_MS:17:7:101000:1000:INVALID!",
+            "$INSTALL_MS:17:7:101000:1000:",
+            "$INSTALL_MS:17:7:101000:1000:${Base64.getEncoder().encodeToString(ByteArray(257))}",
         ).forEach { value ->
             preferences.setStringBlocking(KEY, value)
             assertThat(lookup(PreviousRunAnrSource(preferences) { INSTALL_MS })).isNull()
         }
-        assertThat(ShadowLog.getLogsForTag(LOG_TAG).map { it.msg }).contains("Ignoring malformed ANR source checkpoint")
+        assertThat(ShadowLog.getLogsForTag(LOG_TAG).map { it.msg }).contains("Ignoring malformed ANR source preference")
         val unavailable = PreviousRunAnrSource(preferences) { null }
         val restored = PreviousRunAnrSource(preferences) { INSTALL_MS + 1 }
         PreviousRunAnrSource(preferences) { INSTALL_MS }.publish(source)
@@ -119,6 +119,17 @@ class PreviousRunAnrSourceTest {
         assertThat(current.find(source.facts.pid, 103_500) { receiver }).isEqualTo(source.bytes)
         val corrected = receiver.copy(wallNs = receiver.wallNs + 5_000_000_000)
         assertThat(current.find(source.facts.pid, 109_001) { corrected }).isNull()
+    }
+
+    @Test
+    fun unusuallyLargeStoredWallTimeDoesNotWrapTheExitBound() {
+        val preferences = MockPreferences()
+        val wallMs = Long.MAX_VALUE - 500
+        preferences.setStringBlocking(KEY, "$INSTALL_MS:17:7:$wallMs:1000:AQID")
+        val current = PreviousRunAnrSource(preferences) { INSTALL_MS }
+
+        assertThat(lookup(current)).isNull()
+        assertThat(current.find(source.facts.pid, wallMs) { receiver }).isEqualTo(source.bytes)
     }
 
     private fun lookup(

@@ -61,7 +61,7 @@ class CrashProfileCollectorTest {
     private val pending = mutableListOf<Pair<String, String>>()
     private val anrPreferences = MockPreferences()
     private val anrSource = PreviousRunAnrSource(anrPreferences) { 1L }
-    private val checkpoint get() = anrPreferences.getString(PreviousRunAnrSource.KEY)
+    private val savedAnrSource get() = anrPreferences.getString(PreviousRunAnrSource.KEY)
 
     @Before
     fun setUp() {
@@ -103,7 +103,7 @@ class CrashProfileCollectorTest {
 
         assertThat(profiler.events).containsExactly("unregister")
         assertThat(profiler.triggerKinds).containsExactlyInAnyOrder(ANR, OOM)
-        assertThat(checkpoint).isNull()
+        assertThat(savedAnrSource).isNull()
         assertThat(encoded).isEmpty()
         assertThat(submitted).isEmpty()
         assertThat(CrashProfileSource.oomSource).isNull()
@@ -136,7 +136,7 @@ class CrashProfileCollectorTest {
         assertThat(facts.pid).isEqualTo(Process.myPid())
         assertThat(facts.bootCount).isEqualTo(3)
         val source = encode(facts)
-        assertThat(checkpoint).isNotNull()
+        assertThat(savedAnrSource).isNotNull()
         assertThat(CrashProfileSource.oomSource).isEqualTo(source)
 
         profiler.deliver(ANR, "/anr")
@@ -192,7 +192,7 @@ class CrashProfileCollectorTest {
 
         collector().start()
 
-        assertThat(checkpoint).isNull()
+        assertThat(savedAnrSource).isNull()
         assertThat(profiler.events).containsExactly("add=[oom]", "register")
         assertThat(CrashProfileSource.oomSource).isEqualTo(encode(encoded.single()))
     }
@@ -483,7 +483,7 @@ class CrashProfileCollectorTest {
         profiler.deliver(ANR, "/host")
 
         assertThat(profiler.events).containsExactly("unregister")
-        assertThat(checkpoint).isNotNull()
+        assertThat(savedAnrSource).isNotNull()
         assertThat(profiler.triggerKinds).containsExactlyInAnyOrder(ANR, OOM)
         assertThat(CrashProfileSource.oomSource).isNotNull()
         assertThat(submitted).isEmpty()
@@ -882,7 +882,7 @@ class CrashProfileCollectorTest {
     private fun manualConfiguration() = Configuration(crashProfilingMode = CrashProfilingMode.MANUAL)
 
     @Test
-    fun checkpointWriteFailureDoesNotPreventTriggerRegistrationOrOomSource() {
+    fun anrPreferenceWriteFailureDoesNotPreventTriggerRegistrationOrOomSource() {
         enable(anr = true, oom = true)
         val failingPreferences =
             object : IPreferences by anrPreferences {
@@ -893,7 +893,7 @@ class CrashProfileCollectorTest {
             }
         collector(publishAnrSource = PreviousRunAnrSource(failingPreferences) { 1L }::publish).start()
 
-        assertThat(checkpoint).isNull()
+        assertThat(savedAnrSource).isNull()
         assertThat(profiler.events).containsExactly("add=[anr, oom]", "register")
         assertThat(CrashProfileSource.oomSource).isNotNull()
     }

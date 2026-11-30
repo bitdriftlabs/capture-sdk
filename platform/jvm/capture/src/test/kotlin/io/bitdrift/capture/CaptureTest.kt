@@ -200,7 +200,13 @@ class CaptureTest {
     fun getPreviousRunInfo_returnsCrashForCrashReasons() {
         latestAppExitInfoProvider.setAsValidReason(exitReasonType = ApplicationExitInfo.REASON_CRASH)
 
-        val previousRunInfo = PreviousRunInfoResolver(latestAppExitInfoProvider, preferences, captureUncaughtExceptionHandler).get()
+        val previousRunInfo =
+            PreviousRunInfoResolver(
+                latestAppExitInfoProvider,
+                preferences,
+                captureUncaughtExceptionHandler,
+                firstInstallTime = { 1L },
+            ).get()
 
         assertPreviousRunInfo(previousRunInfo, hasFatallyTerminated = true, terminationReason = ExitReason.JvmCrash)
     }
@@ -210,7 +216,13 @@ class CaptureTest {
     fun getPreviousRunInfo_returnsNoCrashForExitSelfReason() {
         latestAppExitInfoProvider.setAsValidReason(exitReasonType = ApplicationExitInfo.REASON_EXIT_SELF)
 
-        val previousRunInfo = PreviousRunInfoResolver(latestAppExitInfoProvider, preferences, captureUncaughtExceptionHandler).get()
+        val previousRunInfo =
+            PreviousRunInfoResolver(
+                latestAppExitInfoProvider,
+                preferences,
+                captureUncaughtExceptionHandler,
+                firstInstallTime = { 1L },
+            ).get()
 
         assertPreviousRunInfo(previousRunInfo, hasFatallyTerminated = false, terminationReason = ExitReason.ExitSelf)
     }
@@ -220,7 +232,13 @@ class CaptureTest {
     fun getPreviousRunInfo_returnsNoCrashWhenNoExitInfo() {
         latestAppExitInfoProvider.setAsEmptyReason()
 
-        val previousRunInfo = PreviousRunInfoResolver(latestAppExitInfoProvider, preferences, captureUncaughtExceptionHandler).get()
+        val previousRunInfo =
+            PreviousRunInfoResolver(
+                latestAppExitInfoProvider,
+                preferences,
+                captureUncaughtExceptionHandler,
+                firstInstallTime = { 1L },
+            ).get()
 
         assertPreviousRunInfo(previousRunInfo, hasFatallyTerminated = false, terminationReason = null)
     }
@@ -230,7 +248,13 @@ class CaptureTest {
     fun getPreviousRunInfo_returnsNullWhenProviderFails() {
         latestAppExitInfoProvider.setAsErrorResult()
 
-        val previousRunInfo = PreviousRunInfoResolver(latestAppExitInfoProvider, preferences, captureUncaughtExceptionHandler).get()
+        val previousRunInfo =
+            PreviousRunInfoResolver(
+                latestAppExitInfoProvider,
+                preferences,
+                captureUncaughtExceptionHandler,
+                firstInstallTime = { 1L },
+            ).get()
 
         assertThat(previousRunInfo).isNull()
     }

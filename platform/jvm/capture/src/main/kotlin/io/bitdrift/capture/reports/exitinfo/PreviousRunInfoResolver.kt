@@ -30,8 +30,8 @@ internal class PreviousRunInfoResolver(
     private val latestAppExitInfoProvider: ILatestAppExitInfoProvider,
     preferences: IPreferences,
     captureUncaughtExceptionHandler: ICaptureUncaughtExceptionHandler,
+    firstInstallTime: () -> Long?,
     private val buildVersionChecker: BuildVersionChecker = BuildVersionChecker(),
-    firstInstallTime: () -> Long? = { null },
 ) : IPreviousRunInfoResolver,
     IJvmCrashListener {
     private val previousRunInfoBelowApi30Store by lazy { PreviousRunInfoBelowApi30Store(preferences) }

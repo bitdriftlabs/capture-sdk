@@ -172,7 +172,7 @@ internal class IssueReporterProcessor(
         try {
             anrSource(exit)
         } catch (e: RuntimeException) {
-            internalLogger.handleInternalError("resolve ANR source checkpoint", e)
+            internalLogger.handleInternalError("resolve ANR source facts", e)
             null
         }
 

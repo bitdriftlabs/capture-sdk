@@ -35,7 +35,7 @@ internal class PreparedCrashProfileSource(
 
 /**
  * The encoded source-process facts that let a later system-triggered profile be attributed to an
- * SDK report. Kotlin never parses the bytes: the last-run ANR checkpoint and JVM OOM reports
+ * SDK report. Kotlin never parses the bytes: the ANR source preference and JVM OOM reports
  * carry them, and native attribution decodes them. A delayed profile is always attributed
  * using the facts of the process that produced the report, never the process receiving it.
  */

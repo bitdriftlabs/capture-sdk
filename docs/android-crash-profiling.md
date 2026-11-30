@@ -18,7 +18,7 @@ guide](../platform/jvm/gradle-test-app/docs/crash-profiling.md).
 `AUTOMATIC` and `MANUAL` opt in to their respective collection modes. ANR/OOM runtime flags are
 sampled when the platform-event listener starts, normally once per process after runtime
 configuration loads. Changing only these flags does **not** immediately update Android trigger
-registrations, the result listener, the ANR source checkpoint, or the cached OOM source. The next
+registrations, the result listener, the saved ANR source facts, or the cached OOM source. The next
 process start (or a stop/start caused by the generic `platform_events.enabled` flag) reconciles
 them. Repeated listener starts while already running are no-ops.
 

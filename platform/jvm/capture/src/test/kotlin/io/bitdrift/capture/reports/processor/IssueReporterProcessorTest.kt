@@ -285,7 +285,7 @@ class IssueReporterProcessorTest {
     }
 
     @Test
-    fun processAppExitReport_whenAnr_shouldPassCheckpointSourceAndIgnoreHostSummary() {
+    fun processAppExitReport_whenAnr_shouldPassSavedSourceAndIgnoreHostSummary() {
         doReturn("/some/path/foo.cap").`when`(issueReporterStorage).generateFatalIssueFilePath()
         val exit = createApplicationExitInfo(reason = ApplicationExitInfo.REASON_ANR, processStateSummary = byteArrayOf(9))
         whenever(anrSource(exit)).thenReturn(FAKE_SOURCE)
@@ -306,7 +306,7 @@ class IssueReporterProcessorTest {
     }
 
     @Test
-    fun processAppExitReport_whenCheckpointLookupThrows_shouldPersistOrdinaryAnr() {
+    fun processAppExitReport_whenSourceLookupThrows_shouldPersistOrdinaryAnr() {
         doReturn("/some/path/foo.cap").`when`(issueReporterStorage).generateFatalIssueFilePath()
         val exit = createApplicationExitInfo(reason = ApplicationExitInfo.REASON_ANR)
         val failure = IllegalStateException("Boot count provider failed")
@@ -315,7 +315,7 @@ class IssueReporterProcessorTest {
         processor.processAppExitReport(exit)
 
         assertAnrReport(null, "foreground")
-        verify(internalLogger).handleInternalError("resolve ANR source checkpoint", failure)
+        verify(internalLogger).handleInternalError("resolve ANR source facts", failure)
     }
 
     @Test

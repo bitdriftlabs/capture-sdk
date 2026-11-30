@@ -518,7 +518,7 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
      * @param tempDirectoryPath Writable directory used to buffer the ANR trace while parsing
      * @param attributes Client attributes used for dynamic report metadata
      * @param processId The exited process, used as the report's process ID
-     * @param crashProfileSource The SDK checkpoint for the exited process; attached only if it
+     * @param crashProfileSource The SDK's saved source data for the exited process; attached only if it
      * encodes source facts for [processId]
      */
     @Throws(IOException::class, IllegalArgumentException::class)
@@ -539,7 +539,7 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
 
     /**
      * Encodes this process's facts, with a fresh run identity, as an opaque crash-profile source
-     * stored in the last-run ANR checkpoint and JVM OutOfMemoryError reports.
+     * stored in the ANR source preference and JVM OutOfMemoryError reports.
      *
      * @return the encoded `CrashProfileSource`, or null if encoding failed
      */

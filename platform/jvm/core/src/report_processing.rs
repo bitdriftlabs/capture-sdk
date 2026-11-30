@@ -174,7 +174,7 @@ pub(crate) fn persist_anr(
   Ok(())
 }
 
-/// Whether the checkpoint holds SDK crash-profile facts for the exited process.
+/// Whether the bytes hold SDK crash-profile facts for the exited process.
 fn is_source_for(bytes: &[u8], pid: u32) -> bool {
   let valid = CrashProfileSource::parse_from_bytes(bytes).is_ok_and(|source| {
     source.pid > 0

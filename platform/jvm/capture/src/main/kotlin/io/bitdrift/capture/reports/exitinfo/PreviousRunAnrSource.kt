@@ -40,11 +40,9 @@ internal class PreviousRunAnrSource(
                     pid > 0 &&
                     bootCount >= 0 &&
                     elapsedMs in 0..<wallMs &&
-                    wallMs <= MAX_CLOCK_MS &&
                     bytes.size in 1..MAX_SOURCE_BYTES
 
-        fun encode(): String =
-            "$VERSION:$installMs:$pid:$bootCount:$wallMs:$elapsedMs:${bytes.size}:${Base64.getEncoder().encodeToString(bytes)}"
+        fun encode(): String = "$installMs:$pid:$bootCount:$wallMs:$elapsedMs:${Base64.getEncoder().encodeToString(bytes)}"
     }
 
     private val previous by lazy(LazyThreadSafetyMode.NONE, ::read)
@@ -58,12 +56,12 @@ internal class PreviousRunAnrSource(
         val facts = source.facts
         val entry = Entry(installMs, facts.pid, facts.bootCount, facts.wallNs / NS_PER_MS, facts.elapsedNs / NS_PER_MS, source.bytes)
         if (!entry.isValid) {
-            Log.w(LOG_TAG, "Cannot publish ANR source checkpoint: invalid source facts or install time")
+            Log.w(LOG_TAG, "Cannot save ANR source facts: invalid source facts or install time")
             return
         }
         published = preferences.setStringBlocking(KEY, entry.encode())
         if (!published) {
-            Log.w(LOG_TAG, "Could not commit ANR source checkpoint")
+            Log.w(LOG_TAG, "Could not commit ANR source preference")
         }
     }
 
@@ -84,52 +82,38 @@ internal class PreviousRunAnrSource(
 
         // Wall time may have changed after the exit. Either offset could describe the old
         // clock, but both boot-relative samples must still describe successive runs.
-        val latestExitMs = maxOf(entry.wallMs - entry.elapsedMs, wallMs - elapsedMs) + startMs + CLOCK_SLACK_MS
-        return entry.bytes.takeIf { exitWallMs in (entry.wallMs - CLOCK_SLACK_MS)..latestExitMs }
+        val exitElapsedMs = exitWallMs - maxOf(entry.wallMs - entry.elapsedMs, wallMs - elapsedMs)
+        return entry.bytes.takeIf { exitWallMs >= entry.wallMs - CLOCK_SLACK_MS && exitElapsedMs <= startMs + CLOCK_SLACK_MS }
     }
 
     private fun read(): Entry? {
-        val value =
-            try {
-                preferences.getString(KEY)
-            } catch (_: ClassCastException) {
-                return invalidEntry()
-            } ?: return null
-        return decode(value) ?: invalidEntry()
-    }
-
-    private fun invalidEntry(): Entry? {
-        Log.w(LOG_TAG, "Ignoring malformed ANR source checkpoint")
-        return null
+        val value = preferences.getString(KEY) ?: return null
+        return decode(value).also {
+            if (it == null) Log.w(LOG_TAG, "Ignoring malformed ANR source preference")
+        }
     }
 
     private fun decode(value: String): Entry? {
-        if (value.length > MAX_ENTRY_CHARS) return null
-        val fields = value.split(':', limit = 8)
-        if (fields.size != 8 || fields[0] != VERSION) return null
-        val installMs = fields[1].toLongOrNull() ?: return null
-        val pid = fields[2].toIntOrNull() ?: return null
-        val bootCount = fields[3].toIntOrNull() ?: return null
-        val wallMs = fields[4].toLongOrNull() ?: return null
-        val elapsedMs = fields[5].toLongOrNull() ?: return null
-        val size = fields[6].toIntOrNull() ?: return null
-        if (size !in 1..MAX_SOURCE_BYTES) return null
+        val fields = value.split(':', limit = 6)
+        if (fields.size != 6) return null
+        val installMs = fields[0].toLongOrNull() ?: return null
+        val pid = fields[1].toIntOrNull() ?: return null
+        val bootCount = fields[2].toIntOrNull() ?: return null
+        val wallMs = fields[3].toLongOrNull() ?: return null
+        val elapsedMs = fields[4].toLongOrNull() ?: return null
         val bytes =
             try {
-                Base64.getDecoder().decode(fields[7])
+                Base64.getDecoder().decode(fields[5])
             } catch (_: IllegalArgumentException) {
                 return null
             }
-        return Entry(installMs, pid, bootCount, wallMs, elapsedMs, bytes).takeIf { it.isValid && bytes.size == size }
+        return Entry(installMs, pid, bootCount, wallMs, elapsedMs, bytes).takeIf { it.isValid }
     }
 
     companion object {
         internal const val KEY = "io.bitdrift.capture.previous_run_info.anr_source"
-        private const val VERSION = "1"
         private const val NS_PER_MS = 1_000_000L
-        private const val MAX_CLOCK_MS = Long.MAX_VALUE / NS_PER_MS
         private const val MAX_SOURCE_BYTES = 256
-        private const val MAX_ENTRY_CHARS = 512
         private const val CLOCK_SLACK_MS = 1_000L
     }
 }

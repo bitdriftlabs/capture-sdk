@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicLong
  * survive process restarts; opting out or disabling a flag removes only those claimed types on
  * the next listener start. Per-kind flags are sampled at start, not subscribed to: the generic
  * platform-events listener suppresses duplicate starts. Native attribution still checks live flags.
- * ANR source facts survive the source process in the SDK's last-run checkpoint.
+ * ANR source facts survive the source process in SDK preferences.
  *
  * Rust starts this listener after loading runtime configuration, so flags are current.
  *
@@ -113,7 +113,7 @@ internal class CrashProfileCollector(
                         check(!wasStopped && isCurrent(importedGeneration)) { "Crash profile collector was stopped" }
                         val enabled = enabledKinds()
                         check(kind.value in enabled) { "Crash profiling is disabled for ${kind.value}" }
-                        // Encoding facts here does not publish the ANR checkpoint or cache the OOM source.
+                        // Encoding facts here does not save the ANR source or cache the OOM source.
                         checkNotNull(CrashProfileSource.current(context, encodeSource)) { "Crash profile source facts are unavailable" }
                         store.validateSource(file)
                         resubmitPending(enabled)
@@ -203,7 +203,7 @@ internal class CrashProfileCollector(
         kinds = available
         CrashProfileSource.oomSource = if (OOM in available) source?.bytes else null
         if (source != null && ANR in available) {
-            guarded("publish ANR source checkpoint") {
+            guarded("save ANR source facts") {
                 publishAnrSource(source)
             }
         }
