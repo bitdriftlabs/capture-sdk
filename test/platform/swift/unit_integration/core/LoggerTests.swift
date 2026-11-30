@@ -467,20 +467,18 @@ final class LoggerTests: XCTestCase {
         }
 
         let fileManager = FileManager.default
-        let root = fileManager
-            .urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(UUID().uuidString)
+        let root = makeTemporaryLoggerDirectory()
         let existingWithNone = root.appendingPathComponent("existingWithNone")
         let existingWithComplete = root.appendingPathComponent("existingWithComplete")
         let buffers = root.appendingPathComponent("buffers")
         let bufferFile = buffers.appendingPathComponent("bufferFile")
 
-        // Create the fixture before applying protection; some simulators cannot write into a
-        // directory with complete protection.
+        // Use writable temporary storage so the fixture doesn't depend on Documents protection.
         try fileManager.createDirectory(at: existingWithNone, withIntermediateDirectories: true)
+        addTeardownBlock { try fileManager.removeItem(at: root) }
         try fileManager.createDirectory(at: existingWithComplete, withIntermediateDirectories: false)
         try fileManager.createDirectory(at: buffers, withIntermediateDirectories: false)
-        try Data("foobar".utf8).write(to: bufferFile)
+        try Data("foobar".utf8).write(to: bufferFile, options: .noFileProtection)
 
         try (existingWithComplete as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
         try XCTSkipUnless(try protection(at: existingWithComplete.path) == .complete,
