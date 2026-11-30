@@ -177,10 +177,13 @@ object ForkingTestLauncher {
         // means discovery or --test_filter matched no tests.
         val sharded = (System.getenv("TEST_TOTAL_SHARDS")?.toIntOrNull() ?: 1) > 1
         // A forked JVM with no test matching the filter exits successfully without writing results
-        // (see TestSuite). If that happened to every class here, the filter only matched a declared
-        // name, not a real test name such as `method[33]`.
+        // (see TestSuite). If that happened to every class, the filter only matched a declared name,
+        // not a real test name such as `method[33]`. Real names exist only inside the forked JVMs,
+        // so a sharded run cannot tell this apart from another shard running the matching tests;
+        // there, only the declared-name check in selectGroups applies.
         val filtered = !System.getenv("TESTBRIDGE_TEST_ONLY").isNullOrEmpty()
-        val filterMatchedNothing = filtered && results.isNotEmpty() && results.all { it.exitCode == 0 && !it.xml.isFile }
+        val filterMatchedNothing =
+            filtered && !sharded && results.isNotEmpty() && results.all { it.exitCode == 0 && !it.xml.isFile }
         val nothingRan = (results.isEmpty() && !sharded) || filterMatchedNothing
         if (nothingRan) println("No test matched.")
 
@@ -227,7 +230,8 @@ object ForkingTestLauncher {
 
         // Every shard computes the same global selection, so all of them fail on a filter that
         // matches no declared test, while an individual shard may still legitimately receive no
-        // classes. (A filter whose only mismatch is a variant suffix still passes with no tests.)
+        // classes. (In a sharded run, a filter whose only mismatch is a variant suffix still passes
+        // with no tests.)
         if (regex != null && matching.isEmpty()) {
             println("--test_filter=$regex matched no tests.")
             return null
