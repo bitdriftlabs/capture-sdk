@@ -38,6 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowProcess
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executor
@@ -57,10 +58,13 @@ class CrashProfileCollectorTest {
     private val encoded = mutableListOf<CrashProfileFacts>()
     private val store: CrashProfileStore = mock()
     private val pending = mutableListOf<Pair<String, String>>()
+    private val checkpoint get() = File(temporary.root, "anr_source")
+    private val anrSourceStore = AnrSourceStore { checkpoint }
 
     @Before
     fun setUp() {
         CrashProfileSource.resetForTest()
+        ShadowProcess.setPid(12345)
         // Seed Robolectric's settings provider. Real apps can read BOOT_COUNT, not write it.
         Settings.Global.putInt(context.contentResolver, Settings.Global.BOOT_COUNT, 3)
         whenever(runtime.getConfigValue(any<RuntimeConfig>())).thenAnswer { invocation ->
@@ -97,7 +101,7 @@ class CrashProfileCollectorTest {
 
         assertThat(profiler.events).containsExactly("unregister")
         assertThat(profiler.triggerKinds).containsExactlyInAnyOrder(ANR, OOM)
-        assertThat(profiler.summaries).isEmpty()
+        assertThat(checkpoint).doesNotExist()
         assertThat(encoded).isEmpty()
         assertThat(submitted).isEmpty()
         assertThat(CrashProfileSource.oomSource).isNull()
@@ -124,13 +128,13 @@ class CrashProfileCollectorTest {
         collector.start()
         collector.start()
 
-        assertThat(profiler.events.take(3)).containsExactly("summary", "add=[anr, oom]", "register")
+        assertThat(profiler.events).containsExactly("add=[anr, oom]", "register")
         // The real lifecycle wrapper suppresses duplicate starts and source preparation.
         val facts = encoded.single()
         assertThat(facts.pid).isEqualTo(Process.myPid())
         assertThat(facts.bootCount).isEqualTo(3)
         val source = encode(facts)
-        assertThat(profiler.summaries).hasSize(1).allSatisfy { assertThat(it).isEqualTo(source) }
+        assertThat(checkpoint).isFile()
         assertThat(CrashProfileSource.oomSource).isEqualTo(source)
 
         profiler.deliver(ANR, "/anr")
@@ -186,7 +190,7 @@ class CrashProfileCollectorTest {
 
         collector().start()
 
-        assertThat(profiler.summaries).isEmpty()
+        assertThat(checkpoint).doesNotExist()
         assertThat(profiler.events).containsExactly("add=[oom]", "register")
         assertThat(CrashProfileSource.oomSource).isEqualTo(encode(encoded.single()))
     }
@@ -476,7 +480,8 @@ class CrashProfileCollectorTest {
         collector.start()
         profiler.deliver(ANR, "/host")
 
-        assertThat(profiler.events).containsExactly("summary", "unregister")
+        assertThat(profiler.events).containsExactly("unregister")
+        assertThat(checkpoint).isFile()
         assertThat(profiler.triggerKinds).containsExactlyInAnyOrder(ANR, OOM)
         assertThat(CrashProfileSource.oomSource).isNotNull()
         assertThat(submitted).isEmpty()
@@ -491,7 +496,7 @@ class CrashProfileCollectorTest {
 
         collector(configuration = manualConfiguration()).start()
 
-        assertThat(profiler.events).containsExactly("summary", "remove=[anr]", "unregister")
+        assertThat(profiler.events).containsExactly("remove=[anr]", "unregister")
         assertThat(profiler.triggerKinds).containsExactly(OOM)
     }
 
@@ -874,6 +879,18 @@ class CrashProfileCollectorTest {
 
     private fun manualConfiguration() = Configuration(crashProfilingMode = CrashProfilingMode.MANUAL)
 
+    @Test
+    fun checkpointWriteFailureDoesNotPreventTriggerRegistrationOrOomSource() {
+        enable(anr = true, oom = true)
+        check(File(temporary.root, "anr_source.new").mkdir())
+
+        collector().start()
+
+        assertThat(checkpoint).doesNotExist()
+        assertThat(profiler.events).containsExactly("add=[anr, oom]", "register")
+        assertThat(CrashProfileSource.oomSource).isNotNull()
+    }
+
     private fun collector(
         supportsOom: Boolean = true,
         configuration: Configuration = Configuration(crashProfilingMode = CrashProfilingMode.AUTOMATIC),
@@ -895,6 +912,7 @@ class CrashProfileCollectorTest {
         configuration,
         profilePreferences,
         profileStore,
+        anrSourceStore,
     )
 
     private fun encode(facts: CrashProfileFacts): ByteArray = facts.toString().toByteArray()
@@ -909,7 +927,6 @@ class CrashProfileCollectorTest {
 
     private class FakeProfiler : ISystemTriggerProfiler {
         val events = mutableListOf<String>()
-        val summaries = mutableListOf<ByteArray>()
         var failure: RuntimeException? = null
         val triggerKinds = mutableSetOf<String>()
         private var onResult: ((String?, String?) -> Unit)? = null
@@ -924,12 +941,6 @@ class CrashProfileCollectorTest {
             failure?.let { throw it }
             events += "remove=${kinds.sorted()}"
             triggerKinds -= kinds
-        }
-
-        override fun setProcessStateSummary(summary: ByteArray) {
-            failure?.let { throw it }
-            events += "summary"
-            summaries += summary
         }
 
         override fun register(onResult: (kind: String?, path: String?) -> Unit) {

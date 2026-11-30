@@ -170,7 +170,7 @@ internal object E2eCommands {
             0,
             true,
             Process.myPid(),
-            source,
+            source.bytes,
         )
         if (!File(destination).isFile) throw IOException("SDK did not persist the report")
         logger.processIssueReports(ReportProcessingSession.Current)

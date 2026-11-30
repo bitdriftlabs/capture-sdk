@@ -50,6 +50,7 @@ internal class IssueReporterProcessor(
     private val memoryMetricsProvider: IMemoryMetricsProvider,
     private val tempDirectoryPath: String,
     private val runtimeProvider: IRuntimeProvider = CaptureRuntimeProvider,
+    private val anrSource: (ApplicationExitInfo) -> ByteArray? = { null },
 ) : IIssueReporterProcessor {
     companion object {
         // Initial size for file builder buffer
@@ -133,8 +134,7 @@ internal class IssueReporterProcessor(
                         internalLogger.getPreviousRunMemoryPressureLevel().nativeValue,
                         isFileSizeOptimizationEnabled,
                         applicationExit.pid,
-                        // Native code keeps it only if it holds SDK facts for this exited process.
-                        applicationExit.processStateSummary,
+                        resolveAnrSource(applicationExit),
                     ),
                 )
             } else if (fatalIssueType == ReportType.NativeCrash) {
@@ -167,6 +167,14 @@ internal class IssueReporterProcessor(
             }
         }
     }
+
+    private fun resolveAnrSource(exit: ApplicationExitInfo): ByteArray? =
+        try {
+            anrSource(exit)
+        } catch (e: RuntimeException) {
+            internalLogger.handleInternalError("resolve ANR source checkpoint", e)
+            null
+        }
 
     /**
      * Processes JVM crashes into a packed format.

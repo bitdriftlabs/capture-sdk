@@ -11,8 +11,10 @@ import android.content.Context
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
+import io.bitdrift.capture.Capture.LOG_TAG
 
 /**
  * Typed facts about this process, captured once at SDK startup. Native code encodes them, with a
@@ -26,17 +28,22 @@ internal data class CrashProfileFacts(
     val elapsedNs: Long,
 )
 
+internal class PreparedCrashProfileSource(
+    val facts: CrashProfileFacts,
+    val bytes: ByteArray,
+)
+
 /**
  * The encoded source-process facts that let a later system-triggered profile be attributed to an
- * SDK report. Kotlin never parses them: native code encodes them, the ANR exit record and JVM OOM
- * reports carry them, and native attribution decodes them. A delayed profile is always attributed
+ * SDK report. Kotlin never parses the bytes: the last-run ANR checkpoint and JVM OOM reports
+ * carry them, and native attribution decodes them. A delayed profile is always attributed
  * using the facts of the process that produced the report, never the process receiving it.
  */
 internal object CrashProfileSource {
     private const val NANOS_PER_MILLI = 1_000_000L
 
     @Volatile
-    private var current: ByteArray? = null
+    private var current: PreparedCrashProfileSource? = null
 
     /**
      * Source for an unhandled Java OutOfMemoryError in this process, or null while OOM profiles are
@@ -50,9 +57,12 @@ internal object CrashProfileSource {
     fun current(
         context: Context,
         encode: (CrashProfileFacts) -> ByteArray?,
-    ): ByteArray? =
+    ): PreparedCrashProfileSource? =
         current ?: synchronized(this) {
-            current ?: capture(context)?.let(encode)?.also { current = it }
+            current ?: capture(context)
+                ?.let { facts ->
+                    encode(facts)?.let { PreparedCrashProfileSource(facts, it) }
+                }?.also { current = it }
         }
 
     /** Forgets this process's facts so each test observes a fresh capture. */
@@ -63,8 +73,14 @@ internal object CrashProfileSource {
     }
 
     @RequiresApi(API_ANR)
-    private fun capture(context: Context): CrashProfileFacts? {
-        val bootCount = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    fun capture(context: Context): CrashProfileFacts? {
+        val bootCount =
+            try {
+                Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+            } catch (_: SecurityException) {
+                Log.w(LOG_TAG, "Cannot read Android boot count for crash profile attribution")
+                return null
+            }
         if (bootCount < 0) {
             return null
         }

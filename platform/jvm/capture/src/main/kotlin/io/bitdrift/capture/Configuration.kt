@@ -24,8 +24,8 @@ import io.bitdrift.capture.reports.profiling.CrashProfilingMode
  *                           profiles; `null` disables profiling (the default). Requires fatal issue
  *                           reporting and the corresponding runtime flags at listener startup.
  *                           Automatic mode manages triggers, listeners, and original files; manual
- *                           mode leaves collection to the app and imports private copies. Both modes
- *                           own the ANR process-state summary. Runtime flag changes reconfigure OS
+ *                           mode leaves collection to the app and imports private copies. Neither
+ *                           mode modifies the app's process-state summary. Runtime flag changes reconfigure OS
  *                           registrations at the next listener start (normally the next process);
  *                           native attribution separately checks live flags. On-demand profiling is
  *                           unaffected.

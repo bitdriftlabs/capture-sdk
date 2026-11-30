@@ -29,7 +29,7 @@
 
 **Fixed**
 
-- Nothing yet!
+- ANR crash profiling no longer overwrites the app's Android process-state summary.
 
 ### iOS
 

@@ -8,7 +8,6 @@
 package io.bitdrift.capture.reports.profiling
 
 import android.annotation.SuppressLint
-import android.app.ActivityManager
 import android.content.Context
 import android.os.ProfilingManager
 import android.os.ProfilingResult
@@ -25,9 +24,6 @@ internal interface ISystemTriggerProfiler {
 
     /** Removes only trigger types that the caller previously claimed for the SDK. */
     fun removeTriggers(kinds: Set<String>)
-
-    /** Stores source facts that Android returns with this process's exit record. */
-    fun setProcessStateSummary(summary: ByteArray)
 
     /**
      * Registers for results once. Each result reports its kind (null for other trigger types) and
@@ -49,7 +45,6 @@ internal class SystemTriggerProfiler(
     supportsOom: Boolean,
 ) : ISystemTriggerProfiler {
     private val manager = context.getSystemService(ProfilingManager::class.java)
-    private val activityManager = context.getSystemService(ActivityManager::class.java)
     private var callback: Consumer<ProfilingResult>? = null
 
     // The OOM trigger constant is API 37; it is only read when the device supports it.
@@ -74,10 +69,6 @@ internal class SystemTriggerProfiler(
             checkNotNull(manager) { "ProfilingManager is unavailable" }
                 .removeProfilingTriggersByType(removed.toIntArray())
         }
-    }
-
-    override fun setProcessStateSummary(summary: ByteArray) {
-        activityManager?.setProcessStateSummary(summary)
     }
 
     override fun register(onResult: (kind: String?, path: String?) -> Unit) {

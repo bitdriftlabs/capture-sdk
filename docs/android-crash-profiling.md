@@ -18,7 +18,7 @@ guide](../platform/jvm/gradle-test-app/docs/crash-profiling.md).
 `AUTOMATIC` and `MANUAL` opt in to their respective collection modes. ANR/OOM runtime flags are
 sampled when the platform-event listener starts, normally once per process after runtime
 configuration loads. Changing only these flags does **not** immediately update Android trigger
-registrations, the result listener, the process-state summary, or the cached OOM source. The next
+registrations, the result listener, the ANR source checkpoint, or the cached OOM source. The next
 process start (or a stop/start caused by the generic `platform_events.enabled` flag) reconciles
 them. Repeated listener starts while already running are no-ops.
 
@@ -120,11 +120,15 @@ successful startup callback does not await it. Application triggers registered i
 therefore be removed by later SDK cleanup. This transition is not currently race-free, and waiting
 for ordinary SDK startup is not a trigger-handoff barrier.
 
-Both modes prepare source facts when the platform-event listener starts. In particular, Capture owns
-`ActivityManager.setProcessStateSummary` while ANR profiling is enabled; another component must not
-overwrite it. Java OOM reports also carry SDK source facts. Manual mode changes collection and file
-ownership, not the attribution requirements. A manual import can persist a profile before listener
-startup; successful import does not mean the source process's report has attribution facts.
+Both modes prepare source facts when the platform-event listener starts. When ANR profiling is
+enabled, Capture saves the facts in one private last-run file without reading or changing the app's
+process-state summary. On restart, Capture uses the file only if it can match the exited process
+in the same device boot. A missing or unreadable file, a reboot, or the first restart after updating
+from an SDK that used the process-state summary can leave an ordinary ANR report without a profile.
+
+Java OOM reports carry source facts directly. Manual mode changes collection and file ownership, not
+the attribution requirements. A manual import can persist a profile before listener startup;
+successful import does not mean the source process's report has attribution facts.
 
 ### Known process-start attribution gap
 

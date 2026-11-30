@@ -36,9 +36,7 @@ import java.util.concurrent.atomic.AtomicLong
  * survive process restarts; opting out or disabling a flag removes only those claimed types on
  * the next listener start. Per-kind flags are sampled at start, not subscribed to: the generic
  * platform-events listener suppresses duplicate starts. Native attribution still checks live flags.
- * ANR source facts
- * survive the source process through its exit record's process-state summary, which the SDK
- * therefore also owns while ANR profiles are enabled.
+ * ANR source facts survive the source process in the SDK's last-run checkpoint.
  *
  * Rust starts this listener after loading runtime configuration, so flags are current.
  *
@@ -62,6 +60,7 @@ internal class CrashProfileCollector(
     private val configuration: Configuration,
     private val preferences: IPreferences,
     private val store: CrashProfileStore,
+    private val anrSourceStore: AnrSourceStore,
 ) : IEventListenerLogger {
     @Volatile
     private var kinds: Set<String> = emptySet()
@@ -114,8 +113,7 @@ internal class CrashProfileCollector(
                         check(!wasStopped && isCurrent(importedGeneration)) { "Crash profile collector was stopped" }
                         val enabled = enabledKinds()
                         check(kind.value in enabled) { "Crash profiling is disabled for ${kind.value}" }
-                        // TODO: Prepare the ANR summary and cached OOM source independently of
-                        // event-listener start. Encoding facts here does not install either.
+                        // Encoding facts here does not publish the ANR checkpoint or cache the OOM source.
                         checkNotNull(CrashProfileSource.current(context, encodeSource)) { "Crash profile source facts are unavailable" }
                         store.validateSource(file)
                         resubmitPending(enabled)
@@ -203,9 +201,11 @@ internal class CrashProfileCollector(
                 "enabled=$enabled, sourceAvailable=${source != null}, available=$available",
         )
         kinds = available
-        CrashProfileSource.oomSource = if (OOM in available) source else null
+        CrashProfileSource.oomSource = if (OOM in available) source?.bytes else null
         if (source != null && ANR in available) {
-            profiler.setProcessStateSummary(source)
+            guarded("publish ANR source checkpoint") {
+                anrSourceStore.publish(source)
+            }
         }
         val owned = if (configuration.crashProfilingMode == CrashProfilingMode.AUTOMATIC) available else emptySet()
         val previouslyOwned = setOf(ANR, OOM).filter { preferences.getString(ownershipKey(it)) != null }.toSet()
