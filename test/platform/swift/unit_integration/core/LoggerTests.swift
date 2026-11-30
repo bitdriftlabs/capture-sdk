@@ -466,67 +466,57 @@ final class LoggerTests: XCTestCase {
             return fileProtection as? URLFileProtection
         }
 
-        // Create root path with complete protection
-        let root = FileManager.default
+        let fileManager = FileManager.default
+        let root = fileManager
             .urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent(UUID().uuidString)
         let existingWithNone = root.appendingPathComponent("existingWithNone")
-        try! FileManager.default.createDirectory(at: existingWithNone,
-                                                 withIntermediateDirectories: true)
+        let existingWithComplete = root.appendingPathComponent("existingWithComplete")
+        let buffers = root.appendingPathComponent("buffers")
+        let bufferFile = buffers.appendingPathComponent("bufferFile")
 
-        try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try! (root as NSURL).setResourceValue(URLFileProtection.complete,
-                                              forKey: .fileProtectionKey)
-        if try! protection(at: root.path) != .complete {
-            // Early bail if the environment does not support file protection. This happens on some github actions runners
-            // and would cause the test to fail with permission errors when trying to set file protection.
-            // TODO: evaluate a different test strategy that doesn't rely on file protection, such as mocking the file system interactions.
-            return
+        // Create the fixture before applying protection; some simulators cannot write into a
+        // directory with complete protection.
+        try fileManager.createDirectory(at: existingWithNone, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: existingWithComplete, withIntermediateDirectories: false)
+        try fileManager.createDirectory(at: buffers, withIntermediateDirectories: false)
+        try Data("foobar".utf8).write(to: bufferFile)
+
+        try (existingWithComplete as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
+        try XCTSkipUnless(try protection(at: existingWithComplete.path) == .complete,
+                          "This simulator does not support complete file protection")
+        for path in [bufferFile, buffers, root] {
+            try (path as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
         }
 
-        // Create a new directory inside the root path (should inherit complete protection)
-        let existingWithComplete = root.appendingPathComponent("existingWithComplete")
-        try! FileManager.default.createDirectory(at: existingWithComplete,
-                                                 withIntermediateDirectories: true)
-
-        // Create a buffer directory inside the root path (should inherit complete protection)
-        let buffers = root.appendingPathComponent("buffers")
-        try! FileManager.default.createDirectory(at: buffers,
-                                                 withIntermediateDirectories: true)
-
-        // Create a file under buffers to pretend like it's the ring buffer
-        let bufferFile = buffers.appendingPathComponent("bufferFile")
-        FileManager.default.createFile(atPath: bufferFile.path,
-                                       contents: "foobar".data(using: .ascii))
-        try! (bufferFile as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
-
         // Test to see if disable protection works on a new path
-        XCTAssertEqual(.complete, try! protection(at: root.path))
+        XCTAssertEqual(.complete, try protection(at: root.path))
         let newPath = root.appendingPathComponent("newPath")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: newPath.path))
-        try! makeDirectoryAndDisableProtection(at: newPath.path)
+        XCTAssertFalse(fileManager.fileExists(atPath: newPath.path))
+        try makeDirectoryAndDisableProtection(at: newPath.path)
         XCTAssertEqual(.completeUntilFirstUserAuthentication,
-                       try! protection(at: newPath.path))
+                       try protection(at: newPath.path))
 
         // Test to see if disable protection works on an existing path with complete
-        XCTAssertEqual(.complete, try! protection(at: existingWithComplete.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: existingWithComplete.path))
-        try! makeDirectoryAndDisableProtection(at: existingWithComplete.path)
+        XCTAssertEqual(.complete, try protection(at: existingWithComplete.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: existingWithComplete.path))
+        try makeDirectoryAndDisableProtection(at: existingWithComplete.path)
         XCTAssertEqual(.completeUntilFirstUserAuthentication,
-                       try! protection(at: existingWithComplete.path))
+                       try protection(at: existingWithComplete.path))
 
         // Test to see if disable protection works on an existing path with none
-        XCTAssertNil(try! protection(at: existingWithNone.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: existingWithNone.path))
-        try! makeDirectoryAndDisableProtection(at: existingWithNone.path)
-        XCTAssertNil(try! protection(at: existingWithNone.path))
+        XCTAssertNil(try protection(at: existingWithNone.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: existingWithNone.path))
+        try makeDirectoryAndDisableProtection(at: existingWithNone.path)
+        XCTAssertNil(try protection(at: existingWithNone.path))
 
         // Test to see if disable protection works on all files under buffers
-        XCTAssertEqual(.complete, try! protection(at: bufferFile.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: bufferFile.path))
-        try! makeDirectoryAndDisableProtection(at: root.path)
+        XCTAssertEqual(.complete, try protection(at: buffers.path))
+        XCTAssertEqual(.complete, try protection(at: bufferFile.path))
+        XCTAssertTrue(fileManager.fileExists(atPath: bufferFile.path))
+        try makeDirectoryAndDisableProtection(at: root.path)
         XCTAssertEqual(.completeUntilFirstUserAuthentication,
-                       try! protection(at: bufferFile.path))
+                       try protection(at: bufferFile.path))
     }
 
     func testLogScreenViewCapturesScreen() throws {
