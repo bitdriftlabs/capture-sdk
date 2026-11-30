@@ -174,17 +174,16 @@ pub(crate) fn persist_anr(
   Ok(())
 }
 
-/// Whether a process-state summary holds SDK crash-profile facts for the exited process. A host app
-/// may also use the summary, so anything else is ignored rather than attached to the report.
-fn is_source_for(summary: &[u8], pid: u32) -> bool {
-  let valid = CrashProfileSource::parse_from_bytes(summary).is_ok_and(|source| {
+/// Whether the bytes hold SDK crash-profile facts for the exited process.
+fn is_source_for(bytes: &[u8], pid: u32) -> bool {
+  let valid = CrashProfileSource::parse_from_bytes(bytes).is_ok_and(|source| {
     source.pid > 0
       && source.pid == pid
       && Uuid::from_slice(&source.run_id).is_ok_and(|run_id| !run_id.is_nil())
       && source.process_start_elapsed_ns <= source.elapsed_ns
   });
   if !valid {
-    log::debug!("Ignoring foreign or invalid ANR process-state summary");
+    log::debug!("Ignoring invalid ANR crash-profile source facts");
   }
   valid
 }

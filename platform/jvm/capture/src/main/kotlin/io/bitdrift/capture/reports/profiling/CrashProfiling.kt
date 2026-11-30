@@ -14,6 +14,7 @@ import io.bitdrift.capture.Capture.LOG_TAG
  * Selects who manages Android's profiling triggers, listeners, and original result files.
  * Set [io.bitdrift.capture.Configuration.crashProfilingMode] to opt in; `null` disables profiling.
  * Both modes require fatal issue reporting and the corresponding runtime flags to be enabled.
+ * Neither mode modifies the app's process-state summary.
  */
 enum class CrashProfilingMode {
     /** Capture registers triggers and a listener, and consumes the result files it owns. */
@@ -22,7 +23,7 @@ enum class CrashProfilingMode {
     /**
      * The app manages triggers, listeners, and original files, and calls
      * [io.bitdrift.capture.Capture.Logger.importCrashProfile] to import a private copy.
-     * Capture still prepares source facts for attribution, including the ANR process-state summary.
+     * Capture still prepares private source facts to match profiles to reports.
      */
     MANUAL,
 
