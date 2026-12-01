@@ -16,6 +16,7 @@ import com.nhaarman.mockitokotlin2.mock
 import com.nhaarman.mockitokotlin2.spy
 import com.nhaarman.mockitokotlin2.timeout
 import com.nhaarman.mockitokotlin2.verify
+import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.CommandRegistry
 import io.bitdrift.capture.commands.ICommandBridge
@@ -105,9 +106,20 @@ class CaptureLoggerTest {
         context: android.content.Context = ContextHolder.APP_CONTEXT,
         windowManager: IWindowManager = WindowManager(ErrorHandler()),
         commandRegistry: CommandRegistry = Capture.commandRegistry,
+        configuration: Configuration = Configuration(),
         block: (LoggerImpl) -> T,
     ): T {
-        val logger = buildLogger(fieldGetter, initialFields, dateProvider, sessionStrategy, context, windowManager, commandRegistry)
+        val logger =
+            buildLogger(
+                fieldGetter,
+                initialFields,
+                dateProvider,
+                sessionStrategy,
+                context,
+                windowManager,
+                commandRegistry,
+                configuration,
+            )
         try {
             return block(logger)
         } finally {
@@ -175,6 +187,43 @@ class CaptureLoggerTest {
                             "user_settings_clear,user_settings_get,user_settings_remove,user_settings_set"
                     ).toFieldValue(),
                 )
+        }
+    }
+
+    @Test
+    fun `selected builtins are not registered or reported as failures`() {
+        val bridge = RecordingCommandBridge()
+        bridge.acceptBuiltins = false
+        val disabled =
+            setOf(BuiltinCommandType.TAKE_SCREENSHOT, BuiltinCommandType.FILE_DELETE, BuiltinCommandType.DUMP_DEVICE_BUFFER)
+        val enabledKeys = BuiltinCommandType.entries.filterNot { it in disabled }.map { it.key }
+
+        withLogger(commandRegistry = CommandRegistry(bridge), configuration = Configuration(disabledBuiltinCommands = disabled)) {
+            assertThat(bridge.builtinKeys).containsExactlyInAnyOrderElementsOf(enabledKeys)
+
+            val streamId = CaptureTestJniLibrary.awaitNextApiStream()
+            CaptureTestJniLibrary.configureAggressiveContinuousUploads(streamId)
+            val sdkConfigured = CaptureTestJniLibrary.nextUploadedLog()
+            assertThat(sdkConfigured.message).isEqualTo("SDKConfigured")
+            assertThat(sdkConfigured.fields)
+                .containsEntry("_failed_builtin_commands", enabledKeys.sorted().joinToString(",").toFieldValue())
+        }
+    }
+
+    @Test
+    fun `disabling all platform builtins still attaches custom commands`() {
+        val bridge = RecordingCommandBridge()
+        val registry = CommandRegistry(bridge)
+        val screenshotKey = BuiltinCommandType.TAKE_SCREENSHOT.key
+        registry.register(screenshotKey) { success() }
+
+        val configuration = Configuration(disabledBuiltinCommands = BuiltinCommandType.entries.toSet())
+        withLogger(commandRegistry = registry, configuration = configuration) { logger ->
+            assertThat(bridge.builtinKeys).isEmpty()
+            assertThat(bridge.registered).containsExactly(logger.loggerId to screenshotKey)
+
+            registry.register("post_start") { success() }
+            assertThat(bridge.registered).containsExactly(logger.loggerId to screenshotKey, logger.loggerId to "post_start")
         }
     }
 
@@ -647,6 +696,7 @@ class CaptureLoggerTest {
         context: android.content.Context = ContextHolder.APP_CONTEXT,
         windowManager: IWindowManager = WindowManager(ErrorHandler()),
         commandRegistry: CommandRegistry = Capture.commandRegistry,
+        configuration: Configuration = Configuration(),
     ): LoggerImpl {
         val customFieldGetters = fieldGetter?.let { listOf(it) }.orEmpty()
         val loggerImpl =
@@ -658,7 +708,7 @@ class CaptureLoggerTest {
                 sessionStrategy = sessionStrategy,
                 context = context,
                 dateProvider = dateProvider,
-                configuration = Configuration(),
+                configuration = configuration,
                 windowManager = windowManager,
                 commandRegistry = commandRegistry,
                 commandDispatcher = CommandRegistry.defaultDispatcher(),

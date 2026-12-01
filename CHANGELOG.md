@@ -7,7 +7,8 @@
 
 **Added**
 
-- Nothing yet!
+- Apps can opt out of individual built-in commands, such as screenshots, when starting Capture.
+  Custom commands and the core buffer dump command are unaffected.
 
 **Changed**
 

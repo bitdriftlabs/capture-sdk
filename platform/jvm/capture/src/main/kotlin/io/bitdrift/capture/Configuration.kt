@@ -7,6 +7,7 @@
 
 package io.bitdrift.capture
 
+import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
 import io.bitdrift.capture.replay.SessionReplayConfiguration
 import io.bitdrift.capture.reports.IssueCallbackConfiguration
@@ -29,6 +30,9 @@ import io.bitdrift.capture.reports.profiling.CrashProfilingMode
  *                           registrations at the next listener start (normally the next process);
  *                           native attribution separately checks live flags. On-demand profiling is
  *                           unaffected.
+ * @param disabledBuiltinCommands Platform built-ins to omit at startup. Commands not registered by the platform,
+ *                                including [BuiltinCommandType.DUMP_DEVICE_BUFFER], have no effect. An empty set
+ *                                preserves default registration. This does not affect custom commands or session replay.
  */
 data class Configuration
     @JvmOverloads
@@ -39,4 +43,5 @@ data class Configuration
         @property:ExperimentalBitdriftApi
         val issueCallbackConfiguration: IssueCallbackConfiguration? = null,
         val crashProfilingMode: CrashProfilingMode? = null,
+        val disabledBuiltinCommands: Set<BuiltinCommandType> = emptySet(),
     )
