@@ -21,22 +21,6 @@ permissions:
   pull-requests: write
   statuses: write
 jobs:
-  # Keep the required linux_test check while sharing its result with iOS jobs.
-  linux_test:
-    if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      statuses: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Require BuildBuddy Test
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TEST_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: bash ci/wait_for_buildbuddy_check.sh "$TEST_COMMIT" Test
-
   pre_check:
     name: pre_check
     if: github.event_name != 'workflow_dispatch'
@@ -79,12 +63,11 @@ jobs:
     name: iOS CI artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 150
-    needs: [pre_check, linux_test]
+    needs: pre_check
     if: >-
       always() && !cancelled() &&
       (github.event_name == 'workflow_dispatch' ||
-       (needs.linux_test.result == 'success' &&
-        needs.pre_check.result == 'success' && needs.pre_check.outputs.should_run == 'true' &&
+       (needs.pre_check.result == 'success' && needs.pre_check.outputs.should_run == 'true' &&
         (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)))
     outputs:
       invocation_id: ${{ steps.artifacts.outputs.invocation_id }}
@@ -465,7 +448,6 @@ jobs:
     needs:
       [
         "pre_check",
-        "linux_test",
         "ios_release_artifacts",
         "ios_size_comparison",
         "ios_size_baseline",
@@ -479,7 +461,6 @@ jobs:
           fetch-depth: 1
       - run: |
           ./ci/check_result.sh ${{ needs.pre_check.result }} \
-          && ./ci/check_result.sh ${{ needs.linux_test.result }} \
           && ./ci/check_result.sh ${{ needs.ios_release_artifacts.result }} \
           && ./ci/check_result.sh ${{ needs.ios_size_comparison.result }} \
           && ./ci/check_result.sh ${{ needs.ios_size_baseline.result }}
