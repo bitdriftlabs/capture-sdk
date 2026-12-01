@@ -8,10 +8,96 @@
 @_spi(ExperimentalAPI)
 @testable import Capture
 import CaptureLoggerBridge
+import CaptureMocks
 import Foundation
 import XCTest
 
 final class StackProfileCommandTests: XCTestCase {
+    func testBuiltinUsesTheSharedIdentityAndRuntimeTimeout() {
+        let builtin = StackProfileCommand().builtin
+        XCTAssertEqual(builtin.type, BuiltinCommandType.stackSamplingTrace.rawValue)
+        XCTAssertEqual(builtin.command.key, "stack_sampling_trace")
+        XCTAssertEqual(builtin.artifactType, "stack_sampling_trace")
+        XCTAssertNil(builtin.timeoutMilliseconds)
+    }
+
+    func testBuiltinIsAnnouncedWithoutRegisteringCustomStackCommands() async throws {
+        let bridge = MockLoggerBridging()
+        let logger = try Logger.testLogger(
+            loggerBridgingFactoryProvider: MockLoggerBridgingFactory(logger: bridge)
+        )
+        XCTAssertEqual(bridge.commandRegistrationEvents, ["start"])
+        XCTAssertEqual(bridge.builtinRegistrationAttempts.filter { $0 == 3 }.count, 1)
+        for key in ["ios_stack_snapshot", "ios_stack_profile"] {
+            guard case let .failure(error) = await logger.executeCommand(key: key, arguments: arguments) else {
+                return XCTFail("legacy custom commands must not be registered")
+            }
+            XCTAssertEqual(error.code, CommandError.notFound.code)
+        }
+        withExtendedLifetime(logger) {}
+    }
+
+    func testBuiltinDispatchesSignedArgumentsToTheProfiler() async throws {
+        let bridge = ProfileBridgeStub { frequency, duration, budget, _ in
+            XCTAssertEqual(frequency, 100)
+            XCTAssertEqual(duration, 3000)
+            XCTAssertEqual(budget, 2048)
+            return .failure(CommandError(message: "profile invoked"))
+        }
+        let builtin = StackProfileCommand(makeBridge: { bridge }).builtin
+        let registry = CommandRegistry(builtins: [builtin])
+        let result = await registry.execute(key: builtin.command.key, arguments: [
+            "frequency_hz": .int64(100), "duration_ms": .int64(3000), "buffer_size_kb": .int64(2048),
+        ], builtinType: builtin.type)
+        guard case let .failure(error) = result else {
+            return XCTFail("expected fixture result")
+        }
+        XCTAssertEqual(error.message, "profile invoked")
+    }
+
+    func testBridgeCreatedBeforeMainThreadRegistrationExportsItsLateIdentity() async throws {
+        #if arch(arm64)
+        capture_stack_set_main_thread_id(0)
+        let bridge = StackCaptureBridge()
+        await MainActor.run { StackCaptureBridge.prepareMainThreadID() }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try await Task.detached {
+            _ = try bridge.profile(frequencyHz: 20, durationMs: 100, bufferSizeKb: 2048, to: url).get()
+            let bytes = try Data(contentsOf: url)
+            XCTAssertNotNil(bytes.range(of: Data("Main Thread".utf8)))
+        }.value
+        #endif
+    }
+
+    func testAttachmentReturnedAfterCancellationIsDeleted() async throws {
+        let started = expectation(description: "worker started")
+        let finish = DispatchSemaphore(value: 0)
+        defer { finish.signal() }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fileManager = ProfileFileManager(directory: directory)
+        let bridge = ProfileBridgeStub { _, _, _, url in
+            XCTAssertEqual(url.deletingLastPathComponent().path, directory.path)
+            started.fulfill()
+            finish.wait()
+            do { try Data("late result".utf8).write(to: url) } catch { return .failure(CommandError(message: "fixture could not be written")) }
+            return .success(StackProfileSummary(native: capture_stack_profile_summary()))
+        }
+        let command = StackProfileCommand(fileManager: fileManager, makeBridge: { bridge }).make()
+        let task = Task { await command.handler(arguments) }
+        await fulfillment(of: [started], timeout: 5)
+        task.cancel()
+        finish.signal()
+        guard case let .failure(error) = await task.value else {
+            return XCTFail("expected cancellation")
+        }
+        XCTAssertEqual(error.message, "cancelled")
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+        XCTAssertEqual(fileManager.removals, 1)
+    }
+
     func testSummarySeparatesMissingUserContextFromFailedSamples() {
         var native = capture_stack_profile_summary()
         native.failed_samples = 2
@@ -75,7 +161,7 @@ final class StackProfileCommandTests: XCTestCase {
         }
     }
 
-    func testProfileAndSnapshotShareTheSlotUntilCancelledWorkerFinishes() async {
+    func testProfilesShareTheSlotUntilCancelledWorkerFinishes() async {
         let started = expectation(description: "profile started")
         let cancelled = expectation(description: "profile cancelled")
         let finish = DispatchSemaphore(value: 0)
@@ -90,10 +176,6 @@ final class StackProfileCommandTests: XCTestCase {
             XCTFail("busy profile must reject before bridge creation")
             return bridge
         }).make()
-        let blockedSnapshot = StackSnapshotCommand(makeBridge: {
-            XCTFail("busy snapshot must reject before bridge creation")
-            return StackCaptureBridge()
-        }).make()
         let task = Task { await profile.handler(arguments) }
         await fulfillment(of: [started], timeout: 5)
         for cancel in [false, true] {
@@ -101,16 +183,12 @@ final class StackProfileCommandTests: XCTestCase {
                 task.cancel()
                 await fulfillment(of: [cancelled], timeout: 5)
             }
-            let profileResult = await blockedProfile.handler(arguments)
-            let snapshotResult = await blockedSnapshot.handler(["buffer_size_kb": .uint64(256)])
-            for result in [profileResult, snapshotResult] {
-                guard case let .failure(error) = result else {
-                    finish.signal()
-                    _ = await task.value
-                    return XCTFail("expected busy rejection")
-                }
-                XCTAssertEqual(error.code, CommandError.alreadyExecuting.code)
+            guard case let .failure(error) = await blockedProfile.handler(arguments) else {
+                finish.signal()
+                _ = await task.value
+                return XCTFail("expected busy rejection")
             }
+            XCTAssertEqual(error.code, CommandError.alreadyExecuting.code)
         }
         finish.signal()
         guard case let .failure(error) = await task.value else {
@@ -118,8 +196,10 @@ final class StackProfileCommandTests: XCTestCase {
         }
         XCTAssertEqual(error.message, "cancelled")
         // Use a fresh nonblocking bridge to verify the shared slot was released.
-        let released = StackSnapshotCommand(makeBridge: { ProfileSnapshotFailure() }).make()
-        guard case let .failure(nextError) = await released.handler(["buffer_size_kb": .uint64(256)]) else {
+        let released = StackProfileCommand(makeBridge: { ProfileBridgeStub { _, _, _, _ in
+            .failure(CommandError(message: "released"))
+        } }).make()
+        guard case let .failure(nextError) = await released.handler(arguments) else {
             return XCTFail("expected fixture result")
         }
         XCTAssertEqual(nextError.message, "released")
@@ -141,14 +221,19 @@ final class StackProfileCommandTests: XCTestCase {
     }
 
     func testPeriodicAttachmentContainsMultipleSamplesAndSummary() async throws {
+        let builtin = StackProfileCommand().builtin
+        let registry = CommandRegistry(builtins: [builtin])
+        let outcome = await registry.execute(
+            key: builtin.command.key, arguments: arguments, builtinType: builtin.type
+        )
         #if !arch(arm64)
-        let result = await StackProfileCommand().make().handler(arguments)
+        let result = outcome
         guard case let .failure(error) = result else {
             return XCTFail("expected unsupported architecture")
         }
         XCTAssertEqual(error.message, "unsupported")
         #else
-        let result = try await StackProfileCommand().make().handler(arguments).get()
+        let result = try outcome.get()
         let attachment = try XCTUnwrap(result.attachment)
         defer { attachment.discardOwnedFile() }
         let url = try XCTUnwrap(attachment.fileURL)
@@ -188,9 +273,19 @@ private final class ProfileBridgeStub: StackProfileBridging, @unchecked Sendable
     func cancel() { onCancel() }
 }
 
-private final class ProfileSnapshotFailure: StackSnapshotBridging, @unchecked Sendable {
-    func capture(bufferSizeKb: UInt32, to url: URL) -> Result<StackSnapshotSummary, CommandError> {
-        .failure(CommandError(message: "released"))
+private final class ProfileFileManager: FileManager, @unchecked Sendable {
+    private let directory: URL
+    private(set) var removals = 0
+
+    init(directory: URL) {
+        self.directory = directory
+        super.init()
     }
-    func cancel() {}
+
+    override var temporaryDirectory: URL { directory }
+
+    override func removeItem(at url: URL) throws {
+        removals += 1
+        try super.removeItem(at: url)
+    }
 }

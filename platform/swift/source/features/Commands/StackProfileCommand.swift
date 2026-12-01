@@ -8,7 +8,7 @@
 import Foundation
 
 struct StackProfileCommand: Sendable {
-    static let key = "ios_stack_profile"
+    static let type = BuiltinCommandType.stackSamplingTrace
     private let makeBridge: @Sendable () -> any StackProfileBridging
     private let execution: StackCaptureCommand
 
@@ -20,8 +20,12 @@ struct StackProfileCommand: Sendable {
         self.execution = StackCaptureCommand(fileManager: fileManager)
     }
 
+    var builtin: CommandRegistry.Builtin {
+        .init(type: Self.type.rawValue, command: make(), artifactType: Self.type.key)
+    }
+
     func make() -> Command {
-        Command(key: Self.key) { arguments in
+        Command(key: Self.type.key) { arguments in
             guard arguments.count == 3,
                   let frequencyHz = StackCaptureCommand.positiveUInt32(arguments["frequency_hz"]),
                   frequencyHz <= 1_000_000_000,

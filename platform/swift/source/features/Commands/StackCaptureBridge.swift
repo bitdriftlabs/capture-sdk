@@ -8,34 +8,10 @@
 internal import CaptureLoggerBridge
 import Foundation
 
-protocol StackSnapshotBridging: StackCaptureCancelling {
-    func capture(bufferSizeKb: UInt32, to url: URL) -> Result<StackSnapshotSummary, CommandError>
-    func cancel()
-}
-
-struct StackSnapshotSummary: Sendable {
-    let capturedThreads: Int
-    let failedThreads: Int
-    let truncatedThreads: Int
-    let skippedThreads: Int
-    let noUserContextThreads: Int
-
-    var context: [String: String] {
-        [
-            "capture": "snapshot", "unwinder": "arm64_frame_pointer",
-            "captured_threads": String(capturedThreads),
-            "failed_threads": String(failedThreads),
-            "truncated_threads": String(truncatedThreads),
-            "skipped_threads": String(skippedThreads),
-            "no_user_context_threads": String(noUserContextThreads),
-        ]
-    }
-}
-
 // Capture and cancellation retain this owner. The cancellation handle is released only after
 // both operations finish. Main-thread identity is shared across requests and read at export time.
-final class StackCaptureBridge: StackSnapshotBridging, StackProfileBridging, @unchecked Sendable {
-    private let pointer = capture_stack_snapshot_bridge_create()
+final class StackCaptureBridge: StackProfileBridging, @unchecked Sendable {
+    private let pointer = capture_stack_bridge_create()
 
     // Schedule registration at SDK startup without waiting for the main queue. Rust reads the
     // shared identity after capture, so requests created before registration can still use it.
@@ -55,23 +31,6 @@ final class StackCaptureBridge: StackSnapshotBridging, StackProfileBridging, @un
         }
     }
 
-    func capture(bufferSizeKb: UInt32, to url: URL) -> Result<StackSnapshotSummary, CommandError> {
-        var summary = capture_stack_snapshot_summary()
-        let status = url.path.withCString {
-            capture_stack_snapshot(bufferSizeKb, $0, pointer, &summary)
-        }
-        guard status == 0 else {
-            return .failure(Self.error(status))
-        }
-        return .success(StackSnapshotSummary(
-            capturedThreads: summary.captured_threads,
-            failedThreads: summary.failed_threads,
-            truncatedThreads: summary.truncated_threads,
-            skippedThreads: summary.skipped_threads,
-            noUserContextThreads: summary.no_user_context_threads
-        ))
-    }
-
     func profile(frequencyHz: UInt32, durationMs: UInt32, bufferSizeKb: UInt32, to url: URL)
     -> Result<StackProfileSummary, CommandError> {
         var summary = capture_stack_profile_summary()
@@ -85,11 +44,11 @@ final class StackCaptureBridge: StackSnapshotBridging, StackProfileBridging, @un
     }
 
     func cancel() {
-        capture_stack_snapshot_bridge_cancel(pointer)
+        capture_stack_bridge_cancel(pointer)
     }
 
     deinit {
-        capture_stack_snapshot_bridge_release(pointer)
+        capture_stack_bridge_release(pointer)
     }
 
     private static func error(_ status: Int32) -> CommandError {

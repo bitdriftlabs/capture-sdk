@@ -127,14 +127,6 @@ impl ImageSession {
     });
   }
 
-  pub(super) fn survey(mut visit: impl FnMut(Result<Image, ImageError>)) {
-    Self::register();
-    let images: Vec<_> = CACHE.lock().active.values().cloned().collect();
-    for image in images {
-      visit(image);
-    }
-  }
-
   pub(super) fn start(capacity: usize) -> Result<Self, CaptureError> {
     Self::register();
     CACHE.lock().begin(capacity)?;

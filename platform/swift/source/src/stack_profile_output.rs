@@ -4,13 +4,13 @@
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
-use profiler::{CancellationToken, Profile, Snapshot, write_profile, write_snapshot};
+use profiler::{CancellationToken, Profile, write_profile};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter};
 use std::path::Path;
 
 #[cfg(test)]
-#[path = "./stack_snapshot_output_test.rs"]
+#[path = "./stack_profile_output_test.rs"]
 mod tests;
 
 //
@@ -21,18 +21,6 @@ mod tests;
 pub enum ExportError {
   Cancelled,
   Io,
-}
-
-/// Creates a new, exclusively owned attachment. Any failed or cancelled export removes its partial
-/// file. Existing paths are never overwritten or deleted.
-pub fn write_attachment(
-  snapshot: &Snapshot,
-  path: &Path,
-  cancellation: &CancellationToken,
-) -> Result<(), ExportError> {
-  write_file(path, cancellation, |output| {
-    write_snapshot(snapshot, output, cancellation)
-  })
 }
 
 fn write_file(
@@ -62,6 +50,8 @@ fn write_file(
   Ok(())
 }
 
+/// Creates a new, exclusively owned attachment and removes partial files on failure or
+/// cancellation.
 pub fn write_profile_attachment(
   profile: &Profile,
   path: &Path,

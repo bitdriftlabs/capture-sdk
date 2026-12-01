@@ -35,9 +35,9 @@ final class CommandRegistryTests: XCTestCase {
 
         let builtinResult = await registry.execute(key: "stack_sampling_trace", arguments: [:], builtinType: 3)
         guard case let .failure(error) = builtinResult else {
-            return XCTFail("expected native stack stub failure")
+            return XCTFail("expected invalid arguments")
         }
-        XCTAssertEqual(error.message, "not implemented")
+        XCTAssertEqual(error.code, CommandError.invalidArguments().code)
     }
 
     func testScreenshotValidatesArgumentsAndUnavailableProvider() async {
