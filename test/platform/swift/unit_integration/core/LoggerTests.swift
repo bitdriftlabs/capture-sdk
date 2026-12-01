@@ -87,6 +87,64 @@ final class LoggerTests: XCTestCase {
         withExtendedLifetime(logger) {}
     }
 
+    func testSelectedBuiltinsAreNotRegisteredOrReportedAsFailures() async throws {
+        let bridge = MockLoggerBridging()
+        bridge.rejectedBuiltinTypes = [BuiltinCommandType.takeScreenshot.rawValue, BuiltinCommandType.fileSize.rawValue]
+        var configuration = Configuration.testConfiguration
+        configuration.disabledBuiltinCommands = [.takeScreenshot, .fileDelete, .dumpDeviceBuffer, .heapProfileTrace, .systemTrace]
+        let logger = try Logger.testLogger(
+            configuration: configuration,
+            loggerBridgingFactoryProvider: MockLoggerBridgingFactory(logger: bridge)
+        )
+
+        let disabledTypes = Set(configuration.disabledBuiltinCommands.map(\.rawValue))
+        XCTAssertTrue(Set(bridge.builtinRegistrationAttempts).isDisjoint(with: disabledTypes))
+        XCTAssertTrue(bridge.builtinRegistrationAttempts.contains(BuiltinCommandType.fileSize.rawValue))
+        XCTAssertEqual(
+            bridge.startLog.load()?.0.first(where: { $0.key == "_failed_builtin_commands" })?.data as? String,
+            BuiltinCommandType.fileSize.key
+        )
+        let result = await logger.commandRegistry.execute(
+            key: BuiltinCommandType.takeScreenshot.key,
+            arguments: [:],
+            builtinType: BuiltinCommandType.takeScreenshot.rawValue
+        )
+        guard case let .failure(error) = result else {
+            return XCTFail("Expected the disabled built-in to be absent from the registry")
+        }
+        XCTAssertEqual(error, .notFound)
+        withExtendedLifetime(logger) {}
+    }
+
+    func testDisablingAllPlatformBuiltinsStillRegistersCustomCommands() async throws {
+        let bridge = MockLoggerBridging()
+        var configuration = Configuration.testConfiguration
+        configuration.disabledBuiltinCommands = Set(BuiltinCommandType.allCases)
+        let screenshotKey = BuiltinCommandType.takeScreenshot.key
+        let logger = try Logger.testLogger(
+            commands: [Command(key: screenshotKey) { _ in .success(CommandResult()) }],
+            configuration: configuration,
+            loggerBridgingFactoryProvider: MockLoggerBridgingFactory(logger: bridge)
+        )
+
+        XCTAssertTrue(bridge.builtinRegistrationAttempts.isEmpty)
+        XCTAssertEqual(bridge.commandRegistrationEvents, ["register:take_screenshot", "start"])
+        XCTAssertNil(bridge.startLog.load()?.0.first(where: { $0.key == "_failed_builtin_commands" }))
+        _ = try await logger.executeCommand(key: screenshotKey, arguments: [:]).get()
+        withExtendedLifetime(logger) {}
+    }
+
+    func testObjectiveCConfigurationCanDisableBuiltinCommands() {
+        let configuration = CAPConfiguration(enableFatalIssueReporting: false, enableURLSessionIntegration: false)
+        XCTAssertTrue(configuration.underlyingConfig.disabledBuiltinCommands.isEmpty)
+
+        configuration.disableBuiltinCommand(.takeScreenshot)
+        configuration.disableBuiltinCommand(.fileDelete)
+        configuration.disableBuiltinCommand(.takeScreenshot)
+
+        XCTAssertEqual(configuration.underlyingConfig.disabledBuiltinCommands, [.takeScreenshot, .fileDelete])
+    }
+
     func testRegisteringCommandBeforeLoggerStartsReturnsNil() async {
         Logger.resetShared()
         defer { Logger.resetShared() }

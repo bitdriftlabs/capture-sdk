@@ -427,7 +427,7 @@ internal class LoggerImpl(
         // Capture logger.
         appExitLogger.installAppExitLogger()
 
-        refusedBuiltinCommands = builtinCommandsInstaller.install(this.loggerId)
+        refusedBuiltinCommands = builtinCommandsInstaller.install(this.loggerId, configuration.disabledBuiltinCommands)
 
         CaptureJniLibrary.startLogger(this.loggerId)
 

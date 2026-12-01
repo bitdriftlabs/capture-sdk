@@ -13,6 +13,7 @@ import com.nhaarman.mockitokotlin2.mock
 import com.nhaarman.mockitokotlin2.times
 import com.nhaarman.mockitokotlin2.verify
 import com.nhaarman.mockitokotlin2.whenever
+import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.providers.session.SessionConfiguration
 import io.bitdrift.capture.providers.session.SessionStrategy
 import io.bitdrift.capture.reports.profiling.CrashProfilingMode
@@ -48,6 +49,15 @@ class ConfigurationTest {
         Assertions.assertThat(original.copy(crashProfilingMode = CrashProfilingMode.AUTOMATIC)).isNotEqualTo(original)
         val (_, _, _, _, mode) = original
         Assertions.assertThat(mode).isEqualTo(CrashProfilingMode.MANUAL)
+    }
+
+    @Test
+    fun disabledBuiltinCommandsDefaultToEmptyAndArePreservedByCopy() {
+        val disabled = setOf(BuiltinCommandType.TAKE_SCREENSHOT)
+        val configuration = Configuration(disabledBuiltinCommands = disabled)
+
+        Assertions.assertThat(Configuration().disabledBuiltinCommands).isEmpty()
+        Assertions.assertThat(configuration.copy(sleepMode = SleepMode.ENABLED).disabledBuiltinCommands).isEqualTo(disabled)
     }
 
     @Test
