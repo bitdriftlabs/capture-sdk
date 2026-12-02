@@ -96,6 +96,8 @@ export interface BrowserOptions {
   apiKey: string;
   /** Preview transport endpoint; omitted until the backend WebSocket route is available. */
   webSocketUrl?: string;
+  /** Advertise config version 49 for direct command testing on upstream MUX. Use with browser-compatible workflows. */
+  experimentalDirectCommands?: boolean;
   /** Same-origin URL of the SDK regex worker for pages with restrictive CSP. */
   regexWorkerUrl?: string;
   sessionConfiguration?: BrowserSessionConfiguration;

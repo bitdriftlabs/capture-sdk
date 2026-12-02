@@ -514,6 +514,32 @@ it('streams debug transition counts without executing actions from the debug wor
 });
 
 describe('WF-01/BUF-05/NET-04/ID-02/ID-03/LOG-05 SDK transport integration', () => {
+  it('advertises the upstream direct-command version when opted in', async () => {
+    const { sockets } = installBrowserGlobals();
+    const sdk = await initialize({
+      appId: `direct-commands-${crypto.randomUUID()}`,
+      endpoint: 'https://example.test',
+      webSocketUrl: 'wss://example.test/v1/mux/ws',
+      apiKey: 'test-key',
+      experimentalDirectCommands: true,
+    });
+    try {
+      const socket = sockets[0];
+      socket.open();
+      const { requestType } = fromBinary(Api.ApiRequestSchema, socket.sent[0]);
+      if (requestType.case !== 'handshake')
+        throw new Error('missing handshake');
+      expect(
+        requestType.value.staticDeviceMetadata.config_version?.dataType,
+      ).toEqual({
+        case: 'stringData',
+        value: '49',
+      });
+    } finally {
+      await sdk.shutdown();
+    }
+  });
+
   it('applies a server workflow, captures its log, and removes the upload only after ACK', async () => {
     const { local, listeners, sockets } = installBrowserGlobals();
     const options = {
