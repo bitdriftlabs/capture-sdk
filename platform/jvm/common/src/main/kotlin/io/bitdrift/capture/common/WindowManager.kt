@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
+// https://polyformproject.org/licenses/strict/1.0.0
 
 package io.bitdrift.capture.common
 
@@ -27,7 +27,7 @@ class WindowManager(
         Class.forName("android.view.WindowManagerGlobal")
     }
 
-    override fun getBottomMostRootView(): View? = getAllRootViews().firstOrNull()
+    override fun getTopMostVisibleRootView(): View? = getAllRootViews().lastOrNull { it.isShown && it.width > 0 && it.height > 0 }
 
     private val windowManagerGlobal: Any? by lazy(LazyThreadSafetyMode.NONE) {
         global.getDeclaredMethod("getInstance").invoke(null)

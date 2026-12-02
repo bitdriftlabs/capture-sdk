@@ -55,6 +55,7 @@ sh_test(
     srcs = ["ci/check_ios_xcframework_archive_members.sh"],
     data = [":ios_xcframework_for_distribution"],
     tags = ["macos_only"],
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 pkg_zip(
@@ -74,6 +75,17 @@ pkg_zip(
     out = "Capture.doccarchive.ios.zip",
     tags = ["local"],
     visibility = ["//visibility:public"],
+)
+
+sh_test(
+    name = "ios_distribution_license_test",
+    srcs = ["ci/check_ios_distribution_license.sh"],
+    data = [
+        "LICENSE",
+        ":ios_dist",
+    ],
+    tags = ["macos_only"],
+    target_compatible_with = ["@platforms//os:macos"],
 )
 
 # Ideally it should live inside of platform/swift/source directory
@@ -101,7 +113,7 @@ framework_imports_extractor(
 filegroup(
     name = "license",
     srcs = [
-        "ci/LICENSE",
+        "LICENSE",
     ],
 )
 

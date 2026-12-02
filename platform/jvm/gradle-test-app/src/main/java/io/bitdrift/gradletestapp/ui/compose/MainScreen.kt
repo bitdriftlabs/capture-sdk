@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
+// https://polyformproject.org/licenses/strict/1.0.0
 
 package io.bitdrift.gradletestapp.ui.compose
 
@@ -48,6 +48,7 @@ import io.bitdrift.gradletestapp.data.model.ClearError
 import io.bitdrift.gradletestapp.data.model.ConfigAction
 import io.bitdrift.gradletestapp.data.model.DiagnosticsAction
 import io.bitdrift.gradletestapp.data.model.DiskPressureState
+import io.bitdrift.gradletestapp.data.model.ProfileExportState
 import io.bitdrift.gradletestapp.data.model.ProfilingState
 import io.bitdrift.gradletestapp.data.model.FeatureFlagsTestAction
 import io.bitdrift.gradletestapp.data.model.GlobalFieldAction
@@ -178,6 +179,7 @@ fun MainScreen(
                         StressTestsTabContent(
                             diskPressure = uiState.diskPressure,
                             profiling = uiState.profiling,
+                            profileExport = uiState.profileExport,
                             onAction = onAction,
                         )
 
@@ -428,6 +430,7 @@ private fun AppTerminationsTabContent(
 private fun StressTestsTabContent(
     diskPressure: DiskPressureState,
     profiling: ProfilingState,
+    profileExport: ProfileExportState,
     onAction: (AppAction) -> Unit,
 ) {
     StressTestScreen(
@@ -435,6 +438,7 @@ private fun StressTestsTabContent(
         onNavigateBack = {},
         diskPressure = diskPressure,
         profiling = profiling,
+        profileExport = profileExport,
     )
 }
 

@@ -3,13 +3,22 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
+// https://polyformproject.org/licenses/strict/1.0.0
 
 package io.bitdrift.capture.commands
 
 import io.bitdrift.capture.providers.Field
 
 internal interface ICommandBridge {
+    fun registerBuiltinCommand(
+        loggerId: Long,
+        commandType: Int,
+        key: String,
+        artifactType: String,
+        timeoutMs: Long,
+        dispatcher: ICommandDispatcher,
+    ): Boolean
+
     fun registerCommand(
         loggerId: Long,
         key: String,
@@ -25,14 +34,14 @@ internal interface ICommandBridge {
      * @param errorCode a [CommandErrorCode.wire] value, or null when the command succeeded.
      * @param errorMessage the failure detail; null when the command succeeded.
      * @param fields the result context on success, the error context on failure.
-     * @param attachmentContentType non-null exactly when [attachment] is.
+     * @param attachment the optional in-memory or file-backed attachment.
+     * @return whether Rust accepted ownership of the completion, including its file.
      */
     fun completeCommand(
         invocationId: Long,
         errorCode: String?,
         errorMessage: String?,
         fields: Array<Field>,
-        attachment: ByteArray?,
-        attachmentContentType: String?,
-    )
+        attachment: CommandAttachment?,
+    ): Boolean
 }

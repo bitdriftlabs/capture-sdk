@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
+// https://polyformproject.org/licenses/strict/1.0.0
 
 @_spi(ExperimentalAPI) @testable import Capture
 import CaptureMocks
@@ -51,6 +51,25 @@ final class LoggerTests: XCTestCase {
 
     private func commandDuplicateKeys(from bridge: MockLoggerBridging) -> String? {
         bridge.startLog.load()?.0.first(where: { $0.key == "_duplicated_commands" })?.data as? String
+    }
+
+    func testBuiltinRegistrationFailureDoesNotPreventLoggerStartup() async throws {
+        let bridge = MockLoggerBridging()
+        bridge.rejectedBuiltinTypes = [BuiltinCommandType.takeScreenshot.rawValue]
+        let logger = try Logger.testLogger(
+            commands: [Command(key: "app") { _ in .success(CommandResult()) }],
+            loggerBridgingFactoryProvider: MockLoggerBridgingFactory(logger: bridge)
+        )
+
+        XCTAssertEqual(bridge.builtinRegistrationAttempts, [BuiltinCommandType.takeScreenshot.rawValue, BuiltinCommandType.stackSamplingTrace.rawValue])
+        XCTAssertEqual(bridge.commandRegistrationEvents, ["register:app", "start"])
+        XCTAssertEqual(
+            bridge.startLog.load()?.0.first(where: { $0.key == "_failed_builtin_commands" })?.data as? String,
+            BuiltinCommandType.takeScreenshot.key
+        )
+        let result = await logger.executeCommand(key: "app", arguments: [:])
+        _ = try result.get()
+        withExtendedLifetime(logger) {}
     }
 
     func testRegisteringCommandBeforeLoggerStartsReturnsNil() async {

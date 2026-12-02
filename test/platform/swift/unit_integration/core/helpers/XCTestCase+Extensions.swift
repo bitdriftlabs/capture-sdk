@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
+// https://polyformproject.org/licenses/strict/1.0.0
 
 @testable import Capture
 import CapturePassable
@@ -206,4 +206,26 @@ public func XCTAssertEqual<T: Equatable>(
     } catch {
         XCTFail("Caught error while testing: \(error)", file: file, line: line)
     }
+}
+
+/// Assert two values are equal by first verifying their Equatable-ness and types.
+/// Why didn't they just make this _work by default in `XCTAssertEqual()`?_
+///
+/// - parameter lhs:  A value
+/// - parameter rhs:  Another value
+/// - parameter file: the source file path (for assertion failure attribution)
+/// - parameter line: the source line number
+public func AssertAnyEqual(_ lhs: Any, _ rhs: Any?, file: StaticString = #filePath, line: UInt = #line) {
+    func eq<LHSType: Equatable>(_ lhs: LHSType, _ rhs: Any?) {
+        guard let typedRhs = rhs as? LHSType else {
+            XCTFail("\(rhs ?? "(nil)") is not an instance of \(LHSType.self)", file: file, line: line)
+            return
+        }
+        XCTAssertEqual(lhs, typedRhs, file: file, line: line)
+    }
+    guard let lhs = lhs as? any Equatable else {
+        XCTFail("\(lhs) is not Equatable, not checking equality to \(rhs ?? "(nil)")", file: file, line: line)
+        return
+    }
+    eq(lhs, rhs)
 }

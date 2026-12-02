@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
+// https://polyformproject.org/licenses/strict/1.0.0
 
 @testable import Capture
 import CaptureLoggerBridge
@@ -103,6 +103,10 @@ extension MockCoreLogging: CoreLogging {
     public func registerCommand(key _: String, target _: AnyObject) {}
 
     public func unregisterCommand(key _: String) {}
+
+    public func registerBuiltinCommand(
+        type _: Int32, key _: String, artifactType _: String, timeoutMilliseconds _: Int64?, target _: AnyObject
+    ) -> Bool { true }
 
     public func startNewSession(sessionID _: String?) {}
 

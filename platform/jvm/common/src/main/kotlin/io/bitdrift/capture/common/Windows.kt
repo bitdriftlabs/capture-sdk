@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
+// https://polyformproject.org/licenses/strict/1.0.0
 
 /**
  * Adapted from https://github.com/square/curtains/releases/tag/v1.2.5
@@ -38,8 +38,10 @@ import kotlin.LazyThreadSafetyMode.NONE
  *
  * Note: this property is called [phoneWindow] because the only implementation of [Window] is
  * the internal class android.view.PhoneWindow.
+ *
+ * Public so the SDK's other modules can reach it; it is not part of the app-facing API.
  */
-internal val View.phoneWindow: Window?
+val View.phoneWindow: Window?
     get() {
         return WindowSpy.pullWindow(rootView)
     }
