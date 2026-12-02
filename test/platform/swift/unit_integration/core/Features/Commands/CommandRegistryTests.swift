@@ -6,9 +6,13 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 @_spi(ExperimentalAPI) @testable import Capture
+@testable import CaptureMocks
 import XCTest
 
 final class CommandRegistryTests: XCTestCase {
+    // Built-in wire IDs match workflow_command.proto: 2 = TAKE_SCREENSHOT, 3 = STACK_SAMPLING_TRACE,
+    // 12 = MEMORY_DUMP.
+    private let logger = MockCoreLogging()
     private var sut: CommandRegistry!
     private var bridge: CommandRegistrationRecorder!
     private var target: CommandsTarget!
@@ -17,6 +21,75 @@ final class CommandRegistryTests: XCTestCase {
         bridge = CommandRegistrationRecorder()
         sut = CommandRegistry(bridge: bridge)
         target = CommandsTarget(registry: sut)
+    }
+
+    func testBuiltinCannotBeShadowedOrUnregisteredByMatchingAppName() async throws {
+        let registry = CommandRegistry(
+            commands: [Command(key: "stack_sampling_trace") { _ in .success(CommandResult(context: ["app": "true"])) }],
+            builtins: makeBuiltins()
+        )
+        let appResult = await registry.execute(key: "stack_sampling_trace", arguments: [:])
+        XCTAssertEqual(try appResult.get().context, ["app": "true"])
+        let removed = await registry.unregister(key: "stack_sampling_trace")
+        XCTAssertTrue(removed)
+
+        let builtinResult = await registry.execute(key: "stack_sampling_trace", arguments: [:], builtinType: 3)
+        guard case let .failure(error) = builtinResult else {
+            return XCTFail("expected native stack stub failure")
+        }
+        XCTAssertEqual(error.message, "not implemented")
+    }
+
+    func testScreenshotValidatesArgumentsAndUnavailableProvider() async {
+        let registry = CommandRegistry(builtins: makeBuiltins())
+        let invalid = await registry.execute(key: "take_screenshot", arguments: ["extra": .bool(true)], builtinType: 2)
+        guard case let .failure(error) = invalid else { return XCTFail("expected invalid arguments") }
+        XCTAssertEqual(error.code, CommandError.invalidArguments().code)
+        let unavailable = await registry.execute(key: "take_screenshot", arguments: [:], builtinType: 2)
+        guard case let .failure(error) = unavailable else { return XCTFail("expected unavailable screenshot") }
+        XCTAssertEqual(error.message, "screenshot capture unavailable")
+    }
+
+    func testBuiltinsShareTheAppConcurrencyLimit() async throws {
+        let started = expectation(description: "app entered")
+        let gate = AsyncGate()
+        let registry = CommandRegistry(
+            commands: [Command(key: "app") { _ in
+                started.fulfill()
+                await gate.wait()
+                return .success(CommandResult())
+            }, ],
+            builtins: makeBuiltins(),
+            maxConcurrentExecutions: 1
+        )
+        async let appResult = registry.execute(key: "app", arguments: [:])
+        await fulfillment(of: [started])
+        let builtinResult = await registry.execute(key: "take_screenshot", arguments: [:], builtinType: 2)
+        guard case let .failure(error) = builtinResult else { return XCTFail("expected shared admission rejection") }
+        XCTAssertEqual(error.code, CommandError.maximumConcurrency.code)
+        whenOpeningGate(gate)
+        _ = try await appResult.get()
+    }
+
+    func testMemoryDumpIsABuiltinWithItsArtifactType() async {
+        let builtin = makeBuiltins().first { $0.type == 12 }
+        XCTAssertEqual(builtin?.command.key, "memory_dump")
+        XCTAssertEqual(builtin?.artifactType, "memory_dump")
+        XCTAssertEqual(builtin?.timeoutMilliseconds, 15_000)
+
+        let registry = CommandRegistry(builtins: makeBuiltins(memoryDumpEnabled: false))
+        let result = await registry.execute(key: "memory_dump", arguments: [:], builtinType: 12)
+        guard case let .failure(error) = result else { return XCTFail("expected the disabled memory dump") }
+        XCTAssertTrue(error.message.hasPrefix("Memory dump is disabled: Enable "))
+    }
+
+    func testFileFactoryPreservesDataApiWithoutReadingTheFile() {
+        let bytes = Data([1, 2, 3])
+        XCTAssertEqual(CommandAttachment(data: bytes, mimeType: "application/octet-stream").data, bytes)
+        let url = URL(fileURLWithPath: ".tmp/missing-command-file", relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
+        let attachment = CommandAttachment.file(url: url, mimeType: "application/octet-stream")
+        XCTAssertEqual(attachment.data, Data())
+        XCTAssertEqual(attachment.fileURL, url.standardizedFileURL)
     }
 
     func testRegisteringCommandExecutesHandlerWithNamedArguments() async throws {
@@ -240,7 +313,7 @@ final class CommandRegistryTests: XCTestCase {
 
         let result = await registry.execute(key: "overflow", arguments: [:])
 
-        thenResultFails(result, title: "Maximum command concurrency reached")
+        thenResultFails(result, message: "Maximum command concurrency reached")
         whenOpeningGate(allowExecutionsToFinish)
         for execution in activeExecutions {
             try thenResultIsSuccess(await execution.value)
@@ -264,7 +337,7 @@ final class CommandRegistryTests: XCTestCase {
 
         thenResultFails(
             await registry.execute(key: "second", arguments: [:]),
-            title: "Maximum command concurrency reached"
+            message: "Maximum command concurrency reached"
         )
         whenOpeningGate(allowExecutionToFinish)
         try thenResultIsSuccess(await activeExecution)
@@ -273,6 +346,11 @@ final class CommandRegistryTests: XCTestCase {
 }
 
 private extension CommandRegistryTests {
+    func makeBuiltins(memoryDumpEnabled: Bool = true) -> [CommandRegistry.Builtin] {
+        logger.mockRuntimeVariable(.memoryDumpEnabled, with: memoryDumpEnabled)
+        return BuiltinCommands.make(screenshot: nil, memoryDump: MemoryDumpCommand(logger: logger))
+    }
+
     @discardableResult
     func givenRegisteredCommand(key: String, handler: @escaping CommandHandler) async -> CommandHandle {
         await sut.register(key: key, handler: handler, target: target)
@@ -319,11 +397,11 @@ private extension CommandRegistryTests {
         XCTAssertEqual(result, .failure(.alreadyExecuting))
     }
 
-    func thenResultFails(_ result: Result<CommandResult, CommandError>, title: String) {
+    func thenResultFails(_ result: Result<CommandResult, CommandError>, message: String) {
         guard case let .failure(error) = result else {
             return XCTFail("Expected command failure")
         }
-        XCTAssertEqual(error.title, title)
+        XCTAssertEqual(error.message, message)
     }
 
     func thenMaximumConcurrentExecutionsIs(_ value: LockedValue<Int>, expected: Int) {

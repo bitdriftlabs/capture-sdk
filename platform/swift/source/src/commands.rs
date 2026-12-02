@@ -5,7 +5,13 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-use crate::ffi::{append_array_value, make_nsstring, nsstring_into_string, set_dictionary_value};
+use crate::ffi::{
+  append_array_value,
+  make_nsdata,
+  make_nsstring,
+  nsstring_into_string,
+  set_dictionary_value,
+};
 use anyhow::{Result, anyhow};
 use bd_artifact_upload::UploadSource;
 use bd_logger::{
@@ -13,6 +19,7 @@ use bd_logger::{
   CommandError,
   CommandInvocation,
   CommandResult,
+  CommandResultGuard,
   RegisteredCommandHandler,
 };
 use bd_proto::protos::logging::payload::Data;
@@ -22,13 +29,13 @@ use objc::runtime::Object;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::hash::BuildHasher;
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock};
 use tokio::sync::oneshot;
 
 #[cfg(test)]
 #[path = "./commands_test.rs"]
-mod commands_test;
+pub(crate) mod commands_test;
 
 const ARGUMENT_NAME_KEY: &str = "name";
 const ARGUMENT_TYPE_KEY: &str = "type";
@@ -42,7 +49,7 @@ const ARGUMENT_TYPE_INT64: usize = 4;
 const ARGUMENT_TYPE_BOOL: usize = 5;
 
 static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
-static COMPLETIONS: LazyLock<Mutex<HashMap<u64, oneshot::Sender<CommandResult>>>> =
+static COMPLETIONS: LazyLock<Mutex<HashMap<u64, oneshot::Sender<CommandResultGuard>>>> =
   LazyLock::new(Mutex::default);
 
 #[allow(clippy::non_send_fields_in_send_ty)]
@@ -140,30 +147,22 @@ impl RegisteredCommandHandler for Target {
       },
       |result| {
         pending_request.armed = false;
-        result
+        result.into_inner()
       },
     )
   }
 }
 
-pub fn register(logger: &bd_logger::LoggerHandle, key: String, target: *mut Object) {
-  logger.register_command_handler(key, Arc::new(Target::new(target)));
-}
-
-pub fn unregister(logger: &bd_logger::LoggerHandle, key: &str) {
-  let _ = logger.unregister_command_handler(key);
-}
-
-pub fn take_completion(request_id: u64) -> Option<oneshot::Sender<CommandResult>> {
+pub fn take_completion(request_id: u64) -> Option<oneshot::Sender<CommandResultGuard>> {
   COMPLETIONS.lock().remove(&request_id)
 }
 
 pub fn complete_taken(
   request_id: u64,
-  sender: oneshot::Sender<CommandResult>,
+  sender: oneshot::Sender<CommandResultGuard>,
   result: CommandResult,
 ) {
-  if sender.send(result).is_err() {
+  if sender.send(CommandResultGuard::new(result)).is_err() {
     log::debug!("command {request_id} completed after its caller stopped waiting");
   }
 }
@@ -171,7 +170,7 @@ pub fn complete_taken(
 pub fn result_from_platform_completion<S: BuildHasher>(
   succeeded: bool,
   context: &HashMap<String, String, S>,
-  attachment: Option<Vec<u8>>,
+  attachment: Option<UploadSource>,
   attachment_mime_type: Option<String>,
   error_code: Option<&str>,
   error_message: Option<String>,
@@ -179,8 +178,8 @@ pub fn result_from_platform_completion<S: BuildHasher>(
   if succeeded {
     let attachment = attachment
       .zip(attachment_mime_type)
-      .map(|(bytes, content_type)| CommandAttachment {
-        source: UploadSource::Bytes(bytes),
+      .map(|(source, content_type)| CommandAttachment {
+        source,
         content_type: Some(content_type),
       });
     CommandResult::Completed {
@@ -241,7 +240,7 @@ fn make_command_argument(name: &str, argument_type: usize, value: &StrongPtr) ->
 fn make_argument_value(data_type: &Data_type) -> Result<(usize, StrongPtr)> {
   match data_type {
     Data_type::StringData(value) => Ok((ARGUMENT_TYPE_STRING, make_nsstring(value)?)),
-    Data_type::BinaryData(value) => Ok((ARGUMENT_TYPE_BINARY, data_from_bytes(&value.payload))),
+    Data_type::BinaryData(value) => Ok((ARGUMENT_TYPE_BINARY, make_nsdata(&value.payload))),
     Data_type::IntData(value) => Ok((ARGUMENT_TYPE_UINT64, number_with_unsigned_long_long(*value))),
     Data_type::DoubleData(value) => Ok((ARGUMENT_TYPE_DOUBLE, number_with_double(*value))),
     Data_type::SintData(value) => Ok((ARGUMENT_TYPE_INT64, number_with_long_long(*value))),
@@ -249,12 +248,6 @@ fn make_argument_value(data_type: &Data_type) -> Result<(usize, StrongPtr)> {
     Data_type::MapData(_) | Data_type::ArrayData(_) => {
       Err(anyhow!("nested command argument values are unsupported"))
     },
-  }
-}
-
-fn data_from_bytes(bytes: &[u8]) -> StrongPtr {
-  unsafe {
-    StrongPtr::retain(msg_send![class!(NSData), dataWithBytes: bytes.as_ptr() length: bytes.len()])
   }
 }
 

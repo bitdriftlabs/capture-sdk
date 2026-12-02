@@ -122,15 +122,13 @@ void capture_write_session_replay_screen_log(
     double duration_s
 );
 
-/*
- * Completes an in-flight remote device-command screenshot request.
- *
- * @param request_id the opaque ID supplied to SessionReplayTarget.
- * @param screenshot JPEG bytes, or null when the screenshot could not be captured.
- */
-void capture_complete_device_command_screenshot(
-    uint64_t request_id,
-    const NSData *_Nullable screenshot
+bool capture_register_builtin_command(
+    logger_id logger_id,
+    int32_t command_type,
+    const NSString *key,
+    const NSString *artifact_type,
+    int64_t timeout_ms,
+    id target
 );
 
 void capture_register_command(
@@ -144,14 +142,31 @@ void capture_unregister_command(
     const char *key
 );
 
-void capture_complete_command(
+bool capture_complete_command(
     uint64_t request_id,
     bool succeeded,
     const NSDictionary<NSString *, NSString *> *context,
     const NSData *_Nullable attachment,
+    const NSString *_Nullable attachment_path,
     const NSString *_Nullable attachment_mime_type,
     const NSString *_Nullable error_code,
     const NSString *_Nullable error_message
+);
+
+/*
+ * Runs the requested stages of a memory dump on the calling thread.
+ *
+ * @param stages a bitmask of the stages to run: 1 counters, 2 regions, 4 heap.
+ * @param heap_budget_ms the time the heap census may hold the malloc zone locks.
+ * @param heap_owners whether the heap census credits unnamed blocks to the objects holding them.
+ *
+ * @return a dictionary with `context` (string to string) and `attachment` (the JSON report), or
+ *         with `error` when the dump failed; nil on an unexpected failure.
+ */
+NSDictionary *_Nullable capture_memory_dump(
+    uint32_t stages,
+    uint64_t heap_budget_ms,
+    bool heap_owners
 );
 
 /*
