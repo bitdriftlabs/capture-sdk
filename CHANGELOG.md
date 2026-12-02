@@ -15,6 +15,7 @@
 - Web preview: Wait for queued workflow metric uploads with `flushMetrics()` before closing short-lived pages.
 - Web preview: Request temporary device codes and report live workflow debugger step counts.
 - Web preview: Configure an initial tab session ID and opt out of inactivity-based session rotation.
+- Web preview: Opt in to the upstream MUX configuration version required to test direct commands.
 
 **Changed**
 
