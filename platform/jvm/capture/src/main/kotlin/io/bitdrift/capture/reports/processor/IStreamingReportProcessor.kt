@@ -18,6 +18,14 @@ internal data class AnrReport(
     val appExitDescription: String?,
     val memoryPressureLevel: Int,
     val isFileSizeOptimizationEnabled: Boolean,
+    /** The exited process, from its exit record. */
+    val processId: Int,
+    /**
+     * The SDK's encoded crash-profile facts for the exited process, if available.
+     * Passed through unchanged, so array identity equality is sufficient.
+     */
+    @Suppress("ArrayInDataClass")
+    val crashProfileSource: ByteArray?,
 )
 
 /** Immutable input for persisting a JavaScript error report. */

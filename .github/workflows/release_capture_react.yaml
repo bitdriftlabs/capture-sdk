@@ -1,4 +1,4 @@
-name: Trigger capture-es (React Native) Release
+name: Trigger React Native Release
 on:
   workflow_call:
     inputs:
@@ -22,23 +22,24 @@ on:
         required: false
         type: boolean
         default: false
+permissions:
+  contents: read
+
 jobs:
-  release-capture-react:
-    if: ${{ !inputs.dry-run }}
+  verify:
     runs-on: ubuntu-latest
     steps:
-      - name: org-read-write-install token
-        id: org-read-write
-        uses: getsentry/action-github-app-token@d4b5da6c5e37703f8c3b3e43abb5705b46e159cc # v3.0
+      - uses: actions/checkout@v4
+      - name: Verify included shared-core config version
+        uses: ./.github/actions/verify-release-version
         with:
-          app_id: ${{ secrets.OPEN_CAPTURE_SDK_PRS_APP_ID }}
-          private_key: ${{ secrets.OPEN_CAPTURE_SDK_PRS_PRIVATE_KEY }}
-      - name: Trigger CI Job in capture-ios Repo
-        run: |
-          gh workflow run $WORKFLOW_ID \
-          --repo bitdriftlabs/capture-es \
-          --raw-field version=${{ inputs.version }}
-        env:
-          GH_TOKEN: ${{ steps.org-read-write.outputs.token }}
-          # "React Native Update Version" workflow id in the capture-es repo.
-          WORKFLOW_ID: 184625065 
+          version: ${{ inputs.version }}
+          ref: refs/tags/v${{ inputs.version }}
+
+  update-react-native:
+    if: ${{ !inputs.dry-run }}
+    needs: verify
+    uses: ./.github/workflows/react-native-update-capture-sdk-version.yaml
+    with:
+      version: ${{ inputs.version }}
+    secrets: inherit

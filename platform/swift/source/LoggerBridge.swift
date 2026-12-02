@@ -20,19 +20,23 @@ private let pumpRunLoop: @convention(c) () -> Void = {
 /// when the device is locked. Failing to set the protection policy on the directory will result
 /// in a nil logger.
 ///
-/// - parameter path: The path to be created and/or set to none protection
-func makeDirectoryAndDisableProtection(at path: String) throws {
-    let url = NSURL(fileURLWithPath: path)
+/// - parameter path:            The path to be created and/or set to none protection
+/// - parameter readProtection:  Reads the file protection class
+/// - parameter writeProtection: Sets the file protection class
+func makeDirectoryAndDisableProtection(
+    at path: String,
+    readProtection: (URL) throws -> URLFileProtection? = { try $0.resourceValues(forKeys: [.fileProtectionKey]).fileProtection },
+    writeProtection: (URL, URLFileProtection) throws -> Void = { try ($0 as NSURL).setResourceValue($1, forKey: .fileProtectionKey) }
+) throws {
+    let url = URL(fileURLWithPath: path, isDirectory: true)
     let manager = FileManager.default
     if !manager.fileExists(atPath: path) {
         try manager.createDirectory(atPath: path, withIntermediateDirectories: true)
     }
 
-    var fileProtection: AnyObject?
-    try url.getResourceValue(&fileProtection, forKey: .fileProtectionKey)
-    if let protection = fileProtection as? URLFileProtection, protection != .none {
+    if let protection = try readProtection(url), protection != .none {
         // Remove any restrictions from to the top level folder
-        try url.setResourceValue(URLFileProtection.none, forKey: .fileProtectionKey)
+        try writeProtection(url, .none)
     }
 
     // We now check if the buffers directory has the right permission, this might not be the case
@@ -40,22 +44,18 @@ func makeDirectoryAndDisableProtection(at path: String) throws {
     //
     // TODO(Fz): Having the `buffers` hardcoded here is not ideal and can come and bite us in the
     // future, we should remove this once newer sdk versions are widespread.
-    guard let buffers = url.appendingPathComponent("buffers", isDirectory: true),
-          manager.fileExists(atPath: buffers.path)
-    else {
-        return
-    }
+    let buffers = url.appendingPathComponent("buffers", isDirectory: true)
+    guard manager.fileExists(atPath: buffers.path) else { return }
 
     // Check if the buffers/ directory has the right permissions, otherwise we'll recursively
     // remove file restrictions (for legacy reasons)
-    let bufferAttributes = try buffers.resourceValues(forKeys: [.fileProtectionKey])
-    if bufferAttributes.fileProtection != URLFileProtection.none {
+    if try readProtection(buffers) != URLFileProtection.none {
         // Remove any restrictions from the top level buffers directory
-        try (buffers as NSURL).setResourceValue(URLFileProtection.none, forKey: .fileProtectionKey)
+        try writeProtection(buffers, .none)
 
         // Remove any restrictions for buffers/*
         for item in try manager.contentsOfDirectory(at: buffers, includingPropertiesForKeys: []) {
-            try (item as NSURL).setResourceValue(URLFileProtection.none, forKey: .fileProtectionKey)
+            try writeProtection(item, .none)
         }
     }
 }
@@ -193,6 +193,12 @@ final class LoggerBridge: LoggerBridging {
 
     func registerCommand(key: String, target: AnyObject) {
         capture_register_command(self.loggerID, key, target)
+    }
+
+    func registerBuiltinCommand(
+        type: Int32, key: String, artifactType: String, timeoutMilliseconds: Int64?, target: AnyObject
+    ) -> Bool {
+        capture_register_builtin_command(self.loggerID, type, key, artifactType, timeoutMilliseconds ?? 0, target)
     }
 
     func unregisterCommand(key: String) {

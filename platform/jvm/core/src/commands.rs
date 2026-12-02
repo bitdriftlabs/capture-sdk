@@ -17,6 +17,7 @@ use bd_logger::{
   CommandError,
   CommandInvocation,
   CommandResult,
+  CommandResultGuard,
   LogFields,
   RegisteredCommandHandler,
 };
@@ -32,11 +33,12 @@ use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use tokio::sync::oneshot;
 
 static COMMAND_DISPATCHER_DISPATCH: OnceLock<CachedMethod> = OnceLock::new();
+static COMMAND_DISPATCHER_CANCEL: OnceLock<CachedMethod> = OnceLock::new();
 static NEXT_INVOCATION_ID: AtomicU64 = AtomicU64::new(1);
-static PENDING_INVOCATIONS: LazyLock<Mutex<HashMap<u64, oneshot::Sender<CommandResult>>>> =
+static PENDING_INVOCATIONS: LazyLock<Mutex<HashMap<u64, oneshot::Sender<CommandResultGuard>>>> =
   LazyLock::new(Mutex::default);
 
-fn pending_invocations() -> MutexGuard<'static, HashMap<u64, oneshot::Sender<CommandResult>>> {
+fn pending_invocations() -> MutexGuard<'static, HashMap<u64, oneshot::Sender<CommandResultGuard>>> {
   PENDING_INVOCATIONS
     .lock()
     .unwrap_or_else(PoisonError::into_inner)
@@ -50,26 +52,53 @@ pub(crate) fn initialize(env: &mut JNIEnv<'_>) -> anyhow::Result<()> {
     "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[I[Ljava/lang/\
      Object;)V",
     &COMMAND_DISPATCHER_DISPATCH,
+  )?;
+  initialize_method_handle(
+    env,
+    "io/bitdrift/capture/commands/ICommandDispatcher",
+    "cancel",
+    "(J)V",
+    &COMMAND_DISPATCHER_CANCEL,
   )
 }
 
-pub(crate) fn take_invocation(invocation_id: u64) -> Option<oneshot::Sender<CommandResult>> {
+struct PendingInvocation<'a> {
+  invocation_id: u64,
+  dispatcher: &'a CommandDispatcherHandle,
+  armed: bool,
+}
+
+impl Drop for PendingInvocation<'_> {
+  fn drop(&mut self) {
+    if self.armed {
+      take_invocation(self.invocation_id);
+      if let Err(error) = self.dispatcher.cancel(self.invocation_id) {
+        log::debug!(
+          "failed to cancel command invocation {}: {error}",
+          self.invocation_id
+        );
+      }
+    }
+  }
+}
+
+pub(crate) fn take_invocation(invocation_id: u64) -> Option<oneshot::Sender<CommandResultGuard>> {
   pending_invocations().remove(&invocation_id)
 }
 
 pub(crate) fn complete_taken_invocation(
   invocation_id: u64,
-  sender: oneshot::Sender<CommandResult>,
+  sender: oneshot::Sender<CommandResultGuard>,
   result: CommandResult,
 ) {
-  if sender.send(result).is_err() {
+  if sender.send(CommandResultGuard::new(result)).is_err() {
     log::debug!("command invocation {invocation_id} completed after its caller stopped waiting");
   }
 }
 
 /// A successful result's attachment as reported by Kotlin.
 pub(crate) struct PlatformAttachment {
-  pub bytes: Vec<u8>,
+  pub source: bd_artifact_upload::UploadSource,
   pub content_type: String,
 }
 
@@ -80,7 +109,7 @@ pub(crate) fn completed_result(
   CommandResult::Completed {
     fields,
     attachment: attachment.map(|attachment| CommandAttachment {
-      source: bd_artifact_upload::UploadSource::Bytes(attachment.bytes),
+      source: attachment.source,
       content_type: Some(attachment.content_type),
     }),
   }
@@ -201,6 +230,23 @@ unsafe impl Send for CommandDispatcherHandle {}
 unsafe impl Sync for CommandDispatcherHandle {}
 
 impl CommandDispatcherHandle {
+  fn cancel(&self, invocation_id: u64) -> anyhow::Result<()> {
+    self.execute(|env, dispatcher| {
+      COMMAND_DISPATCHER_CANCEL
+        .get()
+        .ok_or(InvariantError::Invariant)?
+        .call_method(
+          env,
+          dispatcher,
+          ReturnType::Primitive(Primitive::Void),
+          &[jvalue {
+            j: invocation_id.cast_signed(),
+          }],
+        )
+        .map(|_| ())
+    })
+  }
+
   fn dispatch(
     &self,
     invocation_id: u64,
@@ -268,21 +314,31 @@ impl RegisteredCommandHandler for JniCommandHandler {
     let invocation_id = NEXT_INVOCATION_ID.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver) = oneshot::channel();
     pending_invocations().insert(invocation_id, sender);
+    let mut pending = PendingInvocation {
+      invocation_id,
+      dispatcher: &self.dispatcher,
+      armed: true,
+    };
 
     if let Err(error) = self
       .dispatcher
       .dispatch(invocation_id, &invocation, &arguments)
     {
-      pending_invocations().remove(&invocation_id);
       return failed_result(CommandError::Other(format!(
         "failed to dispatch command: {error}"
       )));
     }
 
-    receiver.await.unwrap_or_else(|_| {
-      failed_result(CommandError::Other(
-        "command handler stopped without a result".into(),
-      ))
-    })
+    receiver.await.map_or_else(
+      |_| {
+        failed_result(CommandError::Other(
+          "command handler stopped without a result".into(),
+        ))
+      },
+      |result| {
+        pending.armed = false;
+        result.into_inner()
+      },
+    )
   }
 }
