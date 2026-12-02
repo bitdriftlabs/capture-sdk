@@ -33,11 +33,13 @@ import io.bitdrift.capture.providers.Fields
 import io.bitdrift.capture.providers.session.SessionConfiguration
 import io.bitdrift.capture.providers.session.SessionStrategy
 import io.bitdrift.capture.reports.exitinfo.PreviousRunInfo
+import io.bitdrift.capture.reports.profiling.CrashProfileKind
 import io.bitdrift.capture.utils.BuildTypeChecker
 import io.bitdrift.capture.utils.DebugCustomerCallbackException
 import io.bitdrift.capture.utils.invokeCatchingOrThrowOnDebug
 import kotlinx.coroutines.CoroutineScope
 import okhttp3.HttpUrl
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
@@ -78,7 +80,11 @@ object Capture {
     internal const val LOG_TAG = "BitdriftCapture"
     private val default: AtomicReference<LoggerState> = AtomicReference(LoggerState.NotStarted)
 
-    internal val commandRegistry = CommandRegistry(CaptureJniLibrary)
+    // Shared by the registry, which runs command handlers on it, and the profiler, which reports
+    // results on it so they resume where the command runs.
+    private val commandDispatcher = CommandRegistry.defaultDispatcher()
+
+    internal val commandRegistry = CommandRegistry(CaptureJniLibrary, commandDispatcher)
 
     /**
      * Returns a handle to the underlying logger instance, if Capture has been started.
@@ -478,6 +484,41 @@ object Capture {
         }
 
         /**
+         * Imports a system-triggered crash profile without modifying, renaming, or deleting [file].
+         *
+         * Keep the original readable and unchanged until [completion], which runs on the main thread.
+         * Success means Capture has persisted an independent private copy, not that it matched a
+         * report or uploaded. Unmatched profiles are retried on the next startup. Other consumers
+         * may still need the original, so its owner coordinates deletion.
+         *
+         * Requires SDK initialization, crash profiling, fatal issue reporting, and the kind's runtime
+         * flag. Typically used with [io.bitdrift.capture.reports.profiling.CrashProfilingMode.MANUAL].
+         * This call does not configure Android triggers or register a result listener.
+         *
+         * @param file A completed, uncompressed Android profile.
+         * @param kind The trigger kind from the Android profiling result.
+         * @param completion Called after Capture stops reading the original, on success or failure.
+         */
+        @JvmStatic
+        @ExperimentalBitdriftApi
+        fun importCrashProfile(
+            file: File,
+            kind: CrashProfileKind,
+            completion: (CaptureResult<Unit>) -> Unit,
+        ) {
+            // Use the same callback thread for early failures and completed imports, without
+            // running caller code on the shared SDK executor that performs the import.
+            val logger = logger() as? LoggerImpl
+            if (logger == null) {
+                mainThreadHandler.run { completion(CaptureResult.Failure(SdkNotStartedError)) }
+            } else {
+                logger.importCrashProfile(file, kind) { result ->
+                    mainThreadHandler.run { completion(result) }
+                }
+            }
+        }
+
+        /**
          * Returns a snapshot of the previous app run status, or `null` if not available.
          *
          * Must be called after [start]. Returns `null` if the logger is not initialized.
@@ -515,10 +556,10 @@ object Capture {
          * a dedicated I/O thread pool and may block without affecting the application's own
          * dispatchers.
          *
-         * The SDK never cancels a running handler on its own. An invocation that outlives the
-         * execution timeout is reported as timed out while the handler runs to completion, whose
-         * result is then discarded. Unregistering or re-registering [key] likewise leaves a
-         * started invocation alone. To tie a command to a component, pass its scope as [owner].
+         * The SDK attempts cooperative cancellation when an invocation times out, its session changes,
+         * or its workflow resets. A non-cooperative handler can continue running; its late result is
+         * discarded and it keeps its concurrency slot until it exits. Unregistering or re-registering
+         * [key] leaves a started invocation alone. To tie a command to a component, pass its scope as [owner].
          *
          * @param key the unique key identifying the command. Registering a key that is already
          * registered replaces the handler used by future invocations.
@@ -528,9 +569,9 @@ object Capture {
          * registered it. Cancellation is cooperative: it reaches a handler at its next suspension
          * point, so a handler doing long blocking work should check `ensureActive()` periodically.
          * If it completes after its owner was cancelled, its result is discarded and the invocation
-         * is reported as cancelled; side effects it already performed are not undone. The owner takes
-         * effect when its job completes, which for a scope such as `viewModelScope` is only after
-         * the scope's own children have finished cancelling.
+         * is reported as cancelled; side effects it already performed are not undone. Cancellation
+         * takes effect when the owner begins cancelling, without waiting for its other children to
+         * finish. Normal owner completion also unregisters the command and cancels active invocations.
          * @param handler the suspending handler executing the command. It should do its work inline
          * rather than launching it in another scope: the SDK only limits, times out and reports what
          * the handler itself runs, and a launched job escapes all three. Arguments are read through
@@ -1001,6 +1042,8 @@ object Capture {
                         configuration = configuration,
                         sessionStrategy = sessionStrategy,
                         bridge = bridge,
+                        commandRegistry = commandRegistry,
+                        commandDispatcher = commandDispatcher,
                     )
                 }
 

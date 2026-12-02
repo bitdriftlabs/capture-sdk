@@ -48,6 +48,7 @@ import io.bitdrift.gradletestapp.data.model.ClearError
 import io.bitdrift.gradletestapp.data.model.ConfigAction
 import io.bitdrift.gradletestapp.data.model.DiagnosticsAction
 import io.bitdrift.gradletestapp.data.model.DiskPressureState
+import io.bitdrift.gradletestapp.data.model.ProfileExportState
 import io.bitdrift.gradletestapp.data.model.ProfilingState
 import io.bitdrift.gradletestapp.data.model.FeatureFlagsTestAction
 import io.bitdrift.gradletestapp.data.model.GlobalFieldAction
@@ -56,7 +57,6 @@ import io.bitdrift.gradletestapp.data.model.SessionAction
 import io.bitdrift.gradletestapp.init.SampleCommands
 import io.bitdrift.gradletestapp.ui.compose.components.AppTerminationsCard
 import io.bitdrift.gradletestapp.ui.compose.components.CommandsCard
-import io.bitdrift.gradletestapp.ui.compose.components.EntityIdCard
 import io.bitdrift.gradletestapp.ui.compose.components.FatalIssuesCard
 import io.bitdrift.gradletestapp.ui.compose.components.FeatureFlagsTestingCard
 import io.bitdrift.gradletestapp.ui.compose.components.GlobalFieldsCard
@@ -95,7 +95,6 @@ private enum class BottomNavTab(
 fun MainScreen(
     uiState: AppState,
     onAction: (AppAction) -> Unit,
-    currentEntityId: () -> String,
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
@@ -171,13 +170,13 @@ fun MainScreen(
                             uiState = uiState,
                             onAction = onAction,
                             context = context,
-                            currentEntityId = currentEntityId,
                         )
 
                     BottomNavTab.STRESS_TESTS ->
                         StressTestsTabContent(
                             diskPressure = uiState.diskPressure,
                             profiling = uiState.profiling,
+                            profileExport = uiState.profileExport,
                             onAction = onAction,
                         )
 
@@ -299,7 +298,6 @@ private fun SdkApisTabContent(
     uiState: AppState,
     onAction: (AppAction) -> Unit,
     context: android.content.Context,
-    currentEntityId: () -> String,
 ) {
     val toasterText =
         stringResource(
@@ -366,12 +364,6 @@ private fun SdkApisTabContent(
             )
         }
         item {
-            EntityIdCard(
-                entityIdValue = currentEntityId(),
-                onClearEntityId = { onAction(ConfigAction.ClearEntityId) },
-            )
-        }
-        item {
             TracingStatusCard(
                 currentIsTracingActive = { Logger.isTracingActive },
             )
@@ -428,6 +420,7 @@ private fun AppTerminationsTabContent(
 private fun StressTestsTabContent(
     diskPressure: DiskPressureState,
     profiling: ProfilingState,
+    profileExport: ProfileExportState,
     onAction: (AppAction) -> Unit,
 ) {
     StressTestScreen(
@@ -435,6 +428,7 @@ private fun StressTestsTabContent(
         onNavigateBack = {},
         diskPressure = diskPressure,
         profiling = profiling,
+        profileExport = profileExport,
     )
 }
 

@@ -71,6 +71,8 @@ internal class ClientAttributes(
         }
     }
 
+    internal val firstInstallTime: Long? get() = packageInfo?.firstInstallTime
+
     /**
      * Returns the OOTB snapshots needed before the logger can accept logs.
      *

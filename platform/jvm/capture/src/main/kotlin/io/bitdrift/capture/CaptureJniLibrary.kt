@@ -8,6 +8,7 @@
 package io.bitdrift.capture
 
 import io.bitdrift.capture.attributes.IClientAttributes
+import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.ICommandBridge
 import io.bitdrift.capture.commands.ICommandDispatcher
 import io.bitdrift.capture.error.IErrorReporter
@@ -281,11 +282,15 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
         duration: Double,
     )
 
-    /** Completes an in-flight remote device-command screenshot request. */
-    external fun completeDeviceCommandScreenshot(
-        requestId: Long,
-        screenshot: ByteArray?,
-    )
+    /** Registers an SDK-owned numeric built-in before logger startup. */
+    external override fun registerBuiltinCommand(
+        loggerId: Long,
+        commandType: Int,
+        key: String,
+        artifactType: String,
+        timeoutMs: Long,
+        dispatcher: ICommandDispatcher,
+    ): Boolean
 
     /**
      * Registers a platform handler for an application-defined command, replacing any handler
@@ -313,6 +318,23 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
         key: String,
     ): Boolean
 
+    override fun completeCommand(
+        invocationId: Long,
+        errorCode: String?,
+        errorMessage: String?,
+        fields: Array<Field>,
+        attachment: CommandAttachment?,
+    ): Boolean =
+        completeCommand(
+            invocationId = invocationId,
+            errorCode = errorCode,
+            errorMessage = errorMessage,
+            fields = fields,
+            attachment = attachment?.takeIf { it.file == null }?.bytes,
+            attachmentPath = attachment?.file?.path,
+            attachmentContentType = attachment?.contentType,
+        )
+
     /**
      * Completes an in-flight command invocation.
      *
@@ -322,17 +344,19 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
      * @param errorMessage the failure detail; null when the command succeeded.
      * @param fields the fields describing the command result.
      * @param attachment optional binary attachment for a successful result.
-     * @param attachmentContentType the MIME type of [attachment], e.g. `application/json`; null iff
-     * [attachment] is null.
+     * @param attachmentPath optional absolute file path, mutually exclusive with [attachment].
+     * @param attachmentContentType the MIME type; null iff both attachment sources are null.
+     * @return whether Rust accepted ownership of the result and any attachment file.
      */
-    external override fun completeCommand(
+    external fun completeCommand(
         invocationId: Long,
         errorCode: String?,
         errorMessage: String?,
         fields: Array<Field>,
         attachment: ByteArray?,
+        attachmentPath: String?,
         attachmentContentType: String?,
-    )
+    ): Boolean
 
     /**
      * Writes a resource utilization log.
@@ -493,6 +517,9 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
      * @param destinationPath Target file path to write the report
      * @param tempDirectoryPath Writable directory used to buffer the ANR trace while parsing
      * @param attributes Client attributes used for dynamic report metadata
+     * @param processId The exited process, used as the report's process ID
+     * @param crashProfileSource The SDK's saved source data for the exited process; attached only if it
+     * encodes source facts for [processId]
      */
     @Throws(IOException::class, IllegalArgumentException::class)
     external fun processAndPersistANR(
@@ -506,6 +533,37 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
         appExitDescription: String?,
         memoryPressureLevel: Int,
         isFileSizeOptimizationEnabled: Boolean,
+        processId: Int,
+        crashProfileSource: ByteArray?,
+    )
+
+    /**
+     * Encodes this process's facts, with a fresh run identity, as an opaque crash-profile source
+     * stored in the ANR source preference and JVM OutOfMemoryError reports.
+     *
+     * @return the encoded `CrashProfileSource`, or null if encoding failed
+     */
+    external fun encodeCrashProfileSource(
+        pid: Int,
+        bootCount: Int,
+        processStartElapsedNs: Long,
+        wallNs: Long,
+        elapsedNs: Long,
+    ): ByteArray?
+
+    /**
+     * Hands a successful system-triggered profile to native crash-profile attribution, which
+     * uploads it with its matching reports or otherwise deletes it.
+     *
+     * @param path the platform result file
+     * @param kind `anr` or `oom`
+     * @param retainUnmatched keep a live result that matches no report yet, so the next process
+     * can resubmit it once after its startup report pass
+     */
+    external fun submitCrashProfile(
+        path: String,
+        kind: String,
+        retainUnmatched: Boolean,
     )
 
     /**
