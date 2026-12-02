@@ -2520,8 +2520,11 @@ export class BrowserCapture {
             _session_replay_enabled: stringData(
               String(!!this.options.sessionReplay),
             ),
-            // Version 41 includes session rules and precedes native report rules.
-            config_version: stringData('41'),
+            // Upstream MUX gates direct commands on version 49. Keep the default
+            // below the native report-rule floor until Web can handle those rules.
+            config_version: stringData(
+              this.options.experimentalDirectCommands ? '49' : '41',
+            ),
             device_id: stringData(this.session.installationId),
           },
           stateUpdate: create(StateUpdateRequestSchema, {
