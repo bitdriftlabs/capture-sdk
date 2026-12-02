@@ -3,12 +3,12 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture.commands
 
 import io.bitdrift.capture.commands.screenshot.IScreenshotCapturer
-import io.bitdrift.capture.commands.screenshot.ScreenshotBuiltinCommand
+import io.bitdrift.capture.commands.screenshot.ScreenshotCommand
 import io.bitdrift.capture.providers.Field
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -52,16 +52,16 @@ class CommandRegistryTest {
             BuiltinCommandsInstaller(
                 registry,
                 listOf(
-                    ScreenshotBuiltinCommand(
+                    ScreenshotCommand(
                         object : IScreenshotCapturer {
                             override suspend fun capture() = CommandResult.Success()
                         },
                     ),
-                    UnavailableBuiltinCommand(BuiltinCommandType.STACK_SAMPLING_TRACE, "stack_sampling_trace", 15_000, "not under test"),
+                    builtin(BuiltinCommandType.STACK_SAMPLING_TRACE, "stack_sampling_trace", 15_000) { error("not under test") },
                 ),
             )
 
-        assertThat(installer.install(LOGGER_ID)).containsExactly(BuiltinCommandType.TAKE_SCREENSHOT.key)
+        assertThat(installer.install(LOGGER_ID, emptySet())).containsExactly(BuiltinCommandType.TAKE_SCREENSHOT.key)
         assertThat(bridge.builtinDispatchers.keys).containsExactly(BuiltinCommandType.STACK_SAMPLING_TRACE.wireValue)
         assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommandType.TAKE_SCREENSHOT.wireValue, 0L)
         assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommandType.STACK_SAMPLING_TRACE.wireValue, 15_000L)
@@ -1041,20 +1041,20 @@ class CommandRegistryTest {
     }
 
     @Test
-    fun completesErrorWithTitleDescriptionAndContext() {
-        registry.register("fail") { error("Unsupported", description = "always fails", context = mapOf("code" to "42")) }
+    fun completesErrorWithMessageAndContext() {
+        registry.register("fail") { error("Unsupported: always fails", context = mapOf("error" to "42")) }
 
         registry.dispatch(1, "fail", null, "session")
 
         val completion = bridge.awaitCompletion()
         assertThat(completion.error).isEqualTo("handler_failed")
         assertThat(completion.message).isEqualTo("Unsupported: always fails")
-        assertThat(completion.fields.map { it.key to it.stringValue }).containsExactly("code" to "42")
+        assertThat(completion.fields.map { it.key to it.stringValue }).containsExactly("error" to "42")
         assertThat(completion.attachment).isNull()
     }
 
     @Test
-    fun completesErrorWithoutDescription() {
+    fun completesErrorWithoutContext() {
         registry.register("fail") { error("Unsupported") }
 
         registry.dispatch(1, "fail", null, "session")

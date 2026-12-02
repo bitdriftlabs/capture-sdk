@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture
 
@@ -67,7 +67,7 @@ class StreamHandle(
      * @param feature the feature flag path to disable
      */
     fun disableRuntimeFeature(feature: String) {
-        CaptureTestJniLibrary.disableRuntimeFeature(streamId, feature)
+        CaptureTestJniLibrary.setRuntimeFeatureEnabled(streamId, feature, false)
     }
 }
 
@@ -144,7 +144,7 @@ class TestApiServer {
     fun nextUploadedLog(): UploadedLog = CaptureTestJniLibrary.nextUploadedLog()
 
     /**
-     * Returns the next uploaded artifact with its feature flags, blocking until one is available.
+     * Returns the next complete artifact with its feature flags, blocking until all chunks arrive.
      */
     fun nextUploadedArtifact(): UploadedArtifact = CaptureTestJniLibrary.nextUploadedArtifact()
 
@@ -159,7 +159,7 @@ class TestApiServer {
 
     /**
      * Returns the next uploaded artifact decoded as a Report, blocking until one is available.
-     * Also returns the feature flags and session ID from the upload request.
+     * Also returns the feature flags from the final chunk and the session ID from Begin.
      */
     fun nextUploadedReport(): UploadedReport {
         val artifact = nextUploadedArtifact()

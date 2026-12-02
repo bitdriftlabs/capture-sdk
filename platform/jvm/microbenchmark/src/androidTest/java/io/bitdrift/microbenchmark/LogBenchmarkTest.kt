@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
 
@@ -24,6 +24,7 @@ import io.bitdrift.capture.IResourceUtilizationTarget
 import io.bitdrift.capture.ISessionReplayTarget
 import io.bitdrift.capture.LogLevel
 import io.bitdrift.capture.LoggerImpl
+import io.bitdrift.capture.commands.CommandRegistry
 import io.bitdrift.capture.common.RuntimeConfig
 import io.bitdrift.capture.common.RuntimeFeature
 import io.bitdrift.capture.common.RuntimeStringConfig
@@ -250,9 +251,11 @@ class LogBenchmarkTest {
                 dateProvider = null,
                 configuration = Configuration(),
                 sessionStrategy = SessionStrategy.Fixed(),
+                commandRegistry = CommandRegistry(CaptureJniLibrary),
+                commandDispatcher = CommandRegistry.defaultDispatcher(),
             )
             runWithMeasurementDisabled {
-                CaptureJniLibrary.shutdown(logger.loggerId)
+                logger.shutdown()
                 CaptureJniLibrary.destroyLogger(logger.loggerId)
             }
         }
@@ -273,8 +276,8 @@ class LogBenchmarkTest {
     }
 
     private fun destroyCurrentLogger() {
-        (Capture.logger() as? IInternalLogger)?.let {
-            CaptureJniLibrary.shutdown((it as io.bitdrift.capture.LoggerImpl).loggerId)
+        (Capture.logger() as? io.bitdrift.capture.LoggerImpl)?.let {
+            it.shutdown()
             CaptureJniLibrary.destroyLogger(it.loggerId)
         }
     }

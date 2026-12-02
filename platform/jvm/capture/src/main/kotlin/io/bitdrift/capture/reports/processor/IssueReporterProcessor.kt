@@ -3,13 +3,14 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture.reports.processor
 
 import android.app.ActivityManager.RunningAppProcessInfo
 import android.app.ApplicationExitInfo
 import android.os.Build
+import android.os.Process
 import android.os.strictmode.Violation
 import androidx.annotation.RequiresApi
 import com.google.flatbuffers.FlatBufferBuilder
@@ -32,6 +33,7 @@ import io.bitdrift.capture.reports.binformat.v1.issue_reporting.ReportType
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.SDKInfo
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.Timestamp
 import io.bitdrift.capture.reports.persistence.IIssueReporterStore
+import io.bitdrift.capture.reports.profiling.CrashProfileSource
 import java.io.InputStream
 import kotlin.time.DurationUnit
 import kotlin.time.toDuration
@@ -48,6 +50,7 @@ internal class IssueReporterProcessor(
     private val memoryMetricsProvider: IMemoryMetricsProvider,
     private val tempDirectoryPath: String,
     private val runtimeProvider: IRuntimeProvider = CaptureRuntimeProvider,
+    private val anrSource: (ApplicationExitInfo) -> ByteArray? = { null },
 ) : IIssueReporterProcessor {
     companion object {
         // Initial size for file builder buffer
@@ -130,6 +133,8 @@ internal class IssueReporterProcessor(
                         applicationExit.description,
                         internalLogger.getPreviousRunMemoryPressureLevel().nativeValue,
                         isFileSizeOptimizationEnabled,
+                        applicationExit.pid,
+                        resolveAnrSource(applicationExit),
                     ),
                 )
             } else if (fatalIssueType == ReportType.NativeCrash) {
@@ -162,6 +167,14 @@ internal class IssueReporterProcessor(
             }
         }
     }
+
+    private fun resolveAnrSource(exit: ApplicationExitInfo): ByteArray? =
+        try {
+            anrSource(exit)
+        } catch (e: RuntimeException) {
+            internalLogger.handleInternalError("resolve ANR source facts", e)
+            null
+        }
 
     /**
      * Processes JVM crashes into a packed format.
@@ -209,8 +222,21 @@ internal class IssueReporterProcessor(
             val timestamp = dateProvider.invoke().time
             val builder = FlatBufferBuilder(FBS_BUILDER_DEFAULT_SIZE)
             val sdk = createSDKInfo(builder)
-            val appMetrics = createAppMetrics(builder, memoryMetricsProvider.getCurrentJvmMemoryPressureLevel())
+            val appMetrics =
+                createAppMetrics(
+                    builder,
+                    memoryMetricsProvider.getCurrentJvmMemoryPressureLevel(),
+                    processId = Process.myPid(),
+                )
             val deviceMetrics = createDeviceMetrics(builder, timestamp)
+            // Facts were prepared at startup: the crashing thread only copies a string.
+            // TODO: Supply trustworthy process-exit evidence for recovered JVM OOMs; see
+            // report_candidate in shared-core/bd-artifact-upload/src/crash_profile_attribution.rs.
+            // The exception time is not a death bound, and an unbounded run can match a reused PID.
+            val crashProfileSource =
+                CrashProfileSource.oomSource.takeIf {
+                    reportType == ReportType.JVMCrash && throwable is OutOfMemoryError
+                }
             val report =
                 JvmProcessor.getJvmReport(
                     builder,
@@ -222,6 +248,7 @@ internal class IssueReporterProcessor(
                     allThreads,
                     reportType,
                     isFileSizeOptimizationEnabled,
+                    crashProfileSource,
                 )
             builder.finish(report)
 
@@ -256,6 +283,7 @@ internal class IssueReporterProcessor(
         builder: FlatBufferBuilder,
         memoryPressureLevel: io.bitdrift.capture.events.performance.MemoryPressureLevel,
         runningState: String? = null,
+        processId: Int? = null,
     ): Int {
         val buildNumber =
             AppBuildNumber.createAppBuildNumber(builder, clientAttributes.appVersionCode, 0)
@@ -280,6 +308,10 @@ internal class IssueReporterProcessor(
         if (runningStateOffset != null) {
             io.bitdrift.capture.reports.binformat.v1.issue_reporting.AppMetrics
                 .addRunningState(builder, runningStateOffset)
+        }
+        if (processId != null) {
+            io.bitdrift.capture.reports.binformat.v1.issue_reporting.AppMetrics
+                .addProcessId(builder, processId.toUInt())
         }
         return io.bitdrift.capture.reports.binformat.v1.issue_reporting.AppMetrics
             .endAppMetrics(builder)

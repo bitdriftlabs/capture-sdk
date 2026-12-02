@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture.attributes
 
@@ -23,7 +23,9 @@ internal class LocaleAttributes(
     @Volatile
     private var locale = currentLocale()
 
-    @Volatile
+    // Guards logger. Holding it while calling the logger lets stop() wait for an in-flight
+    // configuration callback before the native logger is destroyed.
+    private val lock = Any()
     private var logger: IInternalLogger? = null
 
     override fun initialOotbFields(): Array<Field> = arrayOf(Field(LOCALE_KEY, FieldValue.StringField(locale)))
@@ -35,15 +37,20 @@ internal class LocaleAttributes(
      * listener does not need to replay it.
      */
     override fun start(logger: IInternalLogger) {
-        this.logger = logger
+        synchronized(lock) { this.logger = logger }
         context.registerComponentCallbacks(this)
+    }
+
+    override fun stop() {
+        context.unregisterComponentCallbacks(this)
+        synchronized(lock) { logger = null }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         val updatedLocale = currentLocale(newConfig)
         if (locale != updatedLocale) {
             locale = updatedLocale
-            logger?.updateOotbField(LOCALE_KEY, updatedLocale)
+            synchronized(lock) { logger?.updateOotbField(LOCALE_KEY, updatedLocale) }
         }
     }
 

@@ -4,7 +4,7 @@
 #
 # Use of this source code is governed by a source available license that can be found in the
 # LICENSE file or at:
-# https://polyformproject.org/licenses/strict/1.0.0
+# https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.txt
 
 import json
 import tempfile
@@ -34,3 +34,7 @@ class ParseBenchmarkResultsTest(unittest.TestCase):
             results, _ = parse_benchmark_json(path)
 
         self.assertEqual(set(results), {"logNotMatchedNoFields", "logNotMatched5000Fields"})
+
+
+if __name__ == "__main__":
+    unittest.main()

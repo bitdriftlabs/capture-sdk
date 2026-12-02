@@ -3,10 +3,11 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture.reports
 
+import android.app.ApplicationExitInfo
 import android.os.Build
 import android.util.Log
 import androidx.annotation.VisibleForTesting
@@ -45,6 +46,7 @@ import kotlin.time.TimeSource
  * @param captureUncaughtExceptionHandler Handler for uncaught exceptions.
  * @param dateProvider Date source used when building report payload metadata.
  * @param tempDirectoryPath Writable directory used to buffer ANR traces while parsing.
+ * @param anrSource Looks up the SDK source facts for the exited process.
  */
 internal class IssueReporter(
     private val internalLogger: IInternalLogger,
@@ -54,6 +56,7 @@ internal class IssueReporter(
     private val dateProvider: DateProvider,
     private val memoryMetricsProvider: IMemoryMetricsProvider,
     private val tempDirectoryPath: String,
+    private val anrSource: (ApplicationExitInfo) -> ByteArray? = { null },
 ) : IIssueReporter,
     IJvmCrashListener {
     // written on the background worker once prior reports are processed, and read from whichever
@@ -101,6 +104,7 @@ internal class IssueReporter(
                     internalLogger,
                     memoryMetricsProvider,
                     tempDirectoryPath,
+                    anrSource,
                 )
             captureUncaughtExceptionHandler.install(this)
             processPriorReports(completedReportsProcessor)
@@ -220,6 +224,7 @@ internal class IssueReporter(
             internalLogger: IInternalLogger,
             memoryMetricsProvider: IMemoryMetricsProvider,
             tempDirectoryPath: String,
+            anrSource: (ApplicationExitInfo) -> ByteArray?,
         ): IIssueReporterProcessor =
             IssueReporterProcessor(
                 IssueReporterStore(sdkDirectory),
@@ -229,6 +234,7 @@ internal class IssueReporter(
                 internalLogger,
                 memoryMetricsProvider,
                 tempDirectoryPath,
+                anrSource = anrSource,
             )
     }
 }

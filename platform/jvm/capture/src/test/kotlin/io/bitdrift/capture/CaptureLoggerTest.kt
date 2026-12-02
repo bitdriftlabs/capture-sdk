@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture
 
@@ -16,6 +16,7 @@ import com.nhaarman.mockitokotlin2.mock
 import com.nhaarman.mockitokotlin2.spy
 import com.nhaarman.mockitokotlin2.timeout
 import com.nhaarman.mockitokotlin2.verify
+import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.CommandRegistry
 import io.bitdrift.capture.commands.ICommandBridge
@@ -37,7 +38,10 @@ import io.bitdrift.capture.providers.fieldsOf
 import io.bitdrift.capture.providers.session.SessionConfiguration
 import io.bitdrift.capture.providers.session.SessionStrategy
 import io.bitdrift.capture.providers.toFieldValue
+import io.bitdrift.capture.reports.profiling.CrashProfileKind
+import io.bitdrift.capture.reports.profiling.CrashProfileStore
 import io.bitdrift.capture.threading.CaptureDispatchers
+import io.bitdrift.capture.utils.SdkDirectory
 import io.bitdrift.capture.utils.toStringMap
 import okhttp3.HttpUrl
 import org.assertj.core.api.Assertions.assertThat
@@ -48,7 +52,9 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.util.Date
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -100,9 +106,20 @@ class CaptureLoggerTest {
         context: android.content.Context = ContextHolder.APP_CONTEXT,
         windowManager: IWindowManager = WindowManager(ErrorHandler()),
         commandRegistry: CommandRegistry = Capture.commandRegistry,
+        configuration: Configuration = Configuration(),
         block: (LoggerImpl) -> T,
     ): T {
-        val logger = buildLogger(fieldGetter, initialFields, dateProvider, sessionStrategy, context, windowManager, commandRegistry)
+        val logger =
+            buildLogger(
+                fieldGetter,
+                initialFields,
+                dateProvider,
+                sessionStrategy,
+                context,
+                windowManager,
+                commandRegistry,
+                configuration,
+            )
         try {
             return block(logger)
         } finally {
@@ -140,7 +157,18 @@ class CaptureLoggerTest {
         withLogger(commandRegistry = registry) { logger ->
             assertThat(bridge.builtins).containsExactlyInAnyOrder(
                 Triple("take_screenshot", "screenshot", 0L),
-                Triple("stack_sampling_trace", "stack_sampling_trace", 15_000L),
+                Triple("stack_sampling_trace", "stack_sampling_trace", 0L),
+                Triple("heap_profile_trace", "heap_profile_trace", 350_000L),
+                Triple("system_trace", "system_trace", 650_000L),
+                Triple("memory_dump", "memory_dump", 120_000L),
+                Triple("user_settings_get", "settings", 100L),
+                Triple("user_settings_set", "settings", 100L),
+                Triple("user_settings_clear", "settings", 100L),
+                Triple("user_settings_remove", "settings", 100L),
+                Triple("file_list", "file", 10_000L),
+                Triple("file_clear", "file", 10_000L),
+                Triple("file_size", "file", 10_000L),
+                Triple("file_delete", "file", 10_000L),
             )
             assertThat(bridge.registered).containsExactly(logger.loggerId to "app")
             assertThat(logger.getSdkStatus()).isNotNull()
@@ -151,7 +179,51 @@ class CaptureLoggerTest {
             val sdkConfigured = CaptureTestJniLibrary.nextUploadedLog()
             assertThat(sdkConfigured.message).isEqualTo("SDKConfigured")
             assertThat(sdkConfigured.fields)
-                .containsEntry("_failed_builtin_commands", "stack_sampling_trace,take_screenshot".toFieldValue())
+                .containsEntry(
+                    "_failed_builtin_commands",
+                    (
+                        "file_clear,file_delete,file_list,file_size,heap_profile_trace,memory_dump," +
+                            "stack_sampling_trace,system_trace,take_screenshot," +
+                            "user_settings_clear,user_settings_get,user_settings_remove,user_settings_set"
+                    ).toFieldValue(),
+                )
+        }
+    }
+
+    @Test
+    fun `selected builtins are not registered or reported as failures`() {
+        val bridge = RecordingCommandBridge()
+        bridge.acceptBuiltins = false
+        val disabled =
+            setOf(BuiltinCommandType.TAKE_SCREENSHOT, BuiltinCommandType.FILE_DELETE, BuiltinCommandType.DUMP_DEVICE_BUFFER)
+        val enabledKeys = BuiltinCommandType.entries.filterNot { it in disabled }.map { it.key }
+
+        withLogger(commandRegistry = CommandRegistry(bridge), configuration = Configuration(disabledBuiltinCommands = disabled)) {
+            assertThat(bridge.builtinKeys).containsExactlyInAnyOrderElementsOf(enabledKeys)
+
+            val streamId = CaptureTestJniLibrary.awaitNextApiStream()
+            CaptureTestJniLibrary.configureAggressiveContinuousUploads(streamId)
+            val sdkConfigured = CaptureTestJniLibrary.nextUploadedLog()
+            assertThat(sdkConfigured.message).isEqualTo("SDKConfigured")
+            assertThat(sdkConfigured.fields)
+                .containsEntry("_failed_builtin_commands", enabledKeys.sorted().joinToString(",").toFieldValue())
+        }
+    }
+
+    @Test
+    fun `disabling all platform builtins still attaches custom commands`() {
+        val bridge = RecordingCommandBridge()
+        val registry = CommandRegistry(bridge)
+        val screenshotKey = BuiltinCommandType.TAKE_SCREENSHOT.key
+        registry.register(screenshotKey) { success() }
+
+        val configuration = Configuration(disabledBuiltinCommands = BuiltinCommandType.entries.toSet())
+        withLogger(commandRegistry = registry, configuration = configuration) { logger ->
+            assertThat(bridge.builtinKeys).isEmpty()
+            assertThat(bridge.registered).containsExactly(logger.loggerId to screenshotKey)
+
+            registry.register("post_start") { success() }
+            assertThat(bridge.registered).containsExactly(logger.loggerId to screenshotKey, logger.loggerId to "post_start")
         }
     }
 
@@ -564,12 +636,37 @@ class CaptureLoggerTest {
 
             assertThat(CaptureTestJniLibrary.awaitApiServerReceivedHandshake(streamId)).isTrue
 
-            CaptureTestJniLibrary.disableRuntimeFeature(
+            CaptureTestJniLibrary.setRuntimeFeatureEnabled(
                 streamId,
                 RuntimeFeature.SESSION_REPLAY_COMPOSE.featureName,
+                false,
             )
 
             assertThat(JniRuntime(logger.loggerId).isEnabled(RuntimeFeature.SESSION_REPLAY_COMPOSE)).isFalse
+        }
+
+    @Test
+    fun `large private profiles are retained before uploader admission`(): Unit =
+        withLogger { logger ->
+            val streamId = CaptureTestJniLibrary.awaitNextApiStream()
+            assertThat(CaptureTestJniLibrary.awaitApiServerReceivedHandshake(streamId)).isTrue()
+            val sdkDirectory = SdkDirectory.getPath(ContextHolder.APP_CONTEXT)
+            val size = 6L * 1024 * 1024 + 17
+            val source =
+                File(ContextHolder.APP_CONTEXT.cacheDir, "platform-profile").apply {
+                    RandomAccessFile(this, "rw").use { it.setLength(size) }
+                }
+            val privateDirectory = File(sdkDirectory, CrashProfileStore.DIRECTORY)
+            val imported = mutableListOf<File>()
+            try {
+                val store = CrashProfileStore(privateDirectory, JniRuntime(logger.loggerId))
+                repeat(3) { imported.add(store.importProfile(source, CrashProfileKind.ANR)) }
+                assertThat(imported).allMatch { it.length() == size }
+                assertThat(store.pendingResults().map { it.second }).containsAll(imported.map { it.path })
+            } finally {
+                imported.forEach { it.delete() }
+                source.delete()
+            }
         }
 
     @Test
@@ -599,6 +696,7 @@ class CaptureLoggerTest {
         context: android.content.Context = ContextHolder.APP_CONTEXT,
         windowManager: IWindowManager = WindowManager(ErrorHandler()),
         commandRegistry: CommandRegistry = Capture.commandRegistry,
+        configuration: Configuration = Configuration(),
     ): LoggerImpl {
         val customFieldGetters = fieldGetter?.let { listOf(it) }.orEmpty()
         val loggerImpl =
@@ -610,9 +708,10 @@ class CaptureLoggerTest {
                 sessionStrategy = sessionStrategy,
                 context = context,
                 dateProvider = dateProvider,
-                configuration = Configuration(),
+                configuration = configuration,
                 windowManager = windowManager,
                 commandRegistry = commandRegistry,
+                commandDispatcher = CommandRegistry.defaultDispatcher(),
             )
         val sdkConfiguredDuration =
             LoggerImpl.SdkConfiguredDuration(

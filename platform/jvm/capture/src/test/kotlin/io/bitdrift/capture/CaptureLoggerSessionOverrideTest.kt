@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture
 
@@ -24,6 +24,7 @@ import com.nhaarman.mockitokotlin2.doReturn
 import com.nhaarman.mockitokotlin2.mock
 import com.nhaarman.mockitokotlin2.whenever
 import io.bitdrift.capture.attributes.ClientAttributes
+import io.bitdrift.capture.commands.CommandRegistry
 import io.bitdrift.capture.providers.DateProvider
 import io.bitdrift.capture.providers.FieldValue
 import io.bitdrift.capture.providers.session.SessionConfiguration
@@ -117,6 +118,8 @@ class CaptureLoggerSessionOverrideTest {
         logger =
             LoggerImpl(
                 apiKey = "test",
+                commandRegistry = CommandRegistry(CaptureJniLibrary),
+                commandDispatcher = CommandRegistry.defaultDispatcher(),
                 apiUrl = testServerUrl(),
                 customFieldGetters = emptyList(),
                 dateProvider = systemDateProvider,
@@ -162,6 +165,8 @@ class CaptureLoggerSessionOverrideTest {
         logger =
             LoggerImpl(
                 apiKey = "test",
+                commandRegistry = CommandRegistry(CaptureJniLibrary),
+                commandDispatcher = CommandRegistry.defaultDispatcher(),
                 apiUrl = testServerUrl(),
                 customFieldGetters = emptyList(),
                 dateProvider = systemDateProvider,

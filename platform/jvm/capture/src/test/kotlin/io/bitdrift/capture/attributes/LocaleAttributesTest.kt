@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture.attributes
 
@@ -48,5 +48,18 @@ class LocaleAttributesTest {
         attributes.onConfigurationChanged(frenchCanadianConfig)
 
         verify(logger, times(1)).updateOotbField("_locale", "fr_CA")
+    }
+
+    @Test
+    fun stop_stops_forwarding_locale_changes() {
+        val attributes = LocaleAttributes(context)
+        val logger: IInternalLogger = mock()
+        val frenchCanadianConfig = Configuration(context.resources.configuration).apply { setLocale(Locale.CANADA_FRENCH) }
+
+        attributes.start(logger)
+        attributes.stop()
+        attributes.onConfigurationChanged(frenchCanadianConfig)
+
+        verifyNoInteractions(logger)
     }
 }

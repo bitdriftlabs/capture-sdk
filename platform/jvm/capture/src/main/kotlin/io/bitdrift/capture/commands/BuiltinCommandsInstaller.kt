@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture.commands
 
@@ -17,8 +17,11 @@ internal class BuiltinCommandsInstaller(
     private val commands: List<IBuiltinCommand>,
 ) {
     /**
-     * Registers the catalog and attaches [registry] to the logger [loggerId]. Returns the keys of
-     * the built-ins the core refused, sorted; the SDK keeps starting without them.
+     * Attaches [registry] to [loggerId] and registers only built-ins not excluded by the app.
+     * Returns the sorted keys of built-ins the core refused; the SDK keeps starting without them.
      */
-    fun install(loggerId: Long): List<String> = registry.attach(loggerId, commands).sorted()
+    fun install(
+        loggerId: Long,
+        disabledBuiltinCommands: Set<BuiltinCommandType>,
+    ): List<String> = registry.attach(loggerId, commands.filterNot { it.type in disabledBuiltinCommands }).sorted()
 }

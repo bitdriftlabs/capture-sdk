@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 use anyhow::bail;
 use bd_key_value::Storage;
@@ -348,6 +348,9 @@ pub fn run_large_upload_test_impl(
   handle: &mut ServerHandle,
   logger_id: LoggerId<'_>,
 ) -> anyhow::Result<()> {
+  const LOG_COUNT: usize = 22;
+  const LOGS_PER_FLUSH: usize = 5;
+
   let Some(stream) = handle.blocking_next_stream() else {
     bail!("Failed to get initial stream - client never connected");
   };
@@ -402,16 +405,19 @@ pub fn run_large_upload_test_impl(
 
   handle.blocking_next_configuration_ack();
 
-  for _ in 0 .. 22 {
-    logger_id.log(
-      log_level::DEBUG,
-      LogType::NORMAL,
-      LogMessage::Bytes(vec![0; 100_000].into()),
-      [].into(),
-      [].into(),
-      None,
-      &CaptureSession::default(),
-    );
+  // Keep each burst below the async log queue's 1 MiB limit while amortizing the stats flush.
+  for batch_start in (0 .. LOG_COUNT).step_by(LOGS_PER_FLUSH) {
+    for _ in batch_start .. (batch_start + LOGS_PER_FLUSH).min(LOG_COUNT) {
+      logger_id.log(
+        log_level::DEBUG,
+        LogType::NORMAL,
+        LogMessage::Bytes(vec![0; 100_000].into()),
+        [].into(),
+        [].into(),
+        None,
+        &CaptureSession::default(),
+      );
+    }
 
     logger_id.flush_state(Block::Yes {
       timeout: std::time::Duration::from_secs(5),
@@ -420,7 +426,9 @@ pub fn run_large_upload_test_impl(
   }
 
   let Some(log_upload) = handle.blocking_next_log_upload() else {
-    bail!("Failed to receive log upload - no upload received after logging 22 large messages");
+    bail!(
+      "Failed to receive log upload - no upload received after logging {LOG_COUNT} large messages"
+    );
   };
 
   let log_count = log_upload.logs().len();

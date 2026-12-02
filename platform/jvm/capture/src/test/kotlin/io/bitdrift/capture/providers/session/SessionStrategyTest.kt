@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 package io.bitdrift.capture.providers.session
 
@@ -14,6 +14,7 @@ import io.bitdrift.capture.CaptureJniLibrary
 import io.bitdrift.capture.Configuration
 import io.bitdrift.capture.ContextHolder
 import io.bitdrift.capture.LoggerImpl
+import io.bitdrift.capture.commands.CommandRegistry
 import okhttp3.HttpUrl
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Before
@@ -43,6 +44,8 @@ class SessionStrategyTest {
         val logger =
             LoggerImpl(
                 apiKey = "test",
+                commandRegistry = CommandRegistry(CaptureJniLibrary),
+                commandDispatcher = CommandRegistry.defaultDispatcher(),
                 apiUrl = testServerUrl(),
                 customFieldGetters = emptyList(),
                 dateProvider = mock(),
@@ -75,6 +78,8 @@ class SessionStrategyTest {
         val logger =
             LoggerImpl(
                 apiKey = "test",
+                commandRegistry = CommandRegistry(CaptureJniLibrary),
+                commandDispatcher = CommandRegistry.defaultDispatcher(),
                 apiUrl = testServerUrl(),
                 customFieldGetters = emptyList(),
                 dateProvider = mock(),
@@ -106,6 +111,8 @@ class SessionStrategyTest {
         val logger =
             LoggerImpl(
                 apiKey = "test",
+                commandRegistry = CommandRegistry(CaptureJniLibrary),
+                commandDispatcher = CommandRegistry.defaultDispatcher(),
                 apiUrl = testServerUrl(),
                 customFieldGetters = emptyList(),
                 dateProvider = mock(),

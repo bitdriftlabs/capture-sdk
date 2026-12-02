@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 internal import CaptureLoggerBridge
 import Foundation
@@ -11,7 +11,7 @@ import Foundation
 /// A configuration representing the feature set enabled for Capture via Objective-C.
 @objc
 public final class CAPConfiguration: NSObject {
-    let underlyingConfig: Configuration
+    private(set) var underlyingConfig: Configuration
     public let enableURLSessionIntegration: Bool
     public let issueCallbackConfiguration: IssueCallbackConfiguration?
 
@@ -70,6 +70,15 @@ public final class CAPConfiguration: NSObject {
                                               issueCallbackConfiguration: issueCallbackConfiguration)
         self.enableURLSessionIntegration = enableURLSessionIntegration
         self.issueCallbackConfiguration = issueCallbackConfiguration
+    }
+
+    /// Prevents a platform built-in command from being registered. Call before starting Capture.
+    /// Commands not registered by the platform, including the core buffer dump, are unaffected.
+    ///
+    /// - parameter command: The command to omit. Call once per command you want to omit.
+    @objc
+    public func disableBuiltinCommand(_ command: BuiltinCommandType) {
+        self.underlyingConfig.disabledBuiltinCommands.insert(command)
     }
 }
 

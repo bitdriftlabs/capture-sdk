@@ -3,7 +3,7 @@
 //
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
-// https://polyformproject.org/licenses/strict/1.0.0
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import Foundation
 
@@ -29,6 +29,11 @@ public struct Configuration {
     /// The base URL of Capture API. Depend on its default value unless specifically instructed otherwise during discussions with
     /// bitdrift. Defaults to bitdrift's hosted API base URL.
     let apiURL: URL
+
+    /// Platform built-in commands to omit at startup. Commands not registered by the platform,
+    /// including `BuiltinCommandType.dumpDeviceBuffer`, have no effect. An empty set preserves
+    /// default registration. This does not affect custom commands or features such as session replay.
+    public var disabledBuiltinCommands: Set<BuiltinCommandType> = []
 
     /// Initializes a new instance of the Capture configuration.
     ///
