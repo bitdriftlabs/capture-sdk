@@ -52,6 +52,7 @@ public final class MockLoggerBridging {
 
     public private(set) var commandRegistrationEvents = [String]()
     public private(set) var builtinRegistrationAttempts = [Int32]()
+    public private(set) var builtinRegistrationTimeouts = [Int32: Int64]()
     public var rejectedBuiltinTypes = Set<Int32>()
 
     public var shouldLogAppUpdateEvent = false
@@ -78,9 +79,10 @@ extension MockLoggerBridging: LoggerBridging {
     public func unregisterCommand(key _: String) {}
 
     public func registerBuiltinCommand(
-        type: Int32, key _: String, artifactType _: String, timeoutMilliseconds _: Int64?, target _: AnyObject
+        type: Int32, key _: String, artifactType _: String, timeoutMilliseconds: Int64?, target _: AnyObject
     ) -> Bool {
         builtinRegistrationAttempts.append(type)
+        builtinRegistrationTimeouts[type] = timeoutMilliseconds ?? 0
         return !rejectedBuiltinTypes.contains(type)
     }
 

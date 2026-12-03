@@ -9,6 +9,10 @@ import Foundation
 
 struct StackProfileCommand: Sendable {
     static let type = BuiltinCommandType.stackSamplingTrace
+    static let maximumDurationMs: UInt32 = 30_000
+    // The core's five-second default cannot cover profiling. Allow preparation and export time
+    // beyond the longest accepted capture; attachment upload is outside this deadline.
+    static let timeoutMilliseconds: Int64 = 90_000
     private let makeBridge: @Sendable () -> any StackProfileBridging
     private let execution: StackCaptureCommand
 
@@ -21,7 +25,10 @@ struct StackProfileCommand: Sendable {
     }
 
     var builtin: CommandRegistry.Builtin {
-        .init(type: Self.type.rawValue, command: make(), artifactType: Self.type.key)
+        .init(
+            type: Self.type.rawValue, command: make(), artifactType: Self.type.key,
+            timeoutMilliseconds: Self.timeoutMilliseconds
+        )
     }
 
     func make() -> Command {
@@ -35,6 +42,9 @@ struct StackProfileCommand: Sendable {
                 return .failure(.invalidArguments(
                     message: "Expected positive UInt32 values; frequency_hz must be at most 1e9"
                 ))
+            }
+            guard durationMs <= Self.maximumDurationMs else {
+                return .failure(.invalidArguments(message: "duration_ms must be at most \(Self.maximumDurationMs)"))
             }
             return await execution.run {
                 let bridge = makeBridge()

@@ -13,12 +13,12 @@ import Foundation
 import XCTest
 
 final class StackProfileCommandTests: XCTestCase {
-    func testBuiltinUsesTheSharedIdentityAndRuntimeTimeout() {
+    func testBuiltinUsesTheSharedIdentityAndExplicitTimeout() {
         let builtin = StackProfileCommand().builtin
         XCTAssertEqual(builtin.type, BuiltinCommandType.stackSamplingTrace.rawValue)
         XCTAssertEqual(builtin.command.key, "stack_sampling_trace")
         XCTAssertEqual(builtin.artifactType, "stack_sampling_trace")
-        XCTAssertNil(builtin.timeoutMilliseconds)
+        XCTAssertEqual(builtin.timeoutMilliseconds, 90_000)
     }
 
     func testBuiltinIsAnnouncedWithoutRegisteringCustomStackCommands() async throws {
@@ -28,6 +28,7 @@ final class StackProfileCommandTests: XCTestCase {
         )
         XCTAssertEqual(bridge.commandRegistrationEvents, ["start"])
         XCTAssertEqual(bridge.builtinRegistrationAttempts.filter { $0 == 3 }.count, 1)
+        XCTAssertEqual(bridge.builtinRegistrationTimeouts[3], 90_000)
         for key in ["ios_stack_snapshot", "ios_stack_profile"] {
             guard case let .failure(error) = await logger.executeCommand(key: key, arguments: arguments) else {
                 return XCTFail("legacy custom commands must not be registered")
@@ -133,6 +134,11 @@ final class StackProfileCommandTests: XCTestCase {
         var excessiveFrequency = arguments
         excessiveFrequency["frequency_hz"] = .uint64(1_000_000_001)
         cases.append(excessiveFrequency)
+        for duration: UInt64 in [30_001, UInt64(UInt32.max)] {
+            var excessiveDuration = arguments
+            excessiveDuration["duration_ms"] = .uint64(duration)
+            cases.append(excessiveDuration)
+        }
         var extra = arguments
         extra["extra"] = .bool(true)
         cases.append(extra)
@@ -159,6 +165,20 @@ final class StackProfileCommandTests: XCTestCase {
             }
             XCTAssertEqual(error.message, String(budget))
         }
+    }
+
+    func testMaximumDurationIsPassedToTheProfilerWithoutClamping() async {
+        let bridge = ProfileBridgeStub { _, duration, _, _ in
+            XCTAssertEqual(duration, 30_000)
+            return .failure(CommandError(message: "maximum duration accepted"))
+        }
+        var value = arguments
+        value["duration_ms"] = .int64(30_000)
+        let command = StackProfileCommand(makeBridge: { bridge }).make()
+        guard case let .failure(error) = await command.handler(value) else {
+            return XCTFail("expected fixture result")
+        }
+        XCTAssertEqual(error.message, "maximum duration accepted")
     }
 
     func testProfilesShareTheSlotUntilCancelledWorkerFinishes() async {
