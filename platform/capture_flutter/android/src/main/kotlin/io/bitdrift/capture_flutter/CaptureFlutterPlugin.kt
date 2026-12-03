@@ -38,6 +38,30 @@ import kotlin.time.Duration.Companion.milliseconds
 class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
     private lateinit var channel: MethodChannel
     private lateinit var context: Context
+    private val methods = mapOf(
+        "addField" to this::addField,
+        "clearEntityId" to this::clearEntityId,
+        "createTemporaryDeviceCode" to this::createTemporaryDeviceCode,
+        "endSpan" to this::endSpan,
+        "getDeviceId" to this::getDeviceId,
+        "getPreviousRunInfo" to this::getPreviousRunInfo,
+        "getSdkStatus" to this::getSdkStatus,
+        "getSessionId" to this::getSessionId,
+        "getSessionUrl" to this::getSessionUrl,
+        "log" to this::log,
+        "logAppLaunchTTI" to this::logAppLaunchTTI,
+        "logNetworkRequest" to this::logNetworkRequest,
+        "logNetworkResponse" to this::logNetworkResponse,
+        "logReplayScreen" to this::logReplayScreen,
+        "logScreenView" to this::logScreenView,
+        "removeField" to this::removeField,
+        "setEntityId" to this::setEntityId,
+        "setFeatureFlagExposure" to this::setFeatureFlagExposure,
+        "setSleepMode" to this::setSleepMode,
+        "start" to this::start,
+        "startNewSession" to this::startNewSession,
+        "startSpan" to this::startSpan,
+    )
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel = MethodChannel(binding.binaryMessenger, "io.bitdrift.capture_flutter")
@@ -51,7 +75,11 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
-            dispatch(call, result)
+            methods[call.method]?.let {
+                it(call, result)
+            } ?: run {
+                result.notImplemented()
+            }
         } catch (e: InvalidArgumentException) {
             result.error("INVALID_ARGS", e.message, null)
         } catch (e: ClassCastException) {
@@ -59,91 +87,7 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
         }
     }
 
-    private fun dispatch(call: MethodCall, result: MethodChannel.Result) {
-        when (call.method) {
-            "start" -> handleStart(call, result)
-            "log" -> handleLog(call, result)
-            "logScreenView" -> handleLogScreenView(call, result)
-            "getSessionId" -> result.success(Logger.sessionId)
-            "getSessionUrl" -> result.success(Logger.sessionUrl)
-            "getDeviceId" -> result.success(Logger.deviceId)
-            "createTemporaryDeviceCode" -> handleCreateTemporaryDeviceCode(result)
-            "startNewSession" -> {
-                Logger.startNewSession()
-                result.success(null)
-            }
-            "getSdkStatus" -> {
-                val status = Logger.getSdkStatus()
-                result.success(mapOf(
-                    "initializationState" to status.initializationState.name,
-                    "lastHandshakeTimeMs" to status.lastHandshakeTimeMs,
-                    "lastConfigDeliveryTimeMs" to status.lastConfigDeliveryTimeMs,
-                ))
-            }
-            "addField" -> {
-                val key = call.requireArgument<String>("key")
-                val value = call.requireArgument<String>("value")
-                Logger.addField(key, value)
-                result.success(null)
-            }
-            "removeField" -> {
-                val key = call.requireArgument<String>("key")
-                Logger.removeField(key)
-                result.success(null)
-            }
-            "setEntityId" -> {
-                val entityId = call.requireArgument<String>("entityId")
-                Logger.setEntityId(entityId)
-                result.success(null)
-            }
-            "clearEntityId" -> {
-                Logger.clearEntityId()
-                result.success(null)
-            }
-            "startSpan" -> handleStartSpan(call, result)
-            "endSpan" -> handleEndSpan(call, result)
-            "logReplayScreen" -> handleLogReplayScreen(call, result)
-            "logAppLaunchTTI" -> {
-                val durationMs = call.requireArgument<Number>("durationMs").toLong()
-                Logger.logAppLaunchTTI(durationMs.milliseconds)
-                result.success(null)
-            }
-            "logNetworkRequest" -> {
-                Logger.log(call.requireArguments().toHttpRequestInfo())
-                result.success(null)
-            }
-            "logNetworkResponse" -> {
-                Logger.log(call.requireArguments().toHttpResponseInfo())
-                result.success(null)
-            }
-            "getPreviousRunInfo" -> {
-                val info = Logger.getPreviousRunInfo()
-                result.success(
-                    info?.let {
-                        mapOf(
-                            "hasFatallyTerminated" to it.hasFatallyTerminated,
-                            "terminationReason" to it.terminationReason?.name,
-                        )
-                    },
-                )
-            }
-            "setSleepMode" -> {
-                Logger.setSleepMode(call.argument<String>("mode").toSleepMode())
-                result.success(null)
-            }
-            "setFeatureFlagExposure" -> {
-                val name = call.requireArgument<String>("name")
-                when (val variant = call.argument<Any>("variant")) {
-                    is Boolean -> Logger.setFeatureFlagExposure(name, variant)
-                    else -> Logger.setFeatureFlagExposure(name, variant.toString())
-                }
-                result.success(null)
-            }
-            else -> result.notImplemented()
-        }
-    }
-
-    private fun handleStart(call: MethodCall, result: MethodChannel.Result) {
+    private fun start(call: MethodCall, result: MethodChannel.Result) {
         val apiKey = call.requireArgument<String>("apiKey")
         val apiUrl = call.argument<String>("apiUrl") ?: "https://api.bitdrift.io"
         val strategyName = call.argument<String>("sessionStrategy") ?: "fixed"
@@ -171,7 +115,7 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
         }
     }
 
-    private fun handleLog(call: MethodCall, result: MethodChannel.Result) {
+    private fun log(call: MethodCall, result: MethodChannel.Result) {
         val level = when (call.argument<String>("level")) {
             "trace" -> LogLevel.TRACE
             "debug" -> LogLevel.DEBUG
@@ -186,7 +130,7 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
         result.success(null)
     }
 
-    private fun handleCreateTemporaryDeviceCode(result: MethodChannel.Result) {
+    private fun createTemporaryDeviceCode(_call: MethodCall, result: MethodChannel.Result) {
         Logger.createTemporaryDeviceCode { captureResult ->
             when (captureResult) {
                 is CaptureResult.Success -> result.success(captureResult.value)
@@ -199,13 +143,13 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
         }
     }
 
-    private fun handleLogScreenView(call: MethodCall, result: MethodChannel.Result) {
+    private fun logScreenView(call: MethodCall, result: MethodChannel.Result) {
         val screenName = call.requireArgument<String>("screenName")
         Logger.logScreenView(screenName)
         result.success(null)
     }
 
-    private fun handleStartSpan(call: MethodCall, result: MethodChannel.Result) {
+    private fun startSpan(call: MethodCall, result: MethodChannel.Result) {
         val name = call.requireArgument<String>("name")
         val level = when (call.argument<String>("level")) {
             "trace" -> LogLevel.TRACE
@@ -225,7 +169,7 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
         }
     }
 
-    private fun handleEndSpan(call: MethodCall, result: MethodChannel.Result) {
+    private fun endSpan(call: MethodCall, result: MethodChannel.Result) {
         val spanId = call.requireArgument<String>("spanId")
         val success = call.argument<Boolean>("success") ?: true
         val span = activeSpans.remove(spanId)
@@ -235,7 +179,7 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
         result.success(null)
     }
 
-    private fun handleLogReplayScreen(call: MethodCall, result: MethodChannel.Result) {
+    private fun logReplayScreen(call: MethodCall, result: MethodChannel.Result) {
         val screenBytes = call.requireArgument<ByteArray>("screen")
         val duration = call.argument<Double>("duration") ?: 0.0
         // logSessionReplayScreen is on the internal IInternalLogger interface.
@@ -253,6 +197,97 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
         } catch (e: Exception) {
             result.error("REPLAY_ERROR", e.message, null)
         }
+    }
+
+    private fun getSdkStatus(_call: MethodCall, result: MethodChannel.Result) {
+        val status = Logger.getSdkStatus()
+        result.success(mapOf(
+            "initializationState" to status.initializationState.name,
+            "lastHandshakeTimeMs" to status.lastHandshakeTimeMs,
+            "lastConfigDeliveryTimeMs" to status.lastConfigDeliveryTimeMs,
+        ))
+    }
+
+    private fun getDeviceId(_call: MethodCall, result: MethodChannel.Result) {
+        result.success(Logger.deviceId)
+    }
+
+    private fun getSessionId(_call: MethodCall, result: MethodChannel.Result) {
+        result.success(Logger.sessionId)
+    }
+
+    private fun getSessionUrl(_call: MethodCall, result: MethodChannel.Result) {
+        result.success(Logger.sessionUrl)
+    }
+
+    private fun startNewSession(_call: MethodCall, result: MethodChannel.Result) {
+        Logger.startNewSession()
+        result.success(null)
+    }
+
+    private fun addField(call: MethodCall, result: MethodChannel.Result) {
+        val key = call.requireArgument<String>("key")
+        val value = call.requireArgument<String>("value")
+        Logger.addField(key, value)
+        result.success(null)
+    }
+
+    private fun removeField(call: MethodCall, result: MethodChannel.Result) {
+        val key = call.requireArgument<String>("key")
+        Logger.removeField(key)
+        result.success(null)
+    }
+
+    private fun setEntityId(call: MethodCall, result: MethodChannel.Result) {
+        val entityId = call.requireArgument<String>("entityId")
+        Logger.setEntityId(entityId)
+        result.success(null)
+    }
+
+    private fun clearEntityId(call: MethodCall, result: MethodChannel.Result) {
+        Logger.clearEntityId()
+        result.success(null)
+    }
+
+    private fun logAppLaunchTTI(call: MethodCall, result: MethodChannel.Result) {
+        val durationMs = call.requireArgument<Number>("durationMs").toLong()
+        Logger.logAppLaunchTTI(durationMs.milliseconds)
+        result.success(null)
+    }
+
+    private fun logNetworkRequest(call: MethodCall, result: MethodChannel.Result) {
+        Logger.log(call.requireArguments().toHttpRequestInfo())
+        result.success(null)
+    }
+
+    private fun logNetworkResponse(call: MethodCall, result: MethodChannel.Result) {
+        Logger.log(call.requireArguments().toHttpRequestInfo())
+        result.success(null)
+    }
+
+    private fun getPreviousRunInfo(_call: MethodCall, result: MethodChannel.Result) {
+        result.success(
+            Logger.getPreviousRunInfo()?.let {
+                mapOf(
+                    "hasFatallyTerminated" to it.hasFatallyTerminated,
+                    "terminationReason" to it.terminationReason?.name,
+                )
+            },
+        )
+    }
+
+    private fun setSleepMode(call: MethodCall, result: MethodChannel.Result) {
+        Logger.setSleepMode(call.argument<String>("mode").toSleepMode())
+        result.success(null)
+    }
+
+    private fun setFeatureFlagExposure(call: MethodCall, result: MethodChannel.Result) {
+        val name = call.requireArgument<String>("name")
+        when (val variant = call.argument<Any>("variant")) {
+            is Boolean -> Logger.setFeatureFlagExposure(name, variant)
+            else -> Logger.setFeatureFlagExposure(name, variant.toString())
+        }
+        result.success(null)
     }
 
     companion object {

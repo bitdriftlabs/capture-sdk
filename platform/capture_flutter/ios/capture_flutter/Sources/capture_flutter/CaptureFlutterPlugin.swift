@@ -20,133 +20,40 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
     }
 
     private var activeSpans: [String: Any] = [:]
+    private lazy var methods: [String: (FlutterMethodCall, @escaping FlutterResult) -> Void] = [
+        "addField": addField,
+        "clearEntityId": clearEntityId,
+        "createTemporaryDeviceCode": createTemporaryDeviceCode,
+        "endSpan": endSpan,
+        "getDeviceId": getDeviceId,
+        "getPreviousRunInfo": getPreviousRunInfo,
+        "getSdkStatus": getSdkStatus,
+        "getSessionId": getSessionId,
+        "getSessionUrl": getSessionUrl,
+        "log": log,
+        "logAppLaunchTTI": logAppLaunchTTI,
+        "logNetworkRequest": logNetworkRequest,
+        "logNetworkResponse": logNetworkResponse,
+        "logScreenView": logScreenView,
+        "removeField": removeField,
+        "setEntityId": setEntityId,
+        "setFeatureFlagExposure": setFeatureFlagExposure,
+        "setSleepMode": setSleepMode,
+        "start": start,
+        "startNewSession": startNewSession,
+        "startSpan": startSpan,
+        "updateReplayRects": updateReplayRects,
+    ]
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
-        switch call.method {
-        case "start":
-            handleStart(call, result: result)
-        case "log":
-            handleLog(call, result: result)
-        case "logScreenView":
-            handleLogScreenView(call, result: result)
-        case "getSessionId":
-            result(Logger.sessionID)
-        case "getSessionUrl":
-            result(Logger.sessionURL)
-        case "getDeviceId":
-            result(Logger.deviceID)
-        case "createTemporaryDeviceCode":
-            handleCreateTemporaryDeviceCode(result: result)
-        case "startNewSession":
-            Logger.startNewSession()
-            result(nil)
-        case "getSdkStatus":
-            let status = Logger.getSdkStatus()
-            let stateName: String
-            switch status.initializationState {
-            case .notStarted: stateName = "NOT_STARTED"
-            case .loaded: stateName = "LOADED"
-            case .running: stateName = "RUNNING"
-            case .disabled: stateName = "DISABLED"
-            @unknown default: stateName = "UNKNOWN"
-            }
-            result([
-                "initializationState": stateName,
-                "lastHandshakeTime": status.lastHandshakeTime?.timeIntervalSince1970,
-                "lastConfigDeliveryTime": status.lastConfigDeliveryTime?.timeIntervalSince1970,
-            ] as [String: Any?])
-
-        case "addField":
-            guard let args = call.arguments as? [String: Any],
-                  let key = args["key"] as? String,
-                  let value = args["value"] as? String else {
-                result(FlutterError(code: "INVALID_ARGS", message: "Missing key/value", details: nil))
-                return
-            }
-            Logger.addField(withKey: key, value: value)
-            result(nil)
-        case "removeField":
-            guard let args = call.arguments as? [String: Any],
-                  let key = args["key"] as? String else {
-                result(FlutterError(code: "INVALID_ARGS", message: "Missing key", details: nil))
-                return
-            }
-            Logger.removeField(withKey: key)
-            result(nil)
-        case "setEntityId":
-            guard let args = call.arguments as? [String: Any],
-                  let entityId = args["entityId"] as? String else {
-                result(FlutterError(code: "INVALID_ARGS", message: "Missing entityId", details: nil))
-                return
-            }
-            Logger.setEntityID(entityId)
-            result(nil)
-        case "clearEntityId":
-            Logger.clearEntityID()
-            result(nil)
-        case "startSpan":
-            handleStartSpan(call, result: result)
-        case "endSpan":
-            handleEndSpan(call, result: result)
-        case "updateReplayRects":
-            handleUpdateReplayRects(call, result: result)
-        case "logAppLaunchTTI":
-            guard let args = call.arguments as? [String: Any],
-                  let durationMs = args["durationMs"] as? NSNumber else {
-                result(FlutterError(code: "INVALID_ARGS", message: "Missing durationMs", details: nil))
-                return
-            }
-            Logger.logAppLaunchTTI(durationMs.doubleValue / 1000)
-            result(nil)
-        case "logNetworkRequest":
-            guard let args = call.arguments as? [String: Any] else {
-                result(FlutterError(code: "INVALID_ARGS", message: "Missing request", details: nil))
-                return
-            }
-            Logger.shared?.log(Self.httpRequestInfo(args), file: nil, line: nil, function: nil)
-            result(nil)
-        case "logNetworkResponse":
-            guard let args = call.arguments as? [String: Any],
-                  let request = args["request"] as? [String: Any] else {
-                result(FlutterError(code: "INVALID_ARGS", message: "Missing response", details: nil))
-                return
-            }
-            Logger.shared?.log(
-                Self.httpResponseInfo(args, request: Self.httpRequestInfo(request)),
-                file: nil,
-                line: nil,
-                function: nil
-            )
-            result(nil)
-        case "getPreviousRunInfo":
-            result(Logger.previousRunInfo.map { info in
-                [
-                    "hasFatallyTerminated": info.hasFatallyTerminated,
-                    "terminationReason": String(describing: info.terminationReason),
-                ] as [String: Any]
-            })
-        case "setSleepMode":
-            let args = call.arguments as? [String: Any]
-            Logger.setSleepMode(Self.sleepMode(args?["mode"] as? String))
-            result(nil)
-        case "setFeatureFlagExposure":
-            guard let args = call.arguments as? [String: Any],
-                  let name = args["name"] as? String else {
-                result(FlutterError(code: "INVALID_ARGS", message: "Missing name", details: nil))
-                return
-            }
-            if let variant = args["variant"] as? Bool {
-                Logger.setFeatureFlagExposure(withName: name, variant: variant)
-            } else {
-                Logger.setFeatureFlagExposure(withName: name, variant: "\(args["variant"] ?? "")")
-            }
-            result(nil)
-        default:
+        guard let method = methods[call.method] else {
             result(FlutterMethodNotImplemented)
+            return
         }
+        method(call, result)
     }
 
-    private func handleStart(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    private func start(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         guard let args = call.arguments as? [String: Any],
               let apiKey = args["apiKey"] as? String else {
             result(FlutterError(code: "INVALID_ARGS", message: "Missing apiKey", details: nil))
@@ -183,7 +90,7 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
         result(true)
     }
 
-    private func handleLog(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    private func log(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         guard let args = call.arguments as? [String: Any],
               let message = args["message"] as? String,
               let levelStr = args["level"] as? String else {
@@ -202,7 +109,7 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
         result(nil)
     }
 
-    private func handleCreateTemporaryDeviceCode(result: @escaping FlutterResult) {
+    private func createTemporaryDeviceCode(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         Logger.createTemporaryDeviceCode { deviceCodeResult in
             switch deviceCodeResult {
             case .success(let deviceCode):
@@ -213,7 +120,7 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
         }
     }
 
-    private func handleLogScreenView(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    private func logScreenView(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         guard let args = call.arguments as? [String: Any],
               let screenName = args["screenName"] as? String else {
             result(FlutterError(code: "INVALID_ARGS", message: "Missing screenName", details: nil))
@@ -223,7 +130,7 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
         result(nil)
     }
 
-    private func handleStartSpan(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    private func startSpan(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         guard let args = call.arguments as? [String: Any],
               let name = args["name"] as? String else {
             result(FlutterError(code: "INVALID_ARGS", message: "Missing name", details: nil))
@@ -248,7 +155,7 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
         }
     }
 
-    private func handleEndSpan(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    private func endSpan(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         guard let args = call.arguments as? [String: Any],
               let spanId = args["spanId"] as? String else {
             result(FlutterError(code: "INVALID_ARGS", message: "Missing spanId", details: nil))
@@ -265,7 +172,7 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
         result(nil)
     }
 
-    private func handleUpdateReplayRects(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    private func updateReplayRects(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         guard let args = call.arguments as? [String: Any],
               let rectsData = args["rects"] as? FlutterStandardTypedData else {
             result(FlutterError(code: "INVALID_ARGS", message: "Missing rects", details: nil))
@@ -291,6 +198,139 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
 
         let windows = UIApplication.shared.connectedScenes.flatMap { ($0 as? UIWindowScene)?.windows ?? [] }
         FlutterReplayOverlayView.attached(in: windows)?.update(rects: rects)
+        result(nil)
+    }
+
+    private func getSessionId(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        result(Logger.sessionID)
+    }
+
+    private func getSessionUrl(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        result(Logger.sessionURL)
+    }
+
+    private func getDeviceId(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        result(Logger.deviceID)
+    }
+
+    private func startNewSession(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        Logger.startNewSession()
+        result(nil)
+    }
+
+    private func getSdkStatus(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        let status = Logger.getSdkStatus()
+        let stateName: String
+        switch status.initializationState {
+        case .notStarted: stateName = "NOT_STARTED"
+        case .loaded: stateName = "LOADED"
+        case .running: stateName = "RUNNING"
+        case .disabled: stateName = "DISABLED"
+        @unknown default: stateName = "UNKNOWN"
+        }
+        result([
+            "initializationState": stateName,
+            "lastHandshakeTime": status.lastHandshakeTime?.timeIntervalSince1970,
+            "lastConfigDeliveryTime": status.lastConfigDeliveryTime?.timeIntervalSince1970,
+        ] as [String: Any?])
+    }
+
+    private func addField(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard let args = call.arguments as? [String: Any],
+              let key = args["key"] as? String,
+              let value = args["value"] as? String else {
+            result(FlutterError(code: "INVALID_ARGS", message: "Missing key/value", details: nil))
+            return
+        }
+        Logger.addField(withKey: key, value: value)
+        result(nil)
+    }
+
+    private func removeField(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard let args = call.arguments as? [String: Any],
+              let key = args["key"] as? String else {
+            result(FlutterError(code: "INVALID_ARGS", message: "Missing key", details: nil))
+            return
+        }
+        Logger.removeField(withKey: key)
+        result(nil)
+    }
+
+    private func setEntityId(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard let args = call.arguments as? [String: Any],
+              let entityId = args["entityId"] as? String else {
+            result(FlutterError(code: "INVALID_ARGS", message: "Missing entityId", details: nil))
+            return
+        }
+        Logger.setEntityID(entityId)
+        result(nil)
+    }
+
+    private func clearEntityId(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        Logger.clearEntityID()
+        result(nil)
+    }
+
+    private func logAppLaunchTTI(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard let args = call.arguments as? [String: Any],
+              let durationMs = args["durationMs"] as? NSNumber else {
+            result(FlutterError(code: "INVALID_ARGS", message: "Missing durationMs", details: nil))
+            return
+        }
+        Logger.logAppLaunchTTI(durationMs.doubleValue / 1000)
+        result(nil)
+    }
+
+    private func logNetworkRequest(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard let args = call.arguments as? [String: Any] else {
+            result(FlutterError(code: "INVALID_ARGS", message: "Missing request", details: nil))
+            return
+        }
+        Logger.shared?.log(Self.httpRequestInfo(args), file: nil, line: nil, function: nil)
+        result(nil)
+    }
+
+    private func logNetworkResponse(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard let args = call.arguments as? [String: Any],
+              let request = args["request"] as? [String: Any] else {
+            result(FlutterError(code: "INVALID_ARGS", message: "Missing response", details: nil))
+            return
+        }
+        Logger.shared?.log(
+            Self.httpResponseInfo(args, request: Self.httpRequestInfo(request)),
+            file: nil,
+            line: nil,
+            function: nil
+        )
+        result(nil)
+    }
+
+    private func getPreviousRunInfo(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        result(Logger.previousRunInfo.map { info in
+            [
+                "hasFatallyTerminated": info.hasFatallyTerminated,
+                "terminationReason": String(describing: info.terminationReason),
+            ] as [String: Any]
+        })
+    }
+
+    private func setSleepMode(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        let args = call.arguments as? [String: Any]
+        Logger.setSleepMode(Self.sleepMode(args?["mode"] as? String))
+        result(nil)
+    }
+
+    private func setFeatureFlagExposure(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        guard let args = call.arguments as? [String: Any],
+              let name = args["name"] as? String else {
+            result(FlutterError(code: "INVALID_ARGS", message: "Missing name", details: nil))
+            return
+        }
+        if let variant = args["variant"] as? Bool {
+            Logger.setFeatureFlagExposure(withName: name, variant: variant)
+        } else {
+            Logger.setFeatureFlagExposure(withName: name, variant: "\(args["variant"] ?? "")")
+        }
         result(nil)
     }
 
