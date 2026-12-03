@@ -23,7 +23,6 @@ use bd_proto::flatbuffers::report::bitdrift_public::fbs::issue_reporting::v_1::{
   Timestamp,
 };
 use bd_proto::protos::client::artifact::CrashProfileSource;
-use bd_report_parsers::android::AnrReportFields;
 use flatbuffers::FlatBufferBuilder;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
@@ -167,17 +166,15 @@ pub(crate) fn persist_anr(
     id: Some(builder.create_string(SDK_LIBRARY_ID)),
     version: Some(builder.create_string(&SDK_VERSION)),
   };
-  let sdk = Some(SDKInfo::create(&mut builder, &sdk_args));
+  let sdk = SDKInfo::create(&mut builder, &sdk_args);
   let report_offset = bd_report_parsers::android::build_anr_from_app_exit(
     &mut builder,
     &mut app_info,
     &mut device_info,
     source_view,
     report.app_exit_description,
-    AnrReportFields {
-      sdk,
-      crash_profile_source,
-    },
+    crash_profile_source,
+    Some(sdk),
     report.is_file_size_optimization_enabled,
   );
 
