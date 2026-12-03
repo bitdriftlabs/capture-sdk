@@ -31,14 +31,21 @@ jobs:
           flutter-version: 3.44.0
           cache: true
 
+      - name: Fetch flutter deps
+        working-directory: platform/capture_flutter
+        run: flutter pub get
+
       - name: Analyze Flutter plugin
         working-directory: platform/capture_flutter
-        run: |
-          flutter pub get
-          flutter analyze
+        run: flutter analyze
 
-      - name: Build Android example
-        working-directory: examples/flutter
-        run: |
-          flutter pub get
-          flutter build apk --debug
+      - name: Test Flutter plugin
+        working-directory: platform/capture_flutter
+        run: flutter test
+
+      # TODO(delisa): migrate these jobs to BB
+      # - name: Build Android example
+      #   working-directory: examples/flutter
+      #   run: |
+      #     flutter pub get
+      #     flutter build apk --debug
