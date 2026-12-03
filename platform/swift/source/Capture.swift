@@ -755,5 +755,3 @@ extension Logger {
         }
     }
 }
-
-// Temporary: forces an iOS rebuild to test BuildBuddy workflow cancellation. Reverted next.
