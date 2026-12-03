@@ -9,14 +9,26 @@
 
 - Apps can opt out of individual built-in commands, such as screenshots, when starting Capture.
   Custom commands and the core buffer dump command are unaffected.
+- Web preview: Stream matching browser logs to `bd tail` using the installation ID.
+- Web preview: Send first-class JavaScript issue reports for handled errors, uncaught exceptions, and unhandled promise rejections.
+- Web preview: Record opt-in DOM wireframes for captured sessions in Timeline.
+- Web preview: Wait for queued workflow metric uploads with `flushMetrics()` before closing short-lived pages.
+- Web preview: Request temporary device codes and report live workflow debugger step counts.
+- Web preview: Configure an initial tab session ID and opt out of inactivity-based session rotation.
+- Web preview: Opt in to the upstream MUX configuration version required to test direct commands.
 
 **Changed**
 
-- Nothing yet!
+- Web preview: Start opted-in session replay automatically and honor the mobile runtime controls for periodic screen capture.
 
 **Fixed**
 
-- Nothing yet!
+- Web preview: Preserve the device ID across equivalent endpoint URLs and when either browser storage API is unavailable.
+- Web preview: Request strict IndexedDB durability for captures and retry aborted capture writes once.
+- Web preview: Run configured regexes in a time-limited worker, bound log and capture queues, and reduce host-page work during input, idle upload, and replay.
+- Web preview: Isolate regex failures to the affected routing or workflow decision and support a same-origin worker under strict CSP. Bound capture writes before admission, preserve pending captures during pruning, and recover unsent claims after reconnect. Avoid repeated field snapshots and unnecessary replay layout reads.
+- Web preview: Recheck retained logs after filtering, keep backlog redaction moving past incompatible buffer tags, and avoid repeated IndexedDB scans when pending captures fill storage.
+- Web preview: Retire captures with unencodable records so later uploads can proceed, give hosted regex workers a separate startup deadline, and bound shutdown while detaching host activity listeners.
 
 ### Android
 

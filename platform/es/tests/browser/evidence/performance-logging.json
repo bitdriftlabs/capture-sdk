@@ -1,0 +1,62 @@
+{
+  "measuredAt": "2026-10-30T23:23:34.381Z",
+  "count": 1000,
+  "workflow": false,
+  "bundleBytes": 222279,
+  "results": [
+    {
+      "browser": "chromium",
+      "version": "128.0.6613.18",
+      "startupMs": 3.900000035762787,
+      "loggingMs": 4005.899999976158,
+      "logsPerSecond": 249.6317931066556,
+      "eventLoopDelayP99Ms": 3.199999988079071,
+      "eventLoopDelayMaxMs": 7.800000011920929,
+      "heapBeforeBytes": 10000000,
+      "heapAfterBytes": 10000000,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 646755,
+      "indexedDbWriteTransactions": 1000,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 347890
+    },
+    {
+      "browser": "firefox",
+      "version": "128.0",
+      "startupMs": 35,
+      "loggingMs": 2704,
+      "logsPerSecond": 369.8224852071006,
+      "eventLoopDelayP99Ms": 11,
+      "eventLoopDelayMaxMs": 12,
+      "heapBeforeBytes": null,
+      "heapAfterBytes": null,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 17460208,
+      "indexedDbWriteTransactions": 1000,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 347890
+    },
+    {
+      "browser": "webkit",
+      "version": "18.0",
+      "startupMs": 4.999999999999993,
+      "loggingMs": 1298,
+      "logsPerSecond": 770.4160246533128,
+      "eventLoopDelayP99Ms": 1.0000000000001137,
+      "eventLoopDelayMaxMs": 1.0000000000001137,
+      "heapBeforeBytes": null,
+      "heapAfterBytes": null,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 529172,
+      "indexedDbWriteTransactions": 1000,
+      "indexedDbLogPuts": 1000,
+      "indexedDbLogPutBytes": 347890
+    }
+  ],
+  "caveats": [
+    "Sequential await log() throughput with a 64-character payload; not a high-concurrency stress result.",
+    "IndexedDB write counts and bytes are API-level log put measurements, not physical disk writes.",
+    "JS heap is reported only where the browser exposes performance.memory and is not a peak-memory measure.",
+    "Storage estimate may be rounded or include browser-specific overhead."
+  ]
+}

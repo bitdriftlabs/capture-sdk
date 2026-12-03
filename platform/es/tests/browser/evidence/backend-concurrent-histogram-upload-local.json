@@ -1,0 +1,38 @@
+{
+  "date": "2026-10-31",
+  "capabilities": ["OUT-01", "NET-02"],
+  "environment": "local Loop API through Envoy, Web ingest flag enabled, real Redis/Kafka/ClickHouse",
+  "backendRevision": "24b7d001f",
+  "appId": "browser-demo",
+  "platform": "web",
+  "temporaryWorkflowId": "pKsM",
+  "histogramActionId": "w67GIaa2kWoF1eMC_cTmH6T6ykHrHKrHV7I6hgqmqTk",
+  "sessionId": "176a7bc8-5167-4968-9ca9-0fc5db47b388",
+  "uploadId": "bf4f20fc-dd7b-4aed-b73f-337f73b074f6",
+  "sampleValue": 42.5,
+  "initialResponses": ["Web stats upload is already in progress", "ack"],
+  "stableIdRetryResponses": ["ack"],
+  "chartBeforeMatchingPoints": 0,
+  "chartAfter": {
+    "query": "bd workflow charts pKsM --last 30m --platform web --app-id browser-demo",
+    "timestamp": "2026-10-31T14:43:00Z",
+    "approximateP50": 42.11056866554879
+  },
+  "sketchAfter": {
+    "sourceTable": "exploration_histogram_insights6_60",
+    "filters": "action_id, app_id=browser-demo, platform=web, time>=2026-10-31 14:43:00",
+    "decoder": "loop-api/loop-api-insights:decode_clickhouse_sketch",
+    "bucketRange": [41.284871, 42.969968],
+    "bucketCount": 1,
+    "totalSamples": 1
+  },
+  "browserSimulator": {
+    "test": "OUT-01 retries a workflow histogram sample after a lost acknowledgement without applying it twice",
+    "engines": ["chromium", "firefox", "webkit"],
+    "result": "3 passed",
+    "checks": "same stable upload ID on retry, one applied inline histogram sample of 42"
+  },
+  "taskOwnedWorkflowStoppedAndDeleted": true,
+  "limitations": "Does not cover persistent Redis completion-marker failure after Kafka acceptance. The P50 is approximate; the decoded DDSketch bucket count is the duplicate-sensitive assertion.",
+  "verified": true
+}

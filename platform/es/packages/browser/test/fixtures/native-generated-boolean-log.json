@@ -1,0 +1,92 @@
+{
+  "events": [
+    {
+      "actions": ["metric:boolean-hit:1"],
+      "fields": {},
+      "message": "go",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "reset",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"], ["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}], [{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:boolean-hit:1"],
+      "fields": {
+        "user": "admin"
+      },
+      "message": "noise",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"], ["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}], [{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {},
+      "message": "reset",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["A"], ["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}], [{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "blocked"
+      },
+      "message": "go",
+      "nowMs": 1672531200400,
+      "occurredAtMs": 1672531200400,
+      "runs": [["A"], ["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}], [{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": [],
+      "fields": {
+        "user": "alice"
+      },
+      "message": "noise",
+      "nowMs": 1672531200500,
+      "occurredAtMs": 1672531200500,
+      "runs": [["A"], ["A"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}], [{}]],
+      "tracingActive": false
+    },
+    {
+      "actions": ["metric:boolean-hit:1"],
+      "fields": {
+        "user": "alice"
+      },
+      "message": "go",
+      "nowMs": 1672531200600,
+      "occurredAtMs": 1672531200600,
+      "runs": [["A"], ["B"]],
+      "sampledRoll": 0,
+      "savedFields": [[{}], [{}]],
+      "tracingActive": false
+    }
+  ],
+  "id": "native-boolean-log",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_boolean_log_matcher_workflow_fixture",
+  "workflowBytesBase64": "CqYBChJuYXRpdmUtYm9vbGVhbi1sb2cSawoBQRJmCgFCEkwKSgpGGkQKJxIlCgwKCgoICgYIAxICZ28KFQoTEhEKBHVzZXISCQgDEgVhZG1pbgoZIhcKFRITCgR1c2VyEgsIAxIHYmxvY2tlZBABGhMSEQoLYm9vbGVhbi1oaXQSABgBEh8KAUISGgoBQRIVChMKDwoNCgsKCQgDEgVyZXNldBABGgIKAA=="
+}

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Browser Capture SDK performance probe</title>
+  </head>
+  <body>
+    <pre id="result">Running browser SDK performance probe…</pre>
+    <script type="module">
+      import { initialize } from '/sdk.js';
+
+      const params = new URLSearchParams(location.search);
+      const marker = params.get('marker') ?? crypto.randomUUID();
+      const count = Math.min(
+        10_000,
+        Math.max(1, Math.trunc(Number(params.get('count') ?? 1000) || 1000)),
+      );
+      const resultElement = document.querySelector('#result');
+      const result = { marker, count, userAgent: navigator.userAgent };
+      let sdk;
+      let timer;
+      const originalTransaction = IDBDatabase.prototype.transaction;
+      const originalPut = IDBObjectStore.prototype.put;
+      let writeTransactions = 0;
+      let logPuts = 0;
+      let logPutBytes = 0;
+      let metricEvents = 0;
+
+      IDBDatabase.prototype.transaction = function (...args) {
+        if (args[1] === 'readwrite') writeTransactions += 1;
+        return originalTransaction.apply(this, args);
+      };
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'logs') {
+          logPuts += 1;
+          logPutBytes += new TextEncoder().encode(
+            JSON.stringify(args[0]),
+          ).byteLength;
+        }
+        return originalPut.apply(this, args);
+      };
+
+      try {
+        result.storageUsageBeforeBytes =
+          (await navigator.storage.estimate()).usage ?? null;
+        const started = performance.now();
+        sdk = await initialize({
+          appId: `browser-mobile-benchmark-${marker}`,
+          endpoint: location.origin,
+          apiKey: 'benchmark-key',
+          maxPendingMetrics: count,
+          onMetric: () => {
+            metricEvents += 1;
+          },
+        });
+        result.startupMs = performance.now() - started;
+        result.persistence = sdk.getStatus().persistence;
+        sdk.configurePreviewWorkflows([
+          {
+            id: 'benchmark-workflow',
+            execution: 'exclusive',
+            states: [
+              {
+                id: 'start',
+                transitions: [
+                  {
+                    to: 'end',
+                    matcher: {
+                      type: 'message',
+                      predicate: { op: 'equals', value: 'benchmark' },
+                    },
+                    actions: [
+                      {
+                        type: 'metric',
+                        kind: 'counter',
+                        name: 'benchmark_count',
+                        value: 1,
+                      },
+                    ],
+                  },
+                ],
+              },
+              { id: 'end', transitions: [] },
+            ],
+          },
+        ]);
+        const delays = [];
+        let lastTick = performance.now();
+        timer = setInterval(() => {
+          const now = performance.now();
+          delays.push(Math.max(0, now - lastTick - 10));
+          lastTick = now;
+        }, 10);
+        const loggingAt = performance.now();
+        for (let index = 0; index < count; index += 1)
+          await sdk.log('info', 'benchmark', {
+            sequence: index,
+            payload: 'x'.repeat(64),
+          });
+        result.loggingMs = performance.now() - loggingAt;
+        result.logsPerSecond = (count * 1000) / result.loggingMs;
+        clearInterval(timer);
+        timer = undefined;
+        delays.sort((left, right) => left - right);
+        result.eventLoopDelayP99Ms =
+          delays[
+            Math.min(delays.length - 1, Math.floor(delays.length * 0.99))
+          ] ?? null;
+        result.eventLoopDelayMaxMs = delays.at(-1) ?? null;
+        result.storageUsageAfterBytes =
+          (await navigator.storage.estimate()).usage ?? null;
+        result.diagnosticCounts = sdk.getStatus().diagnosticCounts;
+        result.metricEvents = metricEvents;
+      } catch (error) {
+        result.error = String(error);
+      } finally {
+        if (timer) clearInterval(timer);
+        if (sdk) await sdk.shutdown().catch(() => undefined);
+        IDBDatabase.prototype.transaction = originalTransaction;
+        IDBObjectStore.prototype.put = originalPut;
+        result.writeTransactions = writeTransactions;
+        result.logPuts = logPuts;
+        result.logPutBytes = logPutBytes;
+        resultElement.textContent = JSON.stringify(result, null, 2);
+        await fetch('/__benchmark', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(result),
+        });
+      }
+    </script>
+  </body>
+</html>

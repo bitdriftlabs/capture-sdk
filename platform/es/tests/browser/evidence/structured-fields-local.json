@@ -1,0 +1,45 @@
+{
+  "date": "2026-10-30",
+  "environment": "task-owned local universe; WebSocket through Envoy; Web ingest flag enabled",
+  "backendRevisionWithFix": "ff8c12475",
+  "appId": "browser-demo",
+  "before": {
+    "sessionId": "333d1483-cdff-479a-86d2-926fef431d63",
+    "marker": "web-structured-fields-20261031",
+    "timelineFields": {
+      "count": "7",
+      "enabled": "1",
+      "negative": "-2",
+      "ratio": "1.5"
+    },
+    "nestedPresent": false
+  },
+  "after": {
+    "sessionId": "9020c4bc-cd83-4aa1-87eb-a26ad37acdf4",
+    "eventId": "9dda5e7f-d345-479e-b11d-b922ca76bb17",
+    "uploadId": "286a39ee-e077-4108-a6d0-80c5391b7ed8",
+    "uploadAcknowledgements": 2,
+    "marker": "web-structured-fields-fixed-20261031b",
+    "matchingLogCount": 1,
+    "timelineFields": {
+      "count": "7",
+      "enabled": "1",
+      "negative": "-2",
+      "ratio": "1.5",
+      "nested": "{\"items\":[\"a\",2]}"
+    }
+  },
+  "nullFallback": {
+    "sessionId": "155aa310-a292-43d2-9ed0-4c27d8d36336",
+    "eventId": "372b03c7-1856-4b36-a76b-99d01b60e2bf",
+    "uploadId": "c72628f4-efb6-45a2-8668-59472c2ba3c8",
+    "uploadAcknowledgements": 2,
+    "marker": "web-null-fields-20261031",
+    "matchingLogCount": 1,
+    "timelineFields": {
+      "nullable": "null",
+      "nested": "{\"items\":[\"a\",null,2]}"
+    }
+  },
+  "limitations": "Timeline returns JSON text and scalar string values rather than typed field values; top-level null cannot be distinguished from the string 'null' after upload."
+}

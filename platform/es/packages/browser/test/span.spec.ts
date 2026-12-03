@@ -1,0 +1,113 @@
+// capture-sdk - bitdrift's client SDK
+// Copyright Bitdrift, Inc. All rights reserved.
+//
+// Use of this source code is governed by a source available license that can be found in the
+// LICENSE file or at:
+// https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
+
+import 'fake-indexeddb/auto';
+import { fromBinary } from '@bufbuild/protobuf';
+import { encodeCaptureUpload, initialize } from '../src/index.js';
+import {
+  LogSchema,
+  LogType,
+} from '../src/generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
+
+function browserGlobals(): void {
+  const local = new Map<string, string>();
+  const session = new Map<string, string>();
+  const storage = (values: Map<string, string>) => ({
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: storage(local),
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'sessionStorage', {
+    value: storage(session),
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'window', {
+    value: {
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      location: { origin: 'https://example.test' },
+      opener: null,
+      navigation: {
+        currentEntry: { key: 'entry' },
+        entries: () => [{ key: 'entry' }],
+      },
+    },
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'document', {
+    value: {
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    },
+    configurable: true,
+  });
+}
+
+describe('OUT-03 manual spans', () => {
+  it('emits one native-compatible start/end pair with parent, result, and duration', async () => {
+    browserGlobals();
+    const sdk = await initialize({
+      appId: `span-${crypto.randomUUID()}`,
+      endpoint: 'https://example.test',
+      apiKey: 'test-key',
+    });
+    const parentSpanId = crypto.randomUUID();
+    const startTimeMs = Date.now() - 234;
+    const span = sdk.startSpan('checkout', {
+      level: 'debug',
+      fields: { cart: 'one', _span_type: 'wrong' },
+      parentSpanId,
+      startTimeMs,
+    });
+    expect(span).toBeDefined();
+    await span!.end('success', { cart: 'two' }, startTimeMs + 234);
+    await span!.end('failure');
+    const batch = await sdk.capture();
+    const logs = await sdk.readCapture(batch);
+    expect(logs).toHaveLength(2);
+    expect(logs.map((log) => log.logType)).toEqual([
+      LogType.SPAN,
+      LogType.SPAN,
+    ]);
+    expect(logs.map((log) => log.timestampMs)).toEqual([
+      startTimeMs,
+      startTimeMs + 234,
+    ]);
+    expect(logs[0].fields).toMatchObject({
+      _span_id: span!.id,
+      _span_name: 'checkout',
+      _span_type: 'start',
+      _span_parent_id: parentSpanId,
+      cart: 'one',
+    });
+    expect(logs[1].fields).toMatchObject({
+      _span_id: span!.id,
+      _span_name: 'checkout',
+      _span_type: 'end',
+      _duration_ms: '234',
+      _result: 'success',
+      cart: 'two',
+    });
+    const encoded = encodeCaptureUpload(batch, logs, sdk.installationId);
+    if (encoded.requestType.case !== 'logUpload')
+      throw new Error('missing log upload');
+    expect(
+      encoded.requestType.value.protoLogs.map(
+        (bytes) => fromBinary(LogSchema, bytes).logType,
+      ),
+    ).toEqual([LogType.SPAN, LogType.SPAN]);
+    await sdk.shutdown();
+  });
+});

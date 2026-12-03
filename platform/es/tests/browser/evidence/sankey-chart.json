@@ -1,0 +1,23 @@
+{
+  "data": [
+    {
+      "chart_id": {
+        "sankey_chart": { "workflow_id": "e5Tq", "rule_id": "browser-journey" }
+      },
+      "deferred_dimensions": [],
+      "sankey_data": {
+        "nodes": [
+          { "id": "done_0", "name": "done" },
+          { "id": "start_0", "name": "start" }
+        ],
+        "links": [
+          {
+            "source_node_id": "start_0",
+            "target_node_id": "done_0",
+            "value": "2"
+          }
+        ]
+      }
+    }
+  ]
+}

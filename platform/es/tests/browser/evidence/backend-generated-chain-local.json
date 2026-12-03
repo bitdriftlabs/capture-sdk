@@ -1,0 +1,33 @@
+{
+  "capabilities": ["WF-08", "BUF-03", "NET-02"],
+  "fixture": "native-generated-log-chain.json",
+  "sharedCoreRevision": "f8ff63ce",
+  "sessionId": "1c01f76d-6dea-4826-a723-df1d5d55a511",
+  "uploadId": "823ad4d6-4ef1-4e36-bd4d-3072ff579e73",
+  "observedWorkflowMetrics": ["chained:1"],
+  "sdkDiagnostics": ["metric_upload_acknowledged"],
+  "timeline": [
+    {
+      "message": "trigger",
+      "eventId": "140359a3-1fae-46d8-90d3-fa688016b421",
+      "tabId": "07e16340-581c-41e4-870d-1c29ec426b79",
+      "logLevel": "INFO",
+      "matchingOnlyGeneratedIdAbsent": true
+    },
+    {
+      "message": "derived",
+      "eventId": "140359a3-1fae-46d8-90d3-fa688016b421:generated:0",
+      "tabId": "07e16340-581c-41e4-870d-1c29ec426b79",
+      "logLevel": "DEBUG",
+      "matchingOnlyGeneratedIdAbsent": true
+    },
+    {
+      "message": "derived-again",
+      "eventId": "140359a3-1fae-46d8-90d3-fa688016b421:generated:0:generated:0",
+      "tabId": "07e16340-581c-41e4-870d-1c29ec426b79",
+      "logLevel": "DEBUG",
+      "matchingOnlyGeneratedIdAbsent": true
+    }
+  ],
+  "verified": true
+}

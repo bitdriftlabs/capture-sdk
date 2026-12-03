@@ -1,0 +1,38 @@
+{
+  "measuredAt": "2026-10-31T05:20:17.260Z",
+  "count": 10000,
+  "workflow": true,
+  "filtering": true,
+  "bundleBytes": 277678,
+  "results": [
+    {
+      "browser": "chromium",
+      "version": "128.0.6613.18",
+      "startupMs": 4.800000011920929,
+      "configureMs": 1.5,
+      "loggingMs": 51786.19999998808,
+      "logsPerSecond": 193.10163711572392,
+      "eventLoopDelayP99Ms": 1.5999999642372131,
+      "eventLoopDelayMaxMs": 7.5,
+      "heapBeforeBytes": 10000000,
+      "heapAfterBytes": 10000000,
+      "storageUsageBeforeBytes": 0,
+      "storageUsageAfterBytes": 20912560,
+      "indexedDbWriteTransactions": 10002,
+      "indexedDbLogPuts": 10000,
+      "indexedDbLogPutBytes": 2938890,
+      "chromiumJsHeapUsedBeforeBytes": 823400,
+      "chromiumJsHeapUsedAfterBytes": 7372940,
+      "chromiumJsHeapUsedPeakSampledBytes": 15835180,
+      "chromiumJsHeapSampleCount": 513
+    }
+  ],
+  "caveats": [
+    "Sequential await log() throughput with a 64-character payload; not a high-concurrency stress result.",
+    "IndexedDB write counts and bytes are API-level log put measurements, not physical disk writes.",
+    "JS heap is reported only where the browser exposes performance.memory and is not a peak-memory measure.",
+    "Chromium DevTools page-heap samples include the host page and loaded SDK; they exclude native IndexedDB and browser-process memory and may miss transient peaks between 100 ms samples.",
+    "Storage estimate may be rounded or include browser-specific overhead.",
+    "Filter mode removes the 64-character payload before storage; its write-byte count is therefore not directly comparable with unfiltered mode."
+  ]
+}

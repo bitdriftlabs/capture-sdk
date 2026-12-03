@@ -1,0 +1,45 @@
+{
+  "name": "Browser Sankey local verification",
+  "flows": [
+    {
+      "exclusive": {},
+      "steps": [
+        {
+          "match_rule": {
+            "match_id": "journey-start",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "journey-start"
+              }
+            }
+          }
+        },
+        {
+          "match_rule": {
+            "match_id": "journey-done",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "journey-done"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "rule_id": "browser-journey",
+      "sankey_diagram_rule": {
+        "nodes": [
+          { "id": "journey-start", "fixed": "start" },
+          { "id": "journey-done", "fixed": "done" }
+        ]
+      }
+    }
+  ]
+}

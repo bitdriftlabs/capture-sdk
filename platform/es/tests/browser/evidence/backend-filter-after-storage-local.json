@@ -1,0 +1,19 @@
+{
+  "verifiedAtUtc": "2026-10-31T02:16:18Z",
+  "source": "browser SDK with a local filter override after the Loop API configuration update",
+  "appId": "browser-demo",
+  "marker": "filter-61c91b68-9ccf-4d4a-829b-7c6057f3bdb1",
+  "sessionId": "87bb3dc8-7b72-4341-bd61-cd4fdd7e6e97",
+  "uploadId": "f5658f6f-bdd4-4940-bb63-a4aac41fc418",
+  "eventId": "5dffca44-5bb0-4a03-b08a-bcac409b2a85",
+  "timeline": {
+    "totalPages": 1,
+    "matchingLogs": 1,
+    "message": "browser-filter-probe",
+    "level": "INFO",
+    "eventId": "5dffca44-5bb0-4a03-b08a-bcac409b2a85",
+    "marker": "filter-61c91b68-9ccf-4d4a-829b-7c6057f3bdb1",
+    "publicValue": "<removed>-filter-61c91b68-9ccf-4d4a-829b-7c6057f3bdb1",
+    "secretFieldPresent": false
+  }
+}

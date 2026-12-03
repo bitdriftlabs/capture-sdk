@@ -1,0 +1,75 @@
+{
+  "capabilities": ["WF-08", "WF-10", "BUF-03", "OUT-01", "NET-02"],
+  "configurationSource": "temporary Web-only workflow delivered by local Loop API and cached across tab reload",
+  "interruption": "paused after IndexedDB committed middle event, workflow checkpoint, and first generated output; reloaded without SDK shutdown before generated-log reinjection",
+  "probe": {
+    "workflowId": "slyA",
+    "sessionId": "d15f2c6d-a354-46e1-9da7-7c3c7e83159c",
+    "tabId": "a30d33f5-9c06-4ca3-b90d-cb5ebd898b52",
+    "marker": "two-hop-recovery-863b31ec-0aa5-4dfe-acf4-20cd700d7234",
+    "pendingGeneratedId": "c378cf53-f382-47ae-ae4d-2879f6e76bc8:generated:0",
+    "countMetricId": "88rxa-BNgv4o_21tUngP1iHUEoeVLi9SwY7z9eAvvuM",
+    "captureActionId": "EkY1RX1IdCKpd2PHw6A3HccfM484nb0ln-S-n2nvQ3E",
+    "eventIds": [
+      "64c58e0b-3aa2-4aaa-a5b1-4f32e11e5392",
+      "c378cf53-f382-47ae-ae4d-2879f6e76bc8",
+      "c378cf53-f382-47ae-ae4d-2879f6e76bc8:generated:0",
+      "71b46d14-5d52-4b0f-9a9d-bd6e853d5ddf",
+      "71b46d14-5d52-4b0f-9a9d-bd6e853d5ddf:generated:0"
+    ],
+    "messages": [
+      "web-two-hop-start",
+      "web-two-hop-middle",
+      "web-two-hop-span-one",
+      "web-two-hop-end",
+      "web-two-hop-span-two"
+    ],
+    "durationsMs": [2, 188],
+    "metrics": ["88rxa-BNgv4o_21tUngP1iHUEoeVLi9SwY7z9eAvvuM:1"],
+    "metricAcknowledgements": 1,
+    "diagnostics": ["metric_upload_acknowledged"]
+  },
+  "timeline": [
+    {
+      "message": "web-two-hop-start",
+      "logType": "NORMAL",
+      "eventId": "64c58e0b-3aa2-4aaa-a5b1-4f32e11e5392",
+      "tabId": "a30d33f5-9c06-4ca3-b90d-cb5ebd898b52"
+    },
+    {
+      "message": "web-two-hop-middle",
+      "logType": "NORMAL",
+      "eventId": "c378cf53-f382-47ae-ae4d-2879f6e76bc8",
+      "tabId": "a30d33f5-9c06-4ca3-b90d-cb5ebd898b52"
+    },
+    {
+      "message": "web-two-hop-span-one",
+      "logType": "SPAN",
+      "eventId": "c378cf53-f382-47ae-ae4d-2879f6e76bc8:generated:0",
+      "tabId": "a30d33f5-9c06-4ca3-b90d-cb5ebd898b52"
+    },
+    {
+      "message": "web-two-hop-end",
+      "logType": "NORMAL",
+      "eventId": "71b46d14-5d52-4b0f-9a9d-bd6e853d5ddf",
+      "tabId": "a30d33f5-9c06-4ca3-b90d-cb5ebd898b52"
+    },
+    {
+      "message": "web-two-hop-span-two",
+      "logType": "SPAN",
+      "eventId": "71b46d14-5d52-4b0f-9a9d-bd6e853d5ddf:generated:0",
+      "tabId": "a30d33f5-9c06-4ca3-b90d-cb5ebd898b52"
+    }
+  ],
+  "chart": {
+    "id": "count/88rxa-BNgv4o_21tUngP1iHUEoeVLi9SwY7z9eAvvuM",
+    "recoveryMinutePoint": {
+      "timestamp": "2026-10-31T14:51:00.000000000Z",
+      "value": 1.0
+    },
+    "aggregatedRollupIncludingTwoEarlierFixtureRuns": 3.0
+  },
+  "manualCaptureUsed": false,
+  "taskOwnedWorkflowStoppedAndDeleted": true,
+  "verified": true
+}

@@ -1,0 +1,199 @@
+{
+  "sourceRevision": "04c551cb",
+  "cases": [
+    {
+      "id": "counted-exclusive-reset",
+      "source": "bd-workflows/src/workflow_test.rs::exclusive_workflow_log_rule_count",
+      "workflow": {
+        "id": "counted",
+        "mode": "exclusive",
+        "states": [
+          {
+            "id": "A",
+            "transitions": [
+              {
+                "to": "B",
+                "message": "foo",
+                "count": 2,
+                "actions": [
+                  {
+                    "type": "capture"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "transitions": [
+              {
+                "to": "C",
+                "message": "bar",
+                "actions": [
+                  {
+                    "type": "capture"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "C"
+          }
+        ]
+      },
+      "events": [
+        {
+          "message": "foo",
+          "nowMs": 0,
+          "actions": [],
+          "runs": [["A"]]
+        },
+        {
+          "message": "foo",
+          "nowMs": 100,
+          "actions": ["capture"],
+          "runs": [["A"], ["B"]]
+        },
+        {
+          "message": "bar",
+          "nowMs": 200,
+          "actions": ["capture"],
+          "runs": [["A"]]
+        }
+      ]
+    },
+    {
+      "id": "noninitial-timeout",
+      "source": "bd-workflows/src/workflow_test.rs::timeout_not_start",
+      "workflow": {
+        "id": "timeout",
+        "mode": "exclusive",
+        "states": [
+          {
+            "id": "A",
+            "transitions": [
+              {
+                "to": "B",
+                "message": "foo"
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "transitions": [
+              {
+                "to": "C",
+                "message": "bar",
+                "actions": [
+                  {
+                    "type": "capture"
+                  }
+                ]
+              }
+            ],
+            "timeout": {
+              "to": "D",
+              "durationMs": 1000,
+              "actions": [
+                {
+                  "type": "metric",
+                  "id": "timeout_metric",
+                  "value": 1
+                }
+              ]
+            }
+          },
+          {
+            "id": "C"
+          },
+          {
+            "id": "D"
+          }
+        ]
+      },
+      "events": [
+        {
+          "message": "noise",
+          "nowMs": 0,
+          "actions": [],
+          "runs": [["A"]]
+        },
+        {
+          "message": "foo",
+          "nowMs": 100,
+          "actions": [],
+          "runs": [["B"]]
+        },
+        {
+          "message": "noise",
+          "nowMs": 200,
+          "actions": [],
+          "runs": [["A"], ["B"]]
+        },
+        {
+          "message": "noise",
+          "nowMs": 1100,
+          "actions": ["metric:timeout_metric:1"],
+          "runs": [["A"]]
+        }
+      ]
+    },
+    {
+      "id": "parallel-run-metrics",
+      "source": "bd-workflows/src/engine_test.rs::parallel_runs_matching_same_log_do_not_dedupe_emit_metric_actions",
+      "workflow": {
+        "id": "parallel",
+        "mode": "parallel",
+        "maxActiveRuns": 3,
+        "states": [
+          {
+            "id": "A",
+            "transitions": [
+              {
+                "to": "B",
+                "message": "start"
+              }
+            ]
+          },
+          {
+            "id": "B",
+            "transitions": [
+              {
+                "to": "C",
+                "message": "hit",
+                "actions": [
+                  {
+                    "type": "metric",
+                    "id": "hits",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "C"
+          }
+        ]
+      },
+      "events": [
+        {
+          "message": "start",
+          "nowMs": 0,
+          "actions": []
+        },
+        {
+          "message": "start",
+          "nowMs": 100,
+          "actions": []
+        },
+        {
+          "message": "hit",
+          "nowMs": 200,
+          "actions": ["metric:hits:1", "metric:hits:1"]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "name": "Browser server-delivered two-hop generated-log verification",
+  "flows": [
+    {
+      "exclusive": {},
+      "steps": [
+        {
+          "match_rule": {
+            "match_id": "web-two-hop-start",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "web-two-hop-start"
+              }
+            }
+          }
+        },
+        {
+          "match_rule": {
+            "match_id": "web-two-hop-middle",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "web-two-hop-middle"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "exclusive": {},
+      "steps": [
+        {
+          "match_rule": {
+            "match_id": "web-two-hop-first-generated",
+            "generic_match": {
+              "and_matcher": {
+                "matchers": [
+                  {
+                    "base_matcher": {
+                      "log_body": true,
+                      "operator": "EQUAL",
+                      "string_value": "web-two-hop-span-one"
+                    }
+                  },
+                  {
+                    "base_matcher": {
+                      "log_field": "_span_type",
+                      "operator": "EQUAL",
+                      "string_value": "end"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "match_rule": {
+            "match_id": "web-two-hop-end",
+            "generic_match": {
+              "base_matcher": {
+                "log_body": true,
+                "operator": "EQUAL",
+                "string_value": "web-two-hop-end"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "exclusive": {},
+      "steps": [
+        {
+          "match_rule": {
+            "match_id": "web-two-hop-second-generated",
+            "generic_match": {
+              "and_matcher": {
+                "matchers": [
+                  {
+                    "base_matcher": {
+                      "log_body": true,
+                      "operator": "EQUAL",
+                      "string_value": "web-two-hop-span-two"
+                    }
+                  },
+                  {
+                    "base_matcher": {
+                      "log_field": "_span_type",
+                      "operator": "EQUAL",
+                      "string_value": "end"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "rule_id": "measure_time:web-two-hop-first",
+      "measure_time_rule": {
+        "name": "web-two-hop-span-one",
+        "start_match_id": "web-two-hop-start",
+        "end_match_id": "web-two-hop-middle"
+      }
+    },
+    {
+      "rule_id": "measure_time:web-two-hop-second",
+      "measure_time_rule": {
+        "name": "web-two-hop-span-two",
+        "start_match_id": "web-two-hop-first-generated",
+        "end_match_id": "web-two-hop-end"
+      }
+    },
+    {
+      "rule_id": "web-two-hop-count",
+      "metric_chart_rule": {
+        "time_series": [
+          { "count": { "value": { "match_id": "web-two-hop-second-generated" } } }
+        ]
+      }
+    },
+    {
+      "rule_id": "web-two-hop-capture",
+      "flush_rule": { "match_id": "web-two-hop-second-generated" }
+    }
+  ]
+}

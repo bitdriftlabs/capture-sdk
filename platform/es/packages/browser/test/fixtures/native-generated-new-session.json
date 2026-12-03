@@ -1,0 +1,43 @@
+{
+  "events": [
+    {
+      "actions": ["metric:session:1", "metric:log:1"],
+      "message": "foo",
+      "nowMs": 1672531200000,
+      "occurredAtMs": 1672531200000,
+      "runs": [["A"]],
+      "savedFields": [[{}]],
+      "sessionId": "session-1"
+    },
+    {
+      "actions": [],
+      "message": "foo",
+      "nowMs": 1672531200100,
+      "occurredAtMs": 1672531200100,
+      "runs": [["A"]],
+      "savedFields": [[{}]],
+      "sessionId": "session-1"
+    },
+    {
+      "actions": ["metric:session:1", "metric:log:1"],
+      "message": "foo",
+      "nowMs": 1672531200200,
+      "occurredAtMs": 1672531200200,
+      "runs": [["A"]],
+      "savedFields": [[{}]],
+      "sessionId": "session-2"
+    },
+    {
+      "actions": [],
+      "message": "other",
+      "nowMs": 1672531200300,
+      "occurredAtMs": 1672531200300,
+      "runs": [["A"]],
+      "savedFields": [[{}]],
+      "sessionId": "session-2"
+    }
+  ],
+  "id": "native-new-session",
+  "source": "bd-workflows/src/workflow_test.rs::export_browser_new_session_workflow_fixture",
+  "workflowBytesBase64": "CmgKEm5hdGl2ZS1uZXctc2Vzc2lvbhIdCgFBEhgKAUISAiABGg8SDQoHc2Vzc2lvbhIAGAESKgoBQhIlCgFDEhMKEQoNCgsKCQoHCAMSA2ZvbxABGgsSCQoDbG9nEgAYARIDCgFDGgIKAA=="
+}

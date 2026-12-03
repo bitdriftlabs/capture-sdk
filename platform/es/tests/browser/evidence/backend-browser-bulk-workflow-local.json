@@ -1,0 +1,24 @@
+{
+  "date": "2026-10-31",
+  "sdkRevision": "9099dfe",
+  "backend": "local Loop API via Envoy at 127.0.0.1:8001",
+  "browser": "headless Chromium",
+  "appId": "browser-demo",
+  "marker": "backend-bulk-1279ed3c-3dd1-4f5d-a7c9-bc417c00e9f9",
+  "sessionId": "98ae3f96-f669-4d9e-9239-af0ddd1ca56f",
+  "browserCompletion": {
+    "connection": "connected",
+    "persistence": "indexeddb",
+    "diagnostics": []
+  },
+  "timeline": {
+    "totalLogs": 41,
+    "retainedLogs": 40,
+    "triggerLogs": 1,
+    "uniqueRetainedMessages": 40,
+    "uniqueEventIds": 41
+  },
+  "workflow": "existing local Web workflow with generic log_body == trigger matcher and flush action",
+  "method": "browser-demo backend mode, /?bulk=<marker>, then local bd timeline logs <sessionId> with hydration",
+  "cleanup": "task-owned demo server on port 4177 stopped; pre-existing Overmind worker PIDs unchanged"
+}

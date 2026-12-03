@@ -1,0 +1,140 @@
+{
+  "source": "bd-workflows/src/engine_test.rs::export_browser_command_chain_fixture",
+  "startTimeMs": 1767225600000,
+  "steps": [
+    {
+      "actions": [],
+      "kind": "log",
+      "message": "begin",
+      "offsetMs": 0,
+      "runs": [
+        [
+          "command"
+        ]
+      ]
+    },
+    {
+      "actions": [
+        "runCommand"
+      ],
+      "kind": "log",
+      "message": "execute",
+      "offsetMs": 1,
+      "runs": [
+        [
+          "start"
+        ],
+        [
+          "command"
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "kind": "log",
+      "message": "follow_up",
+      "offsetMs": 2,
+      "runs": [
+        [
+          "start"
+        ],
+        [
+          "command"
+        ]
+      ]
+    },
+    {
+      "actions": [
+        "metric:completed:1"
+      ],
+      "kind": "completion",
+      "message": "accepted",
+      "offsetMs": 3,
+      "runs": [
+        [
+          "start"
+        ],
+        [
+          "after_command"
+        ]
+      ]
+    },
+    {
+      "actions": [
+        "metric:follow_up:1"
+      ],
+      "kind": "log",
+      "message": "follow_up",
+      "offsetMs": 4,
+      "runs": [
+        [
+          "start"
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "kind": "log",
+      "message": "begin",
+      "offsetMs": 5,
+      "runs": [
+        [
+          "command"
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "kind": "log",
+      "message": "execute",
+      "offsetMs": 6,
+      "runs": [
+        [
+          "start"
+        ],
+        [
+          "command"
+        ]
+      ]
+    },
+    {
+      "actions": [
+        "runCommand"
+      ],
+      "kind": "log",
+      "message": "execute",
+      "offsetMs": 60002,
+      "runs": [
+        [
+          "start"
+        ],
+        [
+          "command"
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "kind": "cancelled",
+      "message": "Command canceled",
+      "offsetMs": 60003,
+      "runs": [
+        [
+          "start"
+        ]
+      ]
+    },
+    {
+      "actions": [],
+      "kind": "log",
+      "message": "execute",
+      "offsetMs": 60004,
+      "runs": [
+        [
+          "start"
+        ]
+      ]
+    }
+  ],
+  "workflowBytesBase64": "CuABChRuYXRpdmUtY29tbWFuZC1jaGFpbhIpCgVzdGFydBIgCgdjb21tYW5kEhUKEwoPCg0KCwoJCAMSBWJlZ2luEAESQgoHY29tbWFuZBI3Cg1hZnRlcl9jb21tYW5kEhMyEQoLEgkKB2NvbW1hbmQSAgg8GhESDwoJY29tcGxldGVkEgAYARJJCg1hZnRlcl9jb21tYW5kEjgKCHRlcm1pbmFsEhkKFwoTChEKDwoNCAMSCWZvbGxvd191cBABGhESDwoJZm9sbG93X3VwEgAYARIKCgh0ZXJtaW5hbBoCCgA="
+}

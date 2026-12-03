@@ -1,0 +1,107 @@
+{
+  "capabilities": [
+    "WF-08",
+    "OUT-01",
+    "BUF-03",
+    "NET-02"
+  ],
+  "configurationSource": "temporary Web-only workflow delivered by local Loop API",
+  "workflowId": "0tsW",
+  "countMetricId": "88rxa-BNgv4o_21tUngP1iHUEoeVLi9SwY7z9eAvvuM",
+  "captureActionId": "EkY1RX1IdCKpd2PHw6A3HccfM484nb0ln-S-n2nvQ3E",
+  "probe": {
+    "workflowId": "0tsW",
+    "sessionId": "c28c5d33-30c2-4433-9c17-32e86d60838d",
+    "tabId": "0ab1b6fc-bd16-4cc0-bfd9-eecde404990d",
+    "marker": "two-hop-03c03a13-8417-44c6-914c-8cd1d3ab0a66",
+    "countMetricId": "88rxa-BNgv4o_21tUngP1iHUEoeVLi9SwY7z9eAvvuM",
+    "captureActionId": "EkY1RX1IdCKpd2PHw6A3HccfM484nb0ln-S-n2nvQ3E",
+    "generatedIds": {
+      "web-two-hop-span-two": "AsFWauoTaKvOxsaKM9Zd2rXwRsJdpgPi9ctucMrtqM8",
+      "web-two-hop-span-one": "kPbySxLiTXND8ym0KTflDrdm6nyQD_V-p1466mvf_LQ"
+    },
+    "eventIds": [
+      "38931c6d-a6fb-46ba-bd05-268ccb215b4e",
+      "19bbdc22-2fdc-4773-99b7-b249cc4f56ed",
+      "19bbdc22-2fdc-4773-99b7-b249cc4f56ed:generated:0",
+      "aa2aae82-ede1-49ba-b62f-f0b275c15ca7",
+      "aa2aae82-ede1-49ba-b62f-f0b275c15ca7:generated:0"
+    ],
+    "messages": [
+      "web-two-hop-start",
+      "web-two-hop-middle",
+      "web-two-hop-span-one",
+      "web-two-hop-end",
+      "web-two-hop-span-two"
+    ],
+    "durationsMs": [
+      124,
+      125
+    ],
+    "metrics": [
+      "88rxa-BNgv4o_21tUngP1iHUEoeVLi9SwY7z9eAvvuM:1"
+    ],
+    "metricAcknowledgements": 1,
+    "diagnostics": [
+      "metric_upload_acknowledged"
+    ]
+  },
+  "timeline": [
+    {
+      "message": "web-two-hop-start",
+      "logType": "NORMAL",
+      "eventId": "38931c6d-a6fb-46ba-bd05-268ccb215b4e",
+      "tabId": "0ab1b6fc-bd16-4cc0-bfd9-eecde404990d",
+      "durationMs": null
+    },
+    {
+      "message": "web-two-hop-middle",
+      "logType": "NORMAL",
+      "eventId": "19bbdc22-2fdc-4773-99b7-b249cc4f56ed",
+      "tabId": "0ab1b6fc-bd16-4cc0-bfd9-eecde404990d",
+      "durationMs": null
+    },
+    {
+      "message": "web-two-hop-span-one",
+      "logType": "SPAN",
+      "eventId": "19bbdc22-2fdc-4773-99b7-b249cc4f56ed:generated:0",
+      "tabId": "0ab1b6fc-bd16-4cc0-bfd9-eecde404990d",
+      "durationMs": "124"
+    },
+    {
+      "message": "web-two-hop-end",
+      "logType": "NORMAL",
+      "eventId": "aa2aae82-ede1-49ba-b62f-f0b275c15ca7",
+      "tabId": "0ab1b6fc-bd16-4cc0-bfd9-eecde404990d",
+      "durationMs": null
+    },
+    {
+      "message": "web-two-hop-span-two",
+      "logType": "SPAN",
+      "eventId": "aa2aae82-ede1-49ba-b62f-f0b275c15ca7:generated:0",
+      "tabId": "0ab1b6fc-bd16-4cc0-bfd9-eecde404990d",
+      "durationMs": "125"
+    }
+  ],
+  "chart": {
+    "id": "count/88rxa-BNgv4o_21tUngP1iHUEoeVLi9SwY7z9eAvvuM",
+    "points": [
+      {
+        "timestamp": "2026-10-31T14:47:00.000000000Z",
+        "value": 1.0
+      },
+      {
+        "timestamp": "2026-10-31T14:48:00.000000000Z",
+        "value": 1.0
+      },
+      {
+        "timestamp": "2026-10-31T14:49:00.000000000Z",
+        "value": "NaN"
+      }
+    ],
+    "aggregatedRollup": 2.0
+  },
+  "manualCaptureUsed": false,
+  "taskOwnedWorkflowStoppedAndDeleted": true,
+  "verified": true
+}

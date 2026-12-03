@@ -1,0 +1,22 @@
+{
+  "date": "2026-10-30",
+  "environment": "task-owned local universe; WebSocket through Envoy; Web ingest flag enabled",
+  "backendRevision": "88ba5150a",
+  "appId": "browser-demo",
+  "sessionId": "64ff101d-1752-42b9-a2b4-c5fa91eaaf15",
+  "eventId": "3c6b1454-cffb-4bef-980b-ebaa0fef2428",
+  "uploadId": "a51360f3-e630-4ee7-9cd7-5d02989c3cd9",
+  "marker": "web-concurrent-claim-retry-20261031",
+  "initialResponses": ["ack", "Web log upload is already in progress"],
+  "stableIdRetryResponses": ["ack"],
+  "timelineMatchingLogs": [
+    {
+      "message": "web-concurrent-claim-retry-20261031",
+      "eventId": "3c6b1454-cffb-4bef-980b-ebaa0fef2428",
+      "timestamp": "2026-10-31T01:07:31.259000000Z"
+    }
+  ],
+  "expectedMatchingLogCount": 1,
+  "actualMatchingLogCount": 1,
+  "limitations": "Does not cover Redis completion-marker write failure after Kafka or claim expiry during prolonged ingestion."
+}

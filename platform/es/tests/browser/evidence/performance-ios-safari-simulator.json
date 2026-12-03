@@ -1,0 +1,24 @@
+{
+  "device": "iPhone 16 Pro Simulator",
+  "runtime": "iOS 18.3",
+  "workload": "1000 sequential awaited logs, generic message workflow, one counter action per log, no WebSocket",
+  "note": "Storage usage is origin-wide and includes a prior benchmark run; IndexedDB write counts are API calls, not physical disk writes. Timer delay samples do not establish sustained foreground or physical-device latency.",
+  "result": {
+    "marker": "ios18-3-workflow-metrics-1000",
+    "count": 1000,
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1",
+    "storageUsageBeforeBytes": 2112275,
+    "startupMs": 34,
+    "persistence": "indexeddb",
+    "loggingMs": 869.0000000000001,
+    "logsPerSecond": 1150.747986191024,
+    "eventLoopDelayP99Ms": 1.0000000000000142,
+    "eventLoopDelayMaxMs": 1.0000000000000142,
+    "storageUsageAfterBytes": 3994470,
+    "diagnosticCounts": {},
+    "metricEvents": 1000,
+    "writeTransactions": 1001,
+    "logPuts": 1000,
+    "logPutBytes": 369890
+  }
+}
