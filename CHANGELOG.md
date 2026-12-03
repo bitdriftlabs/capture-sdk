@@ -31,6 +31,7 @@
 **Fixed**
 
 - ANR crash profiling no longer overwrites the app's Android process-state summary.
+- ANR reports include the SDK version again. It had been missing since 0.18.9.
 
 ### iOS
 
