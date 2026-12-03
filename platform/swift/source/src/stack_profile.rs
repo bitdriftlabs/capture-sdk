@@ -5,8 +5,8 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-use crate::stack_snapshot::{capture_error, main_thread_id};
-use crate::stack_snapshot_output::{ExportError, write_profile_attachment};
+use crate::stack_capture::{capture_error, main_thread_id};
+use crate::stack_profile_output::{ExportError, write_profile_attachment};
 use profiler::{CancellationToken, ProfileConfig, ProfileSummary, Profiler};
 use std::ffi::{CStr, c_char, c_void};
 use std::path::Path;
@@ -14,7 +14,7 @@ use std::path::Path;
 /// Captures and exports a periodic profile. The slot remains owned through export and cleanup.
 ///
 /// # Safety
-/// path is a NUL-terminated UTF-8 string. bridge is a live snapshot/profile cancellation handle
+/// path is a NUL-terminated UTF-8 string. bridge is a live profiling cancellation handle
 /// retained until this call and all cancellation calls finish. summary is writable and exclusive.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn capture_stack_profile(

@@ -17,7 +17,7 @@ use super::{
   thread_info,
   thread_suspend,
 };
-use crate::{CancellationToken, Profiler, ThreadStatus};
+use crate::{CancellationToken, ProfileConfig, Profiler};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
@@ -49,7 +49,8 @@ fn a_waiting_thread_with_user_context_still_has_a_captured_stack() {
   }
   let result = waiting.then(|| {
     let cancellation = CancellationToken::default();
-    Profiler::new(256, &cancellation).and_then(|mut p| p.capture(&cancellation))
+    Profiler::new(256, &cancellation)
+      .and_then(|mut p| p.profile(ProfileConfig::new(100, 20).unwrap(), &cancellation))
   });
   // Release the worker and its send right before asserting capture results.
   stop_tx.send(()).unwrap();
@@ -61,14 +62,13 @@ fn a_waiting_thread_with_user_context_still_has_a_captured_stack() {
     waiting,
     "worker must enter a Mach waiting state before capture"
   );
-  let snapshot = result.unwrap().unwrap();
-  let captured = snapshot
-    .threads
-    .iter()
-    .find(|t| t.name == "waiting-stack-worker")
-    .unwrap();
-  assert!(matches!(captured.status, ThreadStatus::Captured(_)));
-  assert!(captured.frames.iter().any(|frame| frame.address != 0));
+  let profile = result.unwrap().unwrap();
+  assert!(
+    profile
+      .samples
+      .iter()
+      .any(|sample| { sample.name() == "waiting-stack-worker" && sample.frame_count > 0 })
+  );
 }
 
 #[test]

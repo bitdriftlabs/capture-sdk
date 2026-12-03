@@ -4,26 +4,13 @@
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
-use crate::{CancellationToken, Profile, Snapshot, encode};
+use crate::{CancellationToken, Profile, encode};
 use protobuf::Message;
 use std::io::{self, Write};
 
 #[cfg(test)]
 #[path = "./output_test.rs"]
 mod tests;
-
-/// Writes a thread snapshot protobuf with cooperative cancellation.
-pub fn write_snapshot(
-  snapshot: &Snapshot,
-  output: &mut impl Write,
-  cancellation: &CancellationToken,
-) -> io::Result<()> {
-  write_message(
-    &encode::snapshot(snapshot, cancellation)?,
-    output,
-    cancellation,
-  )
-}
 
 /// Writes a periodic profile protobuf with cooperative cancellation.
 pub fn write_profile(

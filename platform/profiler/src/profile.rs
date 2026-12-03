@@ -278,13 +278,17 @@ impl Profiler {
   /// Samples all threads, including blocked threads: this measures wall time, not CPU usage.
   /// Sampling uses one collector and one monotonic origin. The command's buffer
   /// bounds reusable stack/frame scratch plus the retained rings. Temporary thread enumeration,
-  /// metadata and encoded output are outside that budget, as for snapshots.
+  /// metadata and encoded output are outside that budget.
   pub fn profile(
     &mut self,
     config: ProfileConfig,
     cancellation: &CancellationToken,
   ) -> Result<Profile, CaptureError> {
     cancellation.check()?;
+    log::debug!(
+      "starting stack profile with {} KiB capture buffer",
+      self.buffer_size_kb
+    );
     #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
     {
       crate::apple::profile(self.buffer_size_kb as usize * 1024, config, cancellation)

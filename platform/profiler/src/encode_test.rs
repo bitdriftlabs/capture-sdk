@@ -7,9 +7,8 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::{profile, snapshot};
+use super::profile;
 use crate::profile::ProfileSample;
-use crate::tests::sample_snapshot;
 use crate::{CancellationToken, Image, Observation, Profile, ProfileConfig, ThreadStatus};
 use bd_unwind::aarch64::{Frame, FrameKind, StopReason};
 use bd_unwind::image::ImageInfo;
@@ -39,9 +38,9 @@ fn record(profile: &mut Profile, native_id: u64, timestamp_ns: u64, frames: &[Fr
 
 #[test]
 fn references_only_used_images_and_preserves_unknown_frames_and_original_addresses() {
-  let mut captured = sample_snapshot();
+  let mut captured = Profile::new(ProfileConfig::new(100, 100).unwrap(), 16384).unwrap();
   captured.images = vec![image(1, 0x1000), image(2, 0x9000)];
-  captured.threads[0].frames = vec![
+  let frames = vec![
     Frame {
       address: 0x1100,
       kind: FrameKind::ProgramCounter,
@@ -55,14 +54,15 @@ fn references_only_used_images_and_preserves_unknown_frames_and_original_address
       kind: FrameKind::ReturnAddress,
     },
   ];
-  let output = snapshot(&captured, &CancellationToken::default()).unwrap();
+  record(&mut captured, 1, 0, &frames);
+  let output = profile(&captured, &CancellationToken::default()).unwrap();
   assert_eq!(output.binary_images.len(), 1);
   let image = &output.binary_images[0];
   assert_eq!(image.id, "01010101-0101-0101-0101-010101010101");
   assert_eq!(image.path, "DemoApp");
   assert_eq!(image.load_address, 0x1000);
   assert_eq!(image.length, 0x1000);
-  let frames = &output.thread_details.as_ref().unwrap().threads[0].frames;
+  let frames = &output.frames;
   assert_eq!(frames.len(), 3);
   assert_eq!(frames[1].frame_address, Some(0x2000));
   assert_eq!(frames[1].image_id.as_ref(), Some(&image.id));
@@ -77,15 +77,16 @@ fn references_only_used_images_and_preserves_unknown_frames_and_original_address
 
 #[test]
 fn unloaded_images_with_reused_addresses_are_not_misattributed() {
-  let mut captured = sample_snapshot();
+  let mut captured = Profile::new(ProfileConfig::new(100, 100).unwrap(), 16384).unwrap();
   captured.images = vec![image(1, 0x1000), image(2, 0x1000)];
-  captured.threads[0].frames = vec![Frame {
+  let frames = vec![Frame {
     address: 0x1100,
     kind: FrameKind::ProgramCounter,
   }];
-  let output = snapshot(&captured, &CancellationToken::default()).unwrap();
+  record(&mut captured, 1, 0, &frames);
+  let output = profile(&captured, &CancellationToken::default()).unwrap();
   assert_eq!(output.binary_images.len(), 0);
-  let frame = &output.thread_details.as_ref().unwrap().threads[0].frames[0];
+  let frame = &output.frames[0];
   assert_eq!(frame.frame_address, Some(0x1100));
   assert!(frame.image_id.is_none());
 }
@@ -96,9 +97,9 @@ fn overlapping_history_ranges_preserve_unique_matches_and_reject_ambiguous_ones(
   old.info.text = AddressRange::new(0x1000, 0x4000).unwrap();
   let newer = image(2, 0x3000);
   for images in [vec![old.clone(), newer.clone()], vec![newer, old]] {
-    let mut captured = sample_snapshot();
+    let mut captured = Profile::new(ProfileConfig::new(100, 100).unwrap(), 16384).unwrap();
     captured.images = images;
-    captured.threads[0].frames = vec![
+    let frames = vec![
       Frame {
         address: 0x3500,
         kind: FrameKind::ProgramCounter,
@@ -116,10 +117,11 @@ fn overlapping_history_ranges_preserve_unique_matches_and_reject_ambiguous_ones(
         kind: FrameKind::ReturnAddress,
       },
     ];
-    let output = snapshot(&captured, &CancellationToken::default()).unwrap();
+    record(&mut captured, 1, 0, &frames);
+    let output = profile(&captured, &CancellationToken::default()).unwrap();
     assert_eq!(output.binary_images.len(), 1);
     assert_eq!(output.binary_images[0].load_address, 0x1000);
-    let frames = &output.thread_details.as_ref().unwrap().threads[0].frames;
+    let frames = &output.frames;
     assert!(frames[0].image_id.is_none());
     assert_eq!(
       frames[1].image_id.as_ref(),

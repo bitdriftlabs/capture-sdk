@@ -17,7 +17,7 @@ struct StackCaptureOperation: Sendable {
 }
 
 // FileManager is immutable here and supports concurrent file operations.
-// File ownership and execution are shared by snapshots and profiles. Lock is held only while
+// File ownership lasts through profiling and export. Lock is held only while
 // acquiring/releasing the request slot, never during native work, cancellation or awaiting results.
 struct StackCaptureCommand: @unchecked Sendable {
     nonisolated(unsafe) private static let requestLock = Lock()

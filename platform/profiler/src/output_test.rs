@@ -6,9 +6,9 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 #![allow(clippy::unwrap_used)]
 
-use super::write_snapshot;
+use super::write_profile;
 use crate::CancellationToken;
-use crate::tests::sample_snapshot;
+use crate::tests::sample_profile;
 use std::io::{self, Write};
 
 //
@@ -31,11 +31,51 @@ impl Write for ShortWriter {
 
 #[test]
 fn serialization_preserves_all_bytes_when_the_writer_only_accepts_partial_writes() {
-  let snapshot = sample_snapshot();
+  let profile = sample_profile();
   let cancellation = CancellationToken::default();
   let mut expected = Vec::new();
-  write_snapshot(&snapshot, &mut expected, &cancellation).unwrap();
+  write_profile(&profile, &mut expected, &cancellation).unwrap();
   let mut output = ShortWriter(Vec::new());
-  write_snapshot(&snapshot, &mut output, &cancellation).unwrap();
+  write_profile(&profile, &mut output, &cancellation).unwrap();
   assert_eq!(output.0, expected);
+}
+
+#[test]
+fn cancelled_serialization_stops_before_writing() {
+  let cancellation = CancellationToken::default();
+  cancellation.cancel();
+  let mut output = Vec::new();
+  let error = write_profile(&sample_profile(), &mut output, &cancellation).unwrap_err();
+  assert_eq!(error.kind(), io::ErrorKind::ConnectionAborted);
+  assert_eq!(output.len(), 0);
+}
+
+// Cancel after the first short write to exercise the serializer's subsequent writes.
+struct CancellingWriter<'a> {
+  cancellation: &'a CancellationToken,
+  writes: usize,
+}
+
+impl Write for CancellingWriter<'_> {
+  fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+    self.writes += 1;
+    self.cancellation.cancel();
+    Ok(bytes.len().min(1))
+  }
+
+  fn flush(&mut self) -> io::Result<()> {
+    Ok(())
+  }
+}
+
+#[test]
+fn cancellation_during_serialization_stops_before_the_next_write() {
+  let cancellation = CancellationToken::default();
+  let mut output = CancellingWriter {
+    cancellation: &cancellation,
+    writes: 0,
+  };
+  let error = write_profile(&sample_profile(), &mut output, &cancellation).unwrap_err();
+  assert_eq!(error.kind(), io::ErrorKind::ConnectionAborted);
+  assert_eq!(output.writes, 1);
 }
