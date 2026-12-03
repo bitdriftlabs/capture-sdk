@@ -18,9 +18,12 @@ use bd_proto::flatbuffers::report::bitdrift_public::fbs::issue_reporting::v_1::{
   OSBuild,
   OSBuildArgs,
   Platform,
+  SDKInfo,
+  SDKInfoArgs,
   Timestamp,
 };
 use bd_proto::protos::client::artifact::CrashProfileSource;
+use bd_report_parsers::android::AnrReportFields;
 use flatbuffers::FlatBufferBuilder;
 use jni::JNIEnv;
 use jni::objects::{JObject, JString};
@@ -31,13 +34,15 @@ use platform_shared::javascript_error::{
   DeviceMetadata,
   persist_javascript_error_report,
 };
-use platform_shared::metadata::Mobile;
+use platform_shared::metadata::{Mobile, SDK_VERSION};
 use protobuf::Message as _;
 use std::io::{Seek, Write};
 use std::sync::OnceLock;
 use uuid::Uuid;
 
 const BUFFER_SIZE: i32 = 8192;
+/// The report's SDK id. Matches `ClientAttributes.SDK_LIBRARY_ID` on the Kotlin side.
+const SDK_LIBRARY_ID: &str = "io.bitdrift.capture-android";
 static INPUT_STREAM_READ: OnceLock<CachedMethod> = OnceLock::new();
 static CLIENT_ATTRS_OS_BRAND: OnceLock<CachedMethod> = OnceLock::new();
 static CLIENT_ATTRS_SUPPORTED_ABIS: OnceLock<CachedMethod> = OnceLock::new();
@@ -158,13 +163,21 @@ pub(crate) fn persist_anr(
     .crash_profile_source
     .filter(|source| is_source_for(source, report.process_id))
     .map(|source| builder.create_vector(source));
+  let sdk_args = SDKInfoArgs {
+    id: Some(builder.create_string(SDK_LIBRARY_ID)),
+    version: Some(builder.create_string(&SDK_VERSION)),
+  };
+  let sdk = Some(SDKInfo::create(&mut builder, &sdk_args));
   let report_offset = bd_report_parsers::android::build_anr_from_app_exit(
     &mut builder,
     &mut app_info,
     &mut device_info,
     source_view,
     report.app_exit_description,
-    crash_profile_source,
+    AnrReportFields {
+      sdk,
+      crash_profile_source,
+    },
     report.is_file_size_optimization_enabled,
   );
 
@@ -251,7 +264,7 @@ pub(crate) fn persist_javascript_error(
     timestamp_seconds,
     timestamp_nanos,
     Platform::Android,
-    "io.bitdrift.capture-android",
+    SDK_LIBRARY_ID,
     report.sdk_version,
     report.destination,
     device_metadata,

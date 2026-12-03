@@ -95,6 +95,16 @@ class CrashProfileJniTest {
     }
 
     @Test
+    fun nativeAnrReportsCarryTheSdkInfo() {
+        withNativeLogger(35) { processor ->
+            val sdk = persist(processor, source = null, pid = 1).sdk!!
+            assertThat(sdk.id).isEqualTo(ClientAttributes.SDK_LIBRARY_ID)
+            // Native code reads .sdk_version; Gradle's BuildConstants.SDK_VERSION is a stub.
+            assertThat(sdk.version).isNotBlank()
+        }
+    }
+
+    @Test
     fun nativeReportPersistenceIgnoresMalformedAndDifferentProcessFacts() {
         val source = checkNotNull(CrashProfileSource.current(context, ::encode)).bytes
         val facts = checkNotNull(captured)
