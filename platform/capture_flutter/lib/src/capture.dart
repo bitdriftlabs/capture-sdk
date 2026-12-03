@@ -287,7 +287,7 @@ class Capture {
     final id = await _channel.invokeMethod<String>('startSpan', {
       'name': name,
       'level': level.name,
-      if (fields != null) 'fields': fields,
+      'fields': ?fields,
     });
     if (id == null) return null;
     return Span(id: id, name: name);

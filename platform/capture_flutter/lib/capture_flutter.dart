@@ -1,5 +1,5 @@
 /// Official Flutter plugin for the Bitdrift Capture SDK.
-library capture_flutter;
+library;
 
 export 'src/capture.dart';
 export 'src/configuration.dart';

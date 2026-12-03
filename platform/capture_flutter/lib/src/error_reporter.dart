@@ -69,8 +69,8 @@ class DartErrorReporter {
     '_error': error.runtimeType.toString(),
     '_error_details': error.toString(),
     ...stackTraceFields(error, stack),
-    if (context != null) '_error_context': context,
-    if (library != null) '_error_library': library,
+    '_error_context': ?context,
+    '_error_library': ?library,
   };
 
   /// The `_stacktrace` field for [stack], falling back to the stack trace
