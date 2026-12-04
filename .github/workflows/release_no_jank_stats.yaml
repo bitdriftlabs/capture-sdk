@@ -80,9 +80,18 @@ jobs:
 
           old_head="$(git rev-parse "origin/$PATCH_BRANCH")"
           old_base="$(git merge-base "$old_head" "v$VERSION")"
-          patch_commits="$(git rev-list --reverse "$old_base..$old_head")"
+          # Release automation also adds version-bump commits to this branch.
+          # Replay only the named removal patches; keep the target tag's SDK version.
+          patch_commits="$(git log --reverse --format=%H \
+            --grep='^Remove androidx[.]metrics:metrics-performance for ' \
+            "$old_base..$old_head")"
+          if [ -z "$patch_commits" ]; then
+            echo "::error::No JankStats removal commits found on $PATCH_BRANCH. Refusing to release."
+            exit 1
+          fi
           echo "Removal commits to re-apply:"
-          git log --oneline "$old_base..$old_head"
+          # shellcheck disable=SC2086
+          git log --no-walk --oneline $patch_commits
 
           git switch -C "$PATCH_BRANCH" "v$VERSION"
           # shellcheck disable=SC2086
