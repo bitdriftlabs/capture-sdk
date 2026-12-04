@@ -21,6 +21,7 @@ actions:
           --config=mixed-rbe
           --config=ios27-tests
           --config=clippy-in-compile
+          --noexperimental_remote_cache_chunking
           --keep_going
           --lockfile_mode=error
           --test_output=errors
