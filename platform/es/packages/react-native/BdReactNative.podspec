@@ -2,7 +2,7 @@ require "json"
 
 package = JSON.parse(File.read(File.join(__dir__, "package.json")))
 folly_compiler_flags = '-DFOLLY_NO_CONFIG -DFOLLY_MOBILE=1 -DFOLLY_USE_LIBCPP=1 -Wno-comma -Wno-shorten-64-to-32'
-capture_version = '0.52.0'
+capture_version = '0.52.1'
 capture_manifest = File.join(__dir__, 'ios/vendor/capture.json')
 unless File.file?(capture_manifest)
   raise 'Bundled Capture.xcframework is missing. Prepare the React Native release package before installing pods.'
