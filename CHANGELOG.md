@@ -1,7 +1,52 @@
 # Change Log
 
 ## [Unreleased]
-[Unreleased]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.1...HEAD
+
+### Both
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- Nothing yet!
+
+### Android
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- Nothing yet!
+
+### iOS
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- Nothing yet!
+
+## [0.52.1]
+[0.52.1]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.1...HEAD
 
 ### Both
 
@@ -12,7 +57,7 @@
 
 **Changed**
 
-- Nothing yet!
+- Crash reports and state snapshots now use resumable, chunked uploads.
 
 **Fixed**
 
@@ -45,7 +90,7 @@
 
 **Fixed**
 
-- Nothing yet!
+- UserDefaults commands no longer require the Android-only file_name argument.
 
 ## [0.52.0]
 [0.52.0]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.0...HEAD
