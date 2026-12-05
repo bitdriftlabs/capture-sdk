@@ -1304,6 +1304,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "bd-unwind"
+version = "1.0.0"
+
+[[package]]
 name = "bd-versioned-kv"
 version = "1.0.0"
 source = "git+https://github.com/bitdriftlabs/shared-core.git?rev=6b7297529fc612092e3aec2d8267b8993f28f887#6b7297529fc612092e3aec2d8267b8993f28f887"
