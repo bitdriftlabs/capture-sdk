@@ -12,11 +12,12 @@ Reporter**, then restart. The
 `client_feature.android.crash_profiles.{anr,oom}` runtime flags default true, but cannot override
 local opt-out. ANR requires API 36+; Java OOM requires API 37+.
 
-Opt-in grants the SDK exclusive ownership of each enabled trigger type, its result files and, for
-ANR, the process-state summary. Multiple global listeners are supported, but trigger registrations
-have no per-library owner: adding the same type replaces its configuration. Do not register another
-ANR/OOM consumer or write the process-state summary alongside the SDK. Direct profiling continues
-using request-specific callbacks and must be ignored by crash adoption.
+Opt-in grants the SDK exclusive ownership of each enabled trigger type and its result files in
+automatic mode. Multiple global listeners are supported, but trigger registrations have no
+per-library owner: adding the same type replaces its configuration. Do not register another ANR/OOM
+trigger consumer alongside automatic collection. The app can still set its process-state summary;
+Capture keeps the ANR source facts in SDK preferences. Direct profiling continues using
+request-specific callbacks and must be ignored by crash adoption.
 
 Triggers persist across process restarts and reboots. Existing SDK preferences record claimed types
 so local opt-out, fatal-reporting opt-out or runtime disable can remove only those types.
@@ -81,8 +82,9 @@ In **App Terminations**, select a specific reason and press **Force App Exit**:
 | Fatal ANR | `ANR_BLOCKING_GET`; close through Android's ANR dialog |
 | Unhandled Java OOM | `APP_CRASH_JVM_OOM`; require actual retained allocations and a persisted JVM report |
 | Direct-request coexistence | Use the existing stack-sampling profiler control; require one direct attachment and no crash adoption of its file |
-| Restart/update/reboot | Preserve app data and original/receiving versions; inspect restored report candidates and linked envelopes |
-| Local opt-out | Fresh install with runtime flags true must not alter triggers/summary or adopt files |
+| Same-boot restart/update | Preserve app data and original/receiving versions; verify the app-owned summary is untouched and the profile links using the prior run's SDK preferences |
+| Missing or mismatched ANR source preference, or reboot before report discovery | Require the ordinary ANR report when Android retains the exit record, without a new profile link |
+| Local opt-out | Fresh install with runtime flags true must not alter triggers, write ANR source facts, or adopt files |
 | Disable after opt-in | Restart with local opt-out or fatal reporting disabled; require removal of only previously claimed types |
 
 For ANR, send actual input during the block, then allow input-dispatch timeout. Use `uiautomator

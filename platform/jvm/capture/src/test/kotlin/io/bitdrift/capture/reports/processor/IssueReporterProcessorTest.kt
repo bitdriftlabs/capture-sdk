@@ -69,6 +69,7 @@ class IssueReporterProcessorTest {
     private val logMessageCaptor = argumentCaptor<() -> String>()
 
     private lateinit var processor: IssueReporterProcessor
+    private val anrSource: (ApplicationExitInfo) -> ByteArray? = mock()
 
     @Before
     fun setUp() {
@@ -84,6 +85,7 @@ class IssueReporterProcessorTest {
                 internalLogger,
                 memoryMetricsProvider,
                 FAKE_TEMP_DIRECTORY_PATH,
+                anrSource = anrSource,
             )
     }
 
@@ -283,17 +285,37 @@ class IssueReporterProcessorTest {
     }
 
     @Test
-    fun processAppExitReport_whenAnr_shouldPassProcessStateSummaryToNative() {
+    fun processAppExitReport_whenAnr_shouldPassSavedSourceAndIgnoreHostSummary() {
         doReturn("/some/path/foo.cap").`when`(issueReporterStorage).generateFatalIssueFilePath()
-        processor.processAppExitReport(
-            applicationExit =
-                createApplicationExitInfo(
-                    reason = ApplicationExitInfo.REASON_ANR,
-                    processStateSummary = FAKE_SOURCE,
-                ),
-        )
+        val exit = createApplicationExitInfo(reason = ApplicationExitInfo.REASON_ANR, processStateSummary = byteArrayOf(9))
+        whenever(anrSource(exit)).thenReturn(FAKE_SOURCE)
+        processor.processAppExitReport(exit)
 
         assertAnrReport(null, "foreground", FAKE_SOURCE)
+        verify(exit, never()).processStateSummary
+    }
+
+    @Test
+    fun processAppExitReport_whenOnlyLegacySummaryExists_shouldPersistOrdinaryAnr() {
+        doReturn("/some/path/foo.cap").`when`(issueReporterStorage).generateFatalIssueFilePath()
+        val exit = createApplicationExitInfo(reason = ApplicationExitInfo.REASON_ANR, processStateSummary = FAKE_SOURCE)
+        processor.processAppExitReport(exit)
+
+        assertAnrReport(null, "foreground")
+        verify(exit, never()).processStateSummary
+    }
+
+    @Test
+    fun processAppExitReport_whenSourceLookupThrows_shouldPersistOrdinaryAnr() {
+        doReturn("/some/path/foo.cap").`when`(issueReporterStorage).generateFatalIssueFilePath()
+        val exit = createApplicationExitInfo(reason = ApplicationExitInfo.REASON_ANR)
+        val failure = IllegalStateException("Boot count provider failed")
+        whenever(anrSource(exit)).thenThrow(failure)
+
+        processor.processAppExitReport(exit)
+
+        assertAnrReport(null, "foreground")
+        verify(internalLogger).handleInternalError("resolve ANR source facts", failure)
     }
 
     @Test

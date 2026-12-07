@@ -224,13 +224,14 @@ public final class Logger {
         self.underlyingLogger = CoreLogger(logger: logger)
 
         StackCaptureBridge.prepareMainThreadID()
-        let stackCommands = [StackSnapshotCommand().make(), StackProfileCommand().make()]
+        let stackCommands = [StackProfileCommand().make()]
         let (uniqueCommands, duplicated) = (commands + stackCommands).removingDuplicates()
         let commandBridge = CommandRegistrationBridge(logger: self.underlyingLogger)
+        let disabledBuiltinTypes = Set(configuration.disabledBuiltinCommands.map(\.rawValue))
         let builtins = BuiltinCommands.make(
             screenshot: self.sessionReplayController,
             memoryDump: MemoryDumpCommand(logger: self.underlyingLogger)
-        )
+        ).filter { !disabledBuiltinTypes.contains($0.type) }
         self.commandRegistry = CommandRegistry(commands: uniqueCommands, builtins: builtins, bridge: commandBridge)
         self.commandsTarget = CommandsTarget(registry: self.commandRegistry)
         for command in uniqueCommands {

@@ -8,12 +8,9 @@
 #[path = "./encode_test.rs"]
 mod tests;
 
-use crate::{CancellationToken, Image, Profile, Snapshot, ThreadStatus};
-use bd_proto::protos::profiling::crash::report::thread_details::Thread;
-use bd_proto::protos::profiling::crash::report::{BinaryImage, ThreadDetails};
-use bd_proto::protos::profiling::crash::{Frame as ProtoFrame, FrameType};
+use crate::{CancellationToken, Image, Profile};
+use bd_proto::protos::profiling::stack::{BinaryImage, Frame as ProtoFrame, FrameType, Thread};
 use bd_proto::protos::profiling::stack_profile::{Samples, Stack, StackProfile, ThreadSamples};
-use bd_proto::protos::profiling::thread_snapshot::ThreadSnapshot;
 use bd_unwind::aarch64::{Frame, FrameKind};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
@@ -41,37 +38,6 @@ fn thread(native_id: u64, name: &str, main_thread_id: Option<u64>) -> Thread {
     },
     ..Default::default()
   }
-}
-
-pub(super) fn snapshot(
-  snapshot: &Snapshot,
-  cancellation: &CancellationToken,
-) -> io::Result<ThreadSnapshot> {
-  check(cancellation)?;
-  let mut images = Images::new(&snapshot.images);
-  let mut threads = Vec::new();
-  for captured in &snapshot.threads {
-    check(cancellation)?;
-    if captured.status == ThreadStatus::CaptureThread {
-      continue;
-    }
-    let mut thread = thread(captured.native_id, &captured.name, snapshot.main_thread_id);
-    for frame in &captured.frames {
-      check(cancellation)?;
-      thread.frames.push(images.frame(frame));
-    }
-    threads.push(thread);
-  }
-  Ok(ThreadSnapshot {
-    thread_details: Some(ThreadDetails {
-      total_threads: index(snapshot.threads.len())?,
-      threads,
-      ..Default::default()
-    })
-    .into(),
-    binary_images: images.output,
-    ..Default::default()
-  })
 }
 
 pub(super) fn profile(

@@ -24,8 +24,6 @@ use crate::{
   Profile,
   ProfileConfig,
   ProfileSample,
-  Snapshot,
-  ThreadSnapshot,
   ThreadStatus,
 };
 use bd_unwind::aarch64::{
@@ -36,9 +34,7 @@ use bd_unwind::aarch64::{
   walk_frame_pointers,
 };
 use bd_unwind::apple::TaskMemory;
-use bd_unwind::image::ImageError;
 use bd_unwind::memory::{MemoryReader, StackMemory};
-use std::collections::BTreeMap;
 use std::mem::size_of;
 use std::time::{Duration, Instant};
 
@@ -50,64 +46,6 @@ mod tests;
 // budget. The scratch buffer is reused across threads; longer stacks retain their partial trace.
 const MAX_STACK_COPY_BYTES: usize = 64 * 1024;
 const MAX_FRAMES_PER_THREAD: usize = 256;
-
-pub(super) fn capture(
-  budget: usize,
-  cancellation: &CancellationToken,
-) -> Result<Snapshot, CaptureError> {
-  cancellation.check()?;
-  let threads = Threads::new()?;
-  let frame_capacity =
-    (budget / 2 / size_of::<Frame>() / threads.ports().len().max(1)).min(MAX_FRAMES_PER_THREAD);
-  if frame_capacity == 0 {
-    return Err(CaptureError::InvalidBufferSize);
-  }
-  let mut collector = Collector::new(budget / 2, threads.current)?;
-  let mut captured_threads = Vec::new();
-  captured_threads
-    .try_reserve_exact(threads.ports().len())
-    .map_err(|_| CaptureError::AllocationFailed)?;
-  let mut snapshot = Snapshot {
-    main_thread_id: None,
-    threads: captured_threads,
-    images: Vec::new(),
-    image_errors: BTreeMap::new(),
-  };
-  for port in threads.ports() {
-    cancellation.check()?;
-    let (native_id, name) = metadata(*port);
-    let mut frames = if *port == threads.current {
-      Vec::new()
-    } else {
-      filled_buffer(frame_capacity, Frame::default())?
-    };
-    let result = if *port == threads.current {
-      ThreadCapture::skipped()
-    } else {
-      collector.capture_thread(*port, cancellation, &mut frames)?
-    };
-    frames.truncate(result.frame_count);
-    snapshot.threads.push(ThreadSnapshot {
-      native_id,
-      name,
-      frames,
-      status: result.status,
-      stack_truncated: result.stack_truncated,
-      copied_stack_bytes: result.copied_stack_bytes,
-      timestamp_ns: result.timestamp_ns,
-      suspension_ns: result.suspension_ns,
-    });
-  }
-  // Survey images after all target threads are resumed; retain only owned image metadata.
-  survey_images(cancellation, |image| snapshot.record_image(image))?;
-  log::debug!(
-    "stack snapshot image survey: {} accepted, rejected by reason: {:?}",
-    snapshot.images.len(),
-    snapshot.image_errors
-  );
-  snapshot.ensure_useful()?;
-  Ok(snapshot)
-}
 
 pub(super) fn profile(
   budget: usize,
@@ -199,19 +137,6 @@ fn filled_buffer<T: Clone>(length: usize, value: T) -> Result<Vec<T>, CaptureErr
     .map_err(|_| CaptureError::AllocationFailed)?;
   buffer.resize(length, value);
   Ok(buffer)
-}
-
-fn survey_images(
-  cancellation: &CancellationToken,
-  mut visit: impl FnMut(Result<crate::Image, ImageError>),
-) -> Result<(), CaptureError> {
-  cancellation.check()?;
-  ImageSession::survey(|image| {
-    if !cancellation.is_cancelled() {
-      visit(image);
-    }
-  });
-  cancellation.check()
 }
 
 //

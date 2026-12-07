@@ -1,7 +1,7 @@
 # Change Log
 
 ## [Unreleased]
-[Unreleased]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.0...HEAD
+[Unreleased]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.1...HEAD
 
 ### Both
 
@@ -44,6 +44,53 @@
 **Fixed**
 
 - Nothing yet!
+
+## [0.52.1]
+[0.52.1]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.1...HEAD
+
+### Both
+
+**Added**
+
+- Apps can opt out of individual built-in commands, such as screenshots, when starting Capture.
+  Custom commands and the core buffer dump command are unaffected.
+
+**Changed**
+
+- Crash reports and state snapshots now use resumable, chunked uploads.
+
+**Fixed**
+
+- Nothing yet!
+
+### Android
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- ANR crash profiling no longer overwrites the app's Android process-state summary.
+- ANR reports include the SDK version again. It had been missing since 0.18.9.
+
+### iOS
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- UserDefaults commands no longer require the Android-only file_name argument.
 
 ## [0.52.0]
 [0.52.0]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.0...HEAD
