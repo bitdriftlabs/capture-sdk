@@ -71,6 +71,7 @@ jobs:
           BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
           SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
           EXISTING_INVOCATION_ID: ${{ inputs.artifact_invocation_id }}
+          BUILDBUDDY_INVOCATION_FILE: ${{ runner.temp }}/buildbuddy_invocation
         run: |
           set -euo pipefail
           commit="$(git rev-parse HEAD)"
@@ -80,6 +81,19 @@ jobs:
           fi
           ./ci/download_buildbuddy_artifacts.sh "$invocation" "$commit" android-release-artifacts \
             android_app.apk capture_aar_so_size_arm64_v8a_kb.txt capture_aar_so_size_x86_64_kb.txt
+
+      # A canceled run (for example, superseded by a new push) or a failed wait stops polling,
+      # but the BuildBuddy workflow it started would keep running and occupying executors.
+      # Canceling a finished invocation is harmless.
+      - name: Cancel the BuildBuddy workflow
+        if: failure() || cancelled()
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+          BUILDBUDDY_INVOCATION_FILE: ${{ runner.temp }}/buildbuddy_invocation
+        run: |
+          if [[ -s "$BUILDBUDDY_INVOCATION_FILE" ]]; then
+            ./ci/cancel_buildbuddy_workflow.sh "$(<"$BUILDBUDDY_INVOCATION_FILE")"
+          fi
 
       - name: Upload PR APK
         uses: actions/upload-artifact@v4
@@ -466,8 +480,3 @@ jobs:
         fetch-depth: 1
     - name: check result
       run: ./ci/check_result.sh ${{ needs.pre_check.result }} && ./ci/check_result.sh ${{ needs.build_and_compare_sizes.result }} && ./ci/check_result.sh ${{ needs.verify_android_hello_world_per_version.result }} && ./ci/check_result.sh ${{ needs.gradle_tests.result }}
-    - name: Require BuildBuddy Test
-      env:
-        GH_TOKEN: ${{ github.token }}
-        TEST_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-      run: bash ci/wait_for_buildbuddy_check.sh "$TEST_COMMIT"
