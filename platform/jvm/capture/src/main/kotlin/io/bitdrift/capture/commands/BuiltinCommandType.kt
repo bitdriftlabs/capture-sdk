@@ -20,14 +20,54 @@ enum class BuiltinCommandType(val wireValue: Int, val key: String) {
                 bufferSizeKb = scope.argument<Long>("buffer_size_kb"),
             )
     },
-    USER_SETTINGS_REMOVE(4, "user_settings_remove"),
-    USER_SETTINGS_SET(5, "user_settings_set"),
-    USER_SETTINGS_GET(6, "user_settings_get"),
-    USER_SETTINGS_CLEAR(7, "user_settings_clear"),
-    FILE_LIST(8, "file_list"),
-    FILE_SIZE(9, "file_size"),
+    USER_SETTINGS_REMOVE(4, "user_settings_remove") {
+        override fun parse(scope: CommandScope) =
+            UserSettingsRemoveArguments(
+                key = scope.argument<String>("key"),
+                fileName = scope.optionalArgument<String>("file_name"),
+            )
+    },
+    USER_SETTINGS_SET(5, "user_settings_set") {
+        override fun parse(scope: CommandScope) =
+            UserSettingsSetArguments(
+                key = scope.argument<String>("key"),
+                value = scope.arguments["value"] ?: throw MissingCommandArgumentException("value"),
+                fileName = scope.optionalArgument<String>("file_name"),
+            )
+    },
+    USER_SETTINGS_GET(6, "user_settings_get") {
+        override fun parse(scope: CommandScope) =
+            UserSettingsGetArguments(
+                key = scope.argument<String>("key"),
+                fileName = scope.optionalArgument<String>("file_name"),
+            )
+    },
+    USER_SETTINGS_CLEAR(7, "user_settings_clear") {
+        override fun parse(scope: CommandScope) =
+            UserSettingsClearArguments(
+                fileName = scope.optionalArgument<String>("file_name"),
+            )
+    },
+    FILE_LIST(8, "file_list") {
+        override fun parse(scope: CommandScope) =
+            FileListArguments(
+                path = scope.optionalArgument<String>("path"),
+            )
+    },
+    FILE_SIZE(9, "file_size") {
+        override fun parse(scope: CommandScope) =
+            FileSizeArguments(
+                path = scope.optionalArgument<String>("path"),
+            )
+    },
     FILE_CLEAR(10, "file_clear"),
-    FILE_DELETE(11, "file_delete"),
+    FILE_DELETE(11, "file_delete") {
+        override fun parse(scope: CommandScope) =
+            FileDeleteArguments(
+                path = scope.argument<String>("path"),
+                recursive = scope.optionalArgument<Boolean>("recursive"),
+            )
+    },
     MEMORY_DUMP(12, "memory_dump") {
         override fun parse(scope: CommandScope) =
             MemoryDumpArguments(
@@ -65,6 +105,39 @@ internal data class StackSamplingTraceArguments(
     val durationMs: Long,
     val frequencyHz: Long,
     val bufferSizeKb: Long,
+) : BuiltinCommandArguments
+
+internal data class UserSettingsRemoveArguments(
+    val key: String,
+    val fileName: String?,
+) : BuiltinCommandArguments
+
+internal data class UserSettingsSetArguments(
+    val key: String,
+    val value: CommandArgument,
+    val fileName: String?,
+) : BuiltinCommandArguments
+
+internal data class UserSettingsGetArguments(
+    val key: String,
+    val fileName: String?,
+) : BuiltinCommandArguments
+
+internal data class UserSettingsClearArguments(
+    val fileName: String?,
+) : BuiltinCommandArguments
+
+internal data class FileListArguments(
+    val path: String?,
+) : BuiltinCommandArguments
+
+internal data class FileSizeArguments(
+    val path: String?,
+) : BuiltinCommandArguments
+
+internal data class FileDeleteArguments(
+    val path: String,
+    val recursive: Boolean?,
 ) : BuiltinCommandArguments
 
 internal data class MemoryDumpArguments(

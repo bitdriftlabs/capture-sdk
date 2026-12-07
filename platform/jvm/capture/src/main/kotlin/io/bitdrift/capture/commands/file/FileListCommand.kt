@@ -12,6 +12,7 @@ import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
+import io.bitdrift.capture.commands.FileListArguments
 
 internal class FileListCommand(
     context: Context,
@@ -21,7 +22,7 @@ internal class FileListCommand(
     override suspend fun execute(scope: CommandScope): CommandResult {
         // number of bytes to allow in context before making an attachment
         val listContentsMaxBytes = 1_000
-        val path = subpath(scope) ?: return CommandResult.Error("file does not exist")
+        val path = subpath((type.parse(scope) as FileListArguments).path) ?: return CommandResult.Error("file does not exist")
         val list = path.listFiles() ?: return CommandResult.Error("failed to access path")
         list.sort()
         val contents = list.joinToString("\n") { subpath -> subpath.name }

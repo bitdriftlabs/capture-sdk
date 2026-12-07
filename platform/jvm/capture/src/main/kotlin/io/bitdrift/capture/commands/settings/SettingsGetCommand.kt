@@ -12,6 +12,7 @@ import android.content.SharedPreferences
 import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
+import io.bitdrift.capture.commands.UserSettingsGetArguments
 
 internal class SettingsGetCommand(
     context: Context,
@@ -19,8 +20,9 @@ internal class SettingsGetCommand(
     override val type: BuiltinCommandType = BuiltinCommandType.USER_SETTINGS_GET
 
     override suspend fun execute(scope: CommandScope): CommandResult {
-        val key = scope.argument("key")
-        getSharedPreferences(scope).getStringFromAny(key)?.let {
+        val arguments = type.parse(scope) as UserSettingsGetArguments
+        val key = arguments.key
+        getSharedPreferences(arguments.fileName).getStringFromAny(key)?.let {
             return CommandResult.Success(context = mapOf(key to it))
         }
         return CommandResult.Error("unable to fetch value: key '$key' is not set")

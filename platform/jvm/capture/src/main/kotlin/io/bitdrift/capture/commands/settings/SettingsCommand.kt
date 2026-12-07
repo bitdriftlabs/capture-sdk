@@ -9,8 +9,8 @@ package io.bitdrift.capture.commands.settings
 
 import android.content.Context
 import android.content.SharedPreferences
-import io.bitdrift.capture.commands.CommandScope
 import io.bitdrift.capture.commands.IBuiltinCommand
+import io.bitdrift.capture.commands.MissingCommandArgumentException
 
 internal abstract class SettingsCommand(
     private val context: Context,
@@ -18,6 +18,7 @@ internal abstract class SettingsCommand(
     override val artifactType: String = "settings"
     override val timeoutMs: Long? = 100
 
-    fun getSharedPreferences(scope: CommandScope): SharedPreferences =
-        scope.argument("file_name").let { context.getSharedPreferences(it, 0) }
+    /** Android has no default preferences file, so [fileName] is required here. */
+    fun getSharedPreferences(fileName: String?): SharedPreferences =
+        context.getSharedPreferences(fileName ?: throw MissingCommandArgumentException("file_name"), 0)
 }

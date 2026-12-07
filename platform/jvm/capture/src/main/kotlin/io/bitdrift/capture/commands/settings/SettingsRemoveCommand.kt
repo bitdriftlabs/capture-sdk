@@ -11,6 +11,7 @@ import android.content.Context
 import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
+import io.bitdrift.capture.commands.UserSettingsRemoveArguments
 
 internal class SettingsRemoveCommand(
     context: Context,
@@ -18,7 +19,8 @@ internal class SettingsRemoveCommand(
     override val type: BuiltinCommandType = BuiltinCommandType.USER_SETTINGS_REMOVE
 
     override suspend fun execute(scope: CommandScope): CommandResult {
-        getSharedPreferences(scope).edit().remove(scope.argument("key")).apply()
+        val arguments = type.parse(scope) as UserSettingsRemoveArguments
+        getSharedPreferences(arguments.fileName).edit().remove(arguments.key).apply()
         return CommandResult.Success()
     }
 }

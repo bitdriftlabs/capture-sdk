@@ -13,7 +13,7 @@ import io.bitdrift.capture.commands.CommandArgument
 import io.bitdrift.capture.commands.CommandArgumentTypeException
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
-import io.bitdrift.capture.commands.MissingCommandArgumentException
+import io.bitdrift.capture.commands.UserSettingsSetArguments
 
 internal class SettingsSetCommand(
     context: Context,
@@ -21,10 +21,10 @@ internal class SettingsSetCommand(
     override val type: BuiltinCommandType = BuiltinCommandType.USER_SETTINGS_SET
 
     override suspend fun execute(scope: CommandScope): CommandResult {
-        val key = scope.argument("key")
-        val value = scope.arguments["value"] ?: throw MissingCommandArgumentException("value")
-        with(getSharedPreferences(scope).edit()) {
-            when (value) {
+        val arguments = type.parse(scope) as UserSettingsSetArguments
+        val key = arguments.key
+        with(getSharedPreferences(arguments.fileName).edit()) {
+            when (val value = arguments.value) {
                 is CommandArgument.Binary -> throw invalidValue(value)
                 is CommandArgument.UInt64 -> throw invalidValue(value)
                 is CommandArgument.Bool -> putBoolean(key, value.value)
