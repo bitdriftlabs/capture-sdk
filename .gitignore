@@ -48,3 +48,6 @@ rust-project.json
 vendor
 
 .tmp/
+
+# Flutter
+.build

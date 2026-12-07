@@ -22,6 +22,10 @@ invocation="$(buildbuddy_api ExecuteWorkflow --data "$request" | jq -er --arg ac
   else .invocationId | select(length > 0) end
 ')"
 echo "Started $action at https://bitdrift.buildbuddy.io/invocation/$invocation" >&2
+# Record the invocation for the job's cancellation step, which runs after GitHub kills this one.
+if [[ -n "${BUILDBUDDY_INVOCATION_FILE:-}" ]]; then
+  printf '%s\n' "$invocation" > "$BUILDBUDDY_INVOCATION_FILE"
+fi
 
 request="$(jq -nc --arg id "$invocation" '{selector:{invocation_id:$id},include_artifacts:true}')"
 deadline=$((SECONDS + 70 * 60))
@@ -50,4 +54,5 @@ while (( SECONDS < deadline )); do
 done
 
 echo "Timed out waiting for artifacts from $action. Invocation $invocation." >&2
+"$(dirname "${BASH_SOURCE[0]}")/cancel_buildbuddy_workflow.sh" "$invocation" || true
 exit 1

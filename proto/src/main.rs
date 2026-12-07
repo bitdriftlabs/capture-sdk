@@ -196,7 +196,10 @@ fn generate_builtin_commands(language: &str) {
   match language {
     "kotlin" => {
       println!("package io.bitdrift.capture.commands\n");
-      println!("enum class BuiltinCommandType(val wireValue: Int, val key: String) {{");
+      println!(
+        "/** A well-known Capture command. Not every command is registered by every platform. */
+enum class BuiltinCommandType(val wireValue: Int, val key: String) {{"
+      );
       for (name, value, key, arguments) in &commands {
         generate_kotlin_entry(name, *value, key, arguments);
       }
@@ -220,7 +223,11 @@ internal interface BuiltinCommandArguments"
       }
     },
     "swift" => {
-      println!("enum BuiltinCommandType: Int32 {{");
+      println!(
+        "/// A well-known Capture command. Not every command is registered by every platform.
+@objc(CAPBuiltinCommandType)
+public enum BuiltinCommandType: Int32, CaseIterable, Sendable {{"
+      );
       for (name, value, ..) in &commands {
         println!("    case {} = {value}", camel_case(name));
       }

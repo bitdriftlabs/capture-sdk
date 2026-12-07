@@ -134,6 +134,11 @@ build:apple-rbe-common --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|Bu
 
 # Prefer Linux for tools with no OS constraint in the mixed test graph.
 build:mixed-rbe --config=apple-rbe-common
+# Most of the mixed test graph runs on Linux, so don't inherit the Apple-only limit of 10: it
+# queued Linux and Android actions behind each other and slowed full Test runs. BuildBuddy queues
+# Mac work beyond the shared executor's capacity, so Test can now hold more of that executor while
+# other workflows wait for it.
+build:mixed-rbe --jobs=200
 build:mixed-rbe --ios_multi_cpus=sim_arm64
 build:mixed-rbe --config=linux-hermetic-llvm
 build:mixed-rbe --config=libunwind
