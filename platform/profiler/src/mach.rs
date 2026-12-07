@@ -36,15 +36,16 @@ unsafe extern "C" {
   fn mach_thread_self() -> u32;
   fn mach_port_deallocate(task: u32, name: u32) -> i32;
   fn task_threads(task: u32, threads: *mut *mut u32, count: *mut u32) -> i32;
-  fn mach_vm_deallocate(task: u32, address: u64, size: u64) -> i32;
+  // Public iOS VM interfaces from <mach/vm_map.h> use pointer-sized addresses and sizes.
+  fn vm_deallocate(task: u32, address: usize, size: usize) -> i32;
   fn thread_suspend(thread: u32) -> i32;
   pub(super) fn thread_resume(thread: u32) -> i32;
   fn thread_get_state(thread: u32, flavor: i32, state: *mut u32, count: *mut u32) -> i32;
   fn thread_info(thread: u32, flavor: u32, info: *mut i32, count: *mut u32) -> i32;
-  fn mach_vm_region(
+  fn vm_region_64(
     task: u32,
-    address: *mut u64,
-    size: *mut u64,
+    address: *mut usize,
+    size: *mut usize,
     flavor: i32,
     info: *mut i32,
     count: *mut u32,
@@ -115,10 +116,10 @@ impl Drop for Threads {
       }
       mach_port_deallocate(mach_task_self_, self.current);
       if self.count != 0 {
-        mach_vm_deallocate(
+        vm_deallocate(
           mach_task_self_,
-          self.ports as u64,
-          u64::from(self.count) * size_of::<u32>() as u64,
+          self.ports as usize,
+          self.count as usize * size_of::<u32>(),
         );
       }
     }
@@ -205,14 +206,14 @@ pub(super) fn registers(port: u32) -> Option<Registers> {
 }
 
 pub(super) fn stack_region(sp: u64) -> Option<AddressRange> {
-  let mut start = sp;
+  let mut start = usize::try_from(sp).ok()?;
   let mut size = 0;
   let mut info = [0_i32; VM_REGION_BASIC_INFO_COUNT_64 as usize];
   let mut count = VM_REGION_BASIC_INFO_COUNT_64;
   let mut object = 0;
   // SAFETY: VM_REGION_BASIC_INFO_64 uses nine 32-bit words; all output storage is live.
   let result = unsafe {
-    mach_vm_region(
+    vm_region_64(
       mach_task_self_,
       &raw mut start,
       &raw mut size,
@@ -227,8 +228,8 @@ pub(super) fn stack_region(sp: u64) -> Option<AddressRange> {
       mach_port_deallocate(mach_task_self_, object);
     }
   }
-  let region = AddressRange::new(start, size)?;
-  // mach_vm_region may return the next mapping when sp is in a hole.
+  let region = AddressRange::new(start as u64, size as u64)?;
+  // vm_region_64 may return the next mapping when sp is in a hole.
   (result == 0
     && count == VM_REGION_BASIC_INFO_COUNT_64
     && info[0] & VM_PROT_READ != 0
