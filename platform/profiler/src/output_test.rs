@@ -6,22 +6,76 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 #![allow(clippy::unwrap_used)]
 
-use super::write_json;
+use super::write_profile;
 use crate::CancellationToken;
-use crate::tests::sample_snapshot;
-use std::io;
+use crate::tests::sample_profile;
+use std::io::{self, Write};
+
+//
+// ShortWriter
+//
+
+struct ShortWriter(Vec<u8>);
+
+impl Write for ShortWriter {
+  fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+    let count = bytes.len().min(1);
+    self.0.extend_from_slice(&bytes[.. count]);
+    Ok(count)
+  }
+
+  fn flush(&mut self) -> io::Result<()> {
+    Ok(())
+  }
+}
 
 #[test]
-fn byte_limit_accepts_the_exact_encoded_size_and_rejects_one_byte_less() {
-  let snapshot = sample_snapshot();
+fn serialization_preserves_all_bytes_when_the_writer_only_accepts_partial_writes() {
+  let profile = sample_profile();
   let cancellation = CancellationToken::default();
   let mut expected = Vec::new();
-  write_json(&snapshot, &mut expected, usize::MAX, &cancellation).unwrap();
+  write_profile(&profile, &mut expected, &cancellation).unwrap();
+  let mut output = ShortWriter(Vec::new());
+  write_profile(&profile, &mut output, &cancellation).unwrap();
+  assert_eq!(output.0, expected);
+}
+
+#[test]
+fn cancelled_serialization_stops_before_writing() {
+  let cancellation = CancellationToken::default();
+  cancellation.cancel();
   let mut output = Vec::new();
-  write_json(&snapshot, &mut output, expected.len(), &cancellation).unwrap();
-  assert_eq!(output, expected);
-  output.clear();
-  let error = write_json(&snapshot, &mut output, expected.len() - 1, &cancellation).unwrap_err();
-  assert_eq!(error.kind(), io::ErrorKind::FileTooLarge);
-  assert!(output.len() < expected.len());
+  let error = write_profile(&sample_profile(), &mut output, &cancellation).unwrap_err();
+  assert_eq!(error.kind(), io::ErrorKind::ConnectionAborted);
+  assert_eq!(output.len(), 0);
+}
+
+// Cancel after the first short write to exercise the serializer's subsequent writes.
+struct CancellingWriter<'a> {
+  cancellation: &'a CancellationToken,
+  writes: usize,
+}
+
+impl Write for CancellingWriter<'_> {
+  fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+    self.writes += 1;
+    self.cancellation.cancel();
+    Ok(bytes.len().min(1))
+  }
+
+  fn flush(&mut self) -> io::Result<()> {
+    Ok(())
+  }
+}
+
+#[test]
+fn cancellation_during_serialization_stops_before_the_next_write() {
+  let cancellation = CancellationToken::default();
+  let mut output = CancellingWriter {
+    cancellation: &cancellation,
+    writes: 0,
+  };
+  let error = write_profile(&sample_profile(), &mut output, &cancellation).unwrap_err();
+  assert_eq!(error.kind(), io::ErrorKind::ConnectionAborted);
+  assert_eq!(output.writes, 1);
 }

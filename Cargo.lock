@@ -3160,10 +3160,12 @@ dependencies = [
 name = "profiler"
 version = "1.0.0"
 dependencies = [
+ "bd-proto",
  "bd-unwind",
+ "libc",
  "log",
  "parking_lot 0.12.5",
- "serde_json",
+ "protobuf 4.0.0-alpha.0",
 ]
 
 [[package]]
