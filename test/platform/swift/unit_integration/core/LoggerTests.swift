@@ -128,7 +128,7 @@ final class LoggerTests: XCTestCase {
         )
 
         XCTAssertTrue(bridge.builtinRegistrationAttempts.isEmpty)
-        XCTAssertEqual(bridge.commandRegistrationEvents, ["register:take_screenshot", "start"])
+        XCTAssertEqual(bridge.commandRegistrationEvents, ["register:take_screenshot", "register:ios_stack_snapshot", "start"])
         XCTAssertNil(bridge.startLog.load()?.0.first(where: { $0.key == "_failed_builtin_commands" }))
         _ = try await logger.executeCommand(key: screenshotKey, arguments: [:]).get()
         withExtendedLifetime(logger) {}
