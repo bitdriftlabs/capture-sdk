@@ -11,15 +11,7 @@ import 'network.dart';
 import 'replay_scheduler.dart';
 import 'session_replay.dart';
 import 'span.dart';
-
-/// Session strategy for the Capture SDK.
-enum SessionStrategy {
-  /// Fixed sessions that persist until explicitly rotated.
-  fixed,
-
-  /// Activity-based sessions that rotate on inactivity timeout.
-  activityBased,
-}
+import 'interop.dart';
 
 /// Main entry point for the Bitdrift Capture SDK Flutter plugin.
 ///
@@ -34,6 +26,7 @@ class Capture {
   static bool _replayCallbackRegistered = false;
   static Int32List? _lastPushedReplayRects;
   static final _replayScheduler = ReplayCaptureScheduler(_captureReplay);
+  static Interop? _interop;
 
   Capture._();
 
@@ -49,7 +42,8 @@ class Capture {
   /// session.
   static Future<bool> start({
     required String apiKey,
-    SessionStrategy sessionStrategy = SessionStrategy.fixed,
+    SessionConfiguration sessionConfiguration =
+        const SessionConfiguration.empty(),
     String apiUrl = 'https://api.bitdrift.io',
     bool enableSessionReplay = false,
     bool enableDartErrorReporting = true,
@@ -57,9 +51,15 @@ class Capture {
     SleepMode sleepMode = SleepMode.disabled,
     Map<String, String> initialFields = const {},
   }) async {
+    if (_interop != null) {
+      _interop?.setCallback(sessionConfiguration.onSessionIdChanged);
+    } else {
+      _interop = Interop(_channel, sessionConfiguration.onSessionIdChanged);
+    }
     final result = await _channel.invokeMethod<bool>('start', {
       'apiKey': apiKey,
-      'sessionStrategy': sessionStrategy.name,
+      'initialSessionId': sessionConfiguration.initialSessionId,
+      'inactivityTimeout': sessionConfiguration.inactivityTimeout,
       'apiUrl': apiUrl,
       'enableSessionReplay': enableSessionReplay,
       'enableFatalIssueReporting': enableFatalIssueReporting,
