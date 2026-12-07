@@ -24,3 +24,19 @@ class PreviousRunInfo {
       'PreviousRunInfo(hasFatallyTerminated: $hasFatallyTerminated, '
       'terminationReason: $terminationReason)';
 }
+
+/// Session management strategy configuration options
+class SessionConfiguration {
+  /// Session ID to use when the SDK is first initialized
+  final String? initialSessionId;
+
+  /// Number of seconds of inactivity before a new session should be started
+  final int? inactivityTimeout;
+
+  /// Function invoked when the session ID rotates
+  final Function(String)? onSessionIdChanged;
+
+  const SessionConfiguration(this.initialSessionId, this.inactivityTimeout, this.onSessionIdChanged);
+
+  const SessionConfiguration.empty() : initialSessionId = null, inactivityTimeout = null, onSessionIdChanged = null;
+}

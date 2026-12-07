@@ -81,6 +81,9 @@ class _HomePageState extends State<HomePage> {
         apiUrl: _apiUrl,
         enableSessionReplay: true,
         initialFields: const {'example_app': 'flutter'},
+        sessionConfiguration: SessionConfiguration(null, null, (sessionId) {
+          print("started new session: $sessionId");
+        }),
       );
       if (success && !_ttiLogged) {
         _ttiLogged = true;
