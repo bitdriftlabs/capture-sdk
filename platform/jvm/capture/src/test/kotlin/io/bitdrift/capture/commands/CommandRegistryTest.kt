@@ -47,7 +47,7 @@ class CommandRegistryTest {
     fun failedBuiltinRegistrationPreservesOtherCommands() {
         val registry = CommandRegistry(bridge, Dispatchers.Unconfined)
         registry.register("app") { success() }
-        bridge.rejectedBuiltinTypes.add(BuiltinCommandType.TAKE_SCREENSHOT.wireValue)
+        bridge.rejectedBuiltinTypes.add(BuiltinCommand.TAKE_SCREENSHOT.wireValue)
         val installer =
             BuiltinCommandsInstaller(
                 registry,
@@ -57,14 +57,14 @@ class CommandRegistryTest {
                             override suspend fun capture() = CommandResult.Success()
                         },
                     ),
-                    builtin(BuiltinCommandType.STACK_SAMPLING_TRACE, "stack_sampling_trace", 15_000) { error("not under test") },
+                    builtin(BuiltinCommand.STACK_SAMPLING_TRACE, "stack_sampling_trace", 15_000) { error("not under test") },
                 ),
             )
 
         assertThat(installer.install(LOGGER_ID, emptySet())).containsExactly(BuiltinCommandType.TAKE_SCREENSHOT.key)
-        assertThat(bridge.builtinDispatchers.keys).containsExactly(BuiltinCommandType.STACK_SAMPLING_TRACE.wireValue)
-        assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommandType.TAKE_SCREENSHOT.wireValue, 0L)
-        assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommandType.STACK_SAMPLING_TRACE.wireValue, 15_000L)
+        assertThat(bridge.builtinDispatchers.keys).containsExactly(BuiltinCommand.STACK_SAMPLING_TRACE.wireValue)
+        assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommand.TAKE_SCREENSHOT.wireValue, 0L)
+        assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommand.STACK_SAMPLING_TRACE.wireValue, 15_000L)
         registry.dispatch(1, "app", null, "session")
         assertThat(bridge.awaitCompletion().error).isNull()
     }
@@ -75,7 +75,7 @@ class CommandRegistryTest {
         val app = registry.register("stack_sampling_trace") { success(context = mapOf("app" to "true")) }
         registry.attach(
             LOGGER_ID,
-            listOf(builtin(BuiltinCommandType.STACK_SAMPLING_TRACE, "stack_sampling_trace") { error("not implemented") }),
+            listOf(builtin(BuiltinCommand.STACK_SAMPLING_TRACE, "stack_sampling_trace") { error("not implemented") }),
         )
 
         registry.dispatch(1, "stack_sampling_trace", null, "session")
@@ -103,7 +103,7 @@ class CommandRegistryTest {
         val queued = QueuedDispatcher()
         val registry = CommandRegistry(bridge, queued.dispatcher, maxConcurrentInvocations = 1)
         registry.register("app") { awaitCancellation() }
-        registry.attach(LOGGER_ID, listOf(builtin(BuiltinCommandType.TAKE_SCREENSHOT, "screenshot") { success() }))
+        registry.attach(LOGGER_ID, listOf(builtin(BuiltinCommand.TAKE_SCREENSHOT, "screenshot") { success() }))
         registry.dispatch(1, "app", null, "session")
         queued.runAll()
 
@@ -145,14 +145,14 @@ class CommandRegistryTest {
                 registry.attach(
                     LOGGER_ID,
                     listOf(
-                        builtin(BuiltinCommandType.TAKE_SCREENSHOT, "file") {
+                        builtin(BuiltinCommand.TAKE_SCREENSHOT, "file") {
                             success(CommandAttachment.file(builtinFile, "application/octet-stream"))
                         },
                     ),
                 )
 
                 registry.dispatch(1, "file", null, "session")
-                bridge.builtinDispatchers.getValue(BuiltinCommandType.TAKE_SCREENSHOT.wireValue).dispatch(
+                bridge.builtinDispatchers.getValue(BuiltinCommand.TAKE_SCREENSHOT.wireValue).dispatch(
                     2,
                     "file",
                     null,
@@ -1830,13 +1830,13 @@ class CommandRegistryTest {
 
     /** A built-in with the given handler, for driving the registry directly. */
     private fun builtin(
-        type: BuiltinCommandType,
+        command: BuiltinCommand<*>,
         artifactType: String,
         timeoutMs: Long? = null,
         handler: suspend CommandScope.() -> CommandResult,
     ): IBuiltinCommand =
         object : IBuiltinCommand {
-            override val type = type
+            override val command = command
             override val artifactType = artifactType
             override val timeoutMs = timeoutMs
 

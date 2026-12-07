@@ -25,7 +25,7 @@
 
 **Changed**
 
-- Nothing yet!
+- `BuiltinCommandType` is now a class of constants instead of an enum.
 
 **Fixed**
 

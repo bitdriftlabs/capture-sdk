@@ -8,18 +8,17 @@
 package io.bitdrift.capture.commands.file
 
 import android.content.Context
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
-import io.bitdrift.capture.commands.FileDeleteArguments
 
 internal class FileDeleteCommand(
     context: Context,
 ) : FileCommand(context) {
-    override val type = BuiltinCommandType.FILE_DELETE
+    override val command = BuiltinCommand.FILE_DELETE
 
     override suspend fun execute(scope: CommandScope): CommandResult {
-        val arguments = type.parse(scope) as FileDeleteArguments
+        val arguments = command.parse(scope)
         val path = subpath(arguments.path) ?: return CommandResult.Error("file does not exist")
         if (path.isFile && path.delete()) {
             return CommandResult.Success()

@@ -8,18 +8,17 @@
 package io.bitdrift.capture.commands.file
 
 import android.content.Context
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
-import io.bitdrift.capture.commands.FileSizeArguments
 
 internal class FileSizeCommand(
     context: Context,
 ) : FileCommand(context) {
-    override val type = BuiltinCommandType.FILE_SIZE
+    override val command = BuiltinCommand.FILE_SIZE
 
     override suspend fun execute(scope: CommandScope): CommandResult {
-        val path = subpath((type.parse(scope) as FileSizeArguments).path) ?: return CommandResult.Error("file does not exist")
+        val path = subpath(command.parse(scope).path) ?: return CommandResult.Error("file does not exist")
         val size =
             path
                 .walkBottomUp()
