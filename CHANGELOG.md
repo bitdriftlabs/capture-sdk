@@ -26,6 +26,7 @@
 **Changed**
 
 - `BuiltinCommandType` is now a class of constants instead of an enum.
+- The user settings commands now use the app's default SharedPreferences file when `file_name` is omitted, instead of failing with `invalid_arguments`.
 
 **Fixed**
 
