@@ -8,22 +8,48 @@
 @_spi(ExperimentalAPI)
 @testable import Capture
 import CaptureLoggerBridge
+import CaptureMocks
 import Foundation
 import XCTest
 
 final class StackProfileCommandTests: XCTestCase {
-    func testRegisteredCommandDispatchesSignedArgumentsToTheProfiler() async throws {
+    func testBuiltinUsesTheSharedIdentityAndExplicitTimeout() {
+        let builtin = StackProfileCommand().builtin
+        XCTAssertEqual(builtin.type, BuiltinCommandType.stackSamplingTrace.rawValue)
+        XCTAssertEqual(builtin.command.key, "stack_sampling_trace")
+        XCTAssertEqual(builtin.artifactType, "stack_sampling_trace")
+        XCTAssertEqual(builtin.timeoutMilliseconds, 90_000)
+    }
+
+    func testBuiltinIsAnnouncedWithoutRegisteringCustomStackCommands() async throws {
+        let bridge = MockLoggerBridging()
+        let logger = try Logger.testLogger(
+            loggerBridgingFactoryProvider: MockLoggerBridgingFactory(logger: bridge)
+        )
+        XCTAssertEqual(bridge.commandRegistrationEvents, ["start"])
+        XCTAssertEqual(bridge.builtinRegistrationAttempts.filter { $0 == 3 }.count, 1)
+        XCTAssertEqual(bridge.builtinRegistrationTimeouts[3], 90_000)
+        for key in ["ios_stack_snapshot", "ios_stack_profile"] {
+            guard case let .failure(error) = await logger.executeCommand(key: key, arguments: arguments) else {
+                return XCTFail("legacy custom commands must not be registered")
+            }
+            XCTAssertEqual(error.code, CommandError.notFound.code)
+        }
+        withExtendedLifetime(logger) {}
+    }
+
+    func testBuiltinDispatchesSignedArgumentsToTheProfiler() async throws {
         let bridge = ProfileBridgeStub { frequency, duration, budget, _ in
             XCTAssertEqual(frequency, 100)
             XCTAssertEqual(duration, 3000)
             XCTAssertEqual(budget, 2048)
             return .failure(CommandError(message: "profile invoked"))
         }
-        let command = StackProfileCommand(makeBridge: { bridge }).make()
-        let registry = CommandRegistry(commands: [command])
-        let result = await registry.execute(key: command.key, arguments: [
+        let builtin = StackProfileCommand(makeBridge: { bridge }).builtin
+        let registry = CommandRegistry(builtins: [builtin])
+        let result = await registry.execute(key: builtin.command.key, arguments: [
             "frequency_hz": .int64(100), "duration_ms": .int64(3000), "buffer_size_kb": .int64(2048),
-        ])
+        ], builtinType: builtin.type)
         guard case let .failure(error) = result else {
             return XCTFail("expected fixture result")
         }
@@ -108,6 +134,11 @@ final class StackProfileCommandTests: XCTestCase {
         var excessiveFrequency = arguments
         excessiveFrequency["frequency_hz"] = .uint64(1_000_000_001)
         cases.append(excessiveFrequency)
+        for duration: UInt64 in [30_001, UInt64(UInt32.max)] {
+            var excessiveDuration = arguments
+            excessiveDuration["duration_ms"] = .uint64(duration)
+            cases.append(excessiveDuration)
+        }
         var extra = arguments
         extra["extra"] = .bool(true)
         cases.append(extra)
@@ -134,6 +165,20 @@ final class StackProfileCommandTests: XCTestCase {
             }
             XCTAssertEqual(error.message, String(budget))
         }
+    }
+
+    func testMaximumDurationIsPassedToTheProfilerWithoutClamping() async {
+        let bridge = ProfileBridgeStub { _, duration, _, _ in
+            XCTAssertEqual(duration, 30_000)
+            return .failure(CommandError(message: "maximum duration accepted"))
+        }
+        var value = arguments
+        value["duration_ms"] = .int64(30_000)
+        let command = StackProfileCommand(makeBridge: { bridge }).make()
+        guard case let .failure(error) = await command.handler(value) else {
+            return XCTFail("expected fixture result")
+        }
+        XCTAssertEqual(error.message, "maximum duration accepted")
     }
 
     func testProfilesShareTheSlotUntilCancelledWorkerFinishes() async {
@@ -196,10 +241,10 @@ final class StackProfileCommandTests: XCTestCase {
     }
 
     func testPeriodicAttachmentContainsMultipleSamplesAndSummary() async throws {
-        let command = StackProfileCommand().make()
-        let registry = CommandRegistry(commands: [command])
+        let builtin = StackProfileCommand().builtin
+        let registry = CommandRegistry(builtins: [builtin])
         let outcome = await registry.execute(
-            key: command.key, arguments: arguments
+            key: builtin.command.key, arguments: arguments, builtinType: builtin.type
         )
         #if !arch(arm64)
         let result = outcome

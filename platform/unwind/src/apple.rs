@@ -15,12 +15,13 @@ use crate::memory::MemoryReader;
 unsafe extern "C" {
   static mach_task_self_: u32;
 
-  fn mach_vm_read_overwrite(
+  // Public iOS interface from <mach/vm_map.h>; vm_address_t and vm_size_t are pointer-sized.
+  fn vm_read_overwrite(
     task: u32,
-    address: u64,
-    size: u64,
-    destination: u64,
-    copied: *mut u64,
+    address: usize,
+    size: usize,
+    destination: usize,
+    copied: *mut usize,
   ) -> i32;
 }
 
@@ -42,18 +43,21 @@ impl MemoryReader for TaskMemory {
     if address == 0 || address.checked_add(size).is_none() {
       return false;
     }
+    let Ok(address) = usize::try_from(address) else {
+      return false;
+    };
     let mut copied = 0;
     // SAFETY: the kernel checks source accessibility. The Rust slice owns `size` writable bytes,
     // and `copied` is a live output parameter. The runtime initializes mach_task_self_ before main.
     let result = unsafe {
-      mach_vm_read_overwrite(
+      vm_read_overwrite(
         mach_task_self_,
         address,
-        size,
-        destination.as_mut_ptr() as u64,
+        destination.len(),
+        destination.as_mut_ptr() as usize,
         &raw mut copied,
       )
     };
-    result == 0 && copied == size
+    result == 0 && copied == destination.len()
   }
 }
