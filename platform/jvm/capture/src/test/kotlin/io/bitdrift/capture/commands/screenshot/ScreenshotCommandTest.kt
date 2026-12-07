@@ -7,7 +7,7 @@
 
 package io.bitdrift.capture.commands.screenshot
 
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.CommandArgument
 import io.bitdrift.capture.commands.CommandInvocation
 import io.bitdrift.capture.commands.CommandResult
@@ -31,7 +31,7 @@ class ScreenshotCommandTest {
     /** The registration tuple is the contract the backend relies on. */
     @Test
     fun registersAsTheTakeScreenshotBuiltin() {
-        assertThat(screenshot.type).isEqualTo(BuiltinCommandType.TAKE_SCREENSHOT)
+        assertThat(screenshot.command).isEqualTo(BuiltinCommand.TAKE_SCREENSHOT)
         assertThat(screenshot.artifactType).isEqualTo("screenshot")
         assertThat(screenshot.timeoutMs).isNull()
     }

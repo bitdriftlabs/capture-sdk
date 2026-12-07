@@ -8,33 +8,181 @@
 // Generated from workflow_command.proto; do not edit.
 package io.bitdrift.capture.commands
 
-/** A well-known Capture command. Not every command is registered by every platform. */
-enum class BuiltinCommandType(val wireValue: Int, val key: String) {
-    DUMP_DEVICE_BUFFER(1, "dump_device_buffer"),
-    TAKE_SCREENSHOT(2, "take_screenshot"),
-    STACK_SAMPLING_TRACE(3, "stack_sampling_trace") {
+/**
+ * The public name of a well-known Capture command, used to opt out of it with
+ * [io.bitdrift.capture.Configuration.disabledBuiltinCommands]. Not every command is registered by
+ * every platform. A plain set of constants rather than an enum: the backend adds commands, and
+ * apps should not match on them exhaustively.
+ */
+class BuiltinCommandType private constructor(
+    val key: String,
+) {
+    override fun toString(): String = key
+
+    companion object {
+        @JvmField
+        val DUMP_DEVICE_BUFFER = BuiltinCommandType("dump_device_buffer")
+
+        @JvmField
+        val TAKE_SCREENSHOT = BuiltinCommandType("take_screenshot")
+
+        @JvmField
+        val STACK_SAMPLING_TRACE = BuiltinCommandType("stack_sampling_trace")
+
+        @JvmField
+        val USER_SETTINGS_REMOVE = BuiltinCommandType("user_settings_remove")
+
+        @JvmField
+        val USER_SETTINGS_SET = BuiltinCommandType("user_settings_set")
+
+        @JvmField
+        val USER_SETTINGS_GET = BuiltinCommandType("user_settings_get")
+
+        @JvmField
+        val USER_SETTINGS_CLEAR = BuiltinCommandType("user_settings_clear")
+
+        @JvmField
+        val FILE_LIST = BuiltinCommandType("file_list")
+
+        @JvmField
+        val FILE_SIZE = BuiltinCommandType("file_size")
+
+        @JvmField
+        val FILE_CLEAR = BuiltinCommandType("file_clear")
+
+        @JvmField
+        val FILE_DELETE = BuiltinCommandType("file_delete")
+
+        @JvmField
+        val MEMORY_DUMP = BuiltinCommandType("memory_dump")
+
+        @JvmField
+        val HEAP_PROFILE_TRACE = BuiltinCommandType("heap_profile_trace")
+
+        @JvmField
+        val SYSTEM_TRACE = BuiltinCommandType("system_trace")
+
+        /**
+         * Every command this SDK version knows, in wire order, for example to disable them all.
+         * Declared after the constants, which are initialized first.
+         */
+        @JvmField
+        val entries: List<BuiltinCommandType> =
+            listOf(
+                DUMP_DEVICE_BUFFER,
+                TAKE_SCREENSHOT,
+                STACK_SAMPLING_TRACE,
+                USER_SETTINGS_REMOVE,
+                USER_SETTINGS_SET,
+                USER_SETTINGS_GET,
+                USER_SETTINGS_CLEAR,
+                FILE_LIST,
+                FILE_SIZE,
+                FILE_CLEAR,
+                FILE_DELETE,
+                MEMORY_DUMP,
+                HEAP_PROFILE_TRACE,
+                SYSTEM_TRACE,
+            )
+    }
+}
+
+/**
+ * The SDK's typed handle on a built-in. Each object pairs the public [type] with the [wireValue]
+ * the core dispatches on, and [parse] returns that command's own arguments class, so a handler
+ * reads typed arguments without a cast. A missing or mistyped argument fails the invocation with
+ * `invalid_arguments`.
+ */
+@Suppress("ClassName", "ktlint:standard:class-naming")
+internal sealed class BuiltinCommand<out A : BuiltinCommandArguments>(
+    val type: BuiltinCommandType,
+    val wireValue: Int,
+) {
+    abstract fun parse(scope: CommandScope): A
+
+    data object DUMP_DEVICE_BUFFER : BuiltinCommand<NoArguments>(BuiltinCommandType.DUMP_DEVICE_BUFFER, 1) {
+        override fun parse(scope: CommandScope) = NoArguments
+    }
+
+    data object TAKE_SCREENSHOT : BuiltinCommand<NoArguments>(BuiltinCommandType.TAKE_SCREENSHOT, 2) {
+        override fun parse(scope: CommandScope) = NoArguments
+    }
+
+    data object STACK_SAMPLING_TRACE : BuiltinCommand<StackSamplingTraceArguments>(BuiltinCommandType.STACK_SAMPLING_TRACE, 3) {
         override fun parse(scope: CommandScope) =
             StackSamplingTraceArguments(
                 durationMs = scope.argument<Long>("duration_ms"),
                 frequencyHz = scope.argument<Long>("frequency_hz"),
                 bufferSizeKb = scope.argument<Long>("buffer_size_kb"),
             )
-    },
-    USER_SETTINGS_REMOVE(4, "user_settings_remove"),
-    USER_SETTINGS_SET(5, "user_settings_set"),
-    USER_SETTINGS_GET(6, "user_settings_get"),
-    USER_SETTINGS_CLEAR(7, "user_settings_clear"),
-    FILE_LIST(8, "file_list"),
-    FILE_SIZE(9, "file_size"),
-    FILE_CLEAR(10, "file_clear"),
-    FILE_DELETE(11, "file_delete"),
-    MEMORY_DUMP(12, "memory_dump") {
+    }
+
+    data object USER_SETTINGS_REMOVE : BuiltinCommand<UserSettingsRemoveArguments>(BuiltinCommandType.USER_SETTINGS_REMOVE, 4) {
+        override fun parse(scope: CommandScope) =
+            UserSettingsRemoveArguments(
+                key = scope.argument<String>("key"),
+                fileName = scope.optionalArgument<String>("file_name"),
+            )
+    }
+
+    data object USER_SETTINGS_SET : BuiltinCommand<UserSettingsSetArguments>(BuiltinCommandType.USER_SETTINGS_SET, 5) {
+        override fun parse(scope: CommandScope) =
+            UserSettingsSetArguments(
+                key = scope.argument<String>("key"),
+                value = scope.arguments["value"] ?: throw MissingCommandArgumentException("value"),
+                fileName = scope.optionalArgument<String>("file_name"),
+            )
+    }
+
+    data object USER_SETTINGS_GET : BuiltinCommand<UserSettingsGetArguments>(BuiltinCommandType.USER_SETTINGS_GET, 6) {
+        override fun parse(scope: CommandScope) =
+            UserSettingsGetArguments(
+                key = scope.argument<String>("key"),
+                fileName = scope.optionalArgument<String>("file_name"),
+            )
+    }
+
+    data object USER_SETTINGS_CLEAR : BuiltinCommand<UserSettingsClearArguments>(BuiltinCommandType.USER_SETTINGS_CLEAR, 7) {
+        override fun parse(scope: CommandScope) =
+            UserSettingsClearArguments(
+                fileName = scope.optionalArgument<String>("file_name"),
+            )
+    }
+
+    data object FILE_LIST : BuiltinCommand<FileListArguments>(BuiltinCommandType.FILE_LIST, 8) {
+        override fun parse(scope: CommandScope) =
+            FileListArguments(
+                path = scope.optionalArgument<String>("path"),
+            )
+    }
+
+    data object FILE_SIZE : BuiltinCommand<FileSizeArguments>(BuiltinCommandType.FILE_SIZE, 9) {
+        override fun parse(scope: CommandScope) =
+            FileSizeArguments(
+                path = scope.optionalArgument<String>("path"),
+            )
+    }
+
+    data object FILE_CLEAR : BuiltinCommand<NoArguments>(BuiltinCommandType.FILE_CLEAR, 10) {
+        override fun parse(scope: CommandScope) = NoArguments
+    }
+
+    data object FILE_DELETE : BuiltinCommand<FileDeleteArguments>(BuiltinCommandType.FILE_DELETE, 11) {
+        override fun parse(scope: CommandScope) =
+            FileDeleteArguments(
+                path = scope.argument<String>("path"),
+                recursive = scope.optionalArgument<Boolean>("recursive"),
+            )
+    }
+
+    data object MEMORY_DUMP : BuiltinCommand<MemoryDumpArguments>(BuiltinCommandType.MEMORY_DUMP, 12) {
         override fun parse(scope: CommandScope) =
             MemoryDumpArguments(
                 includeHeap = scope.argument<Boolean>("include_heap"),
             )
-    },
-    HEAP_PROFILE_TRACE(13, "heap_profile_trace") {
+    }
+
+    data object HEAP_PROFILE_TRACE : BuiltinCommand<HeapProfileTraceArguments>(BuiltinCommandType.HEAP_PROFILE_TRACE, 13) {
         override fun parse(scope: CommandScope) =
             HeapProfileTraceArguments(
                 durationMs = scope.argument<Long>("duration_ms"),
@@ -42,29 +190,62 @@ enum class BuiltinCommandType(val wireValue: Int, val key: String) {
                 samplingIntervalBytes = scope.argument<Long>("sampling_interval_bytes"),
                 trackJavaAllocations = scope.argument<Boolean>("track_java_allocations"),
             )
-    },
-    SYSTEM_TRACE(14, "system_trace") {
+    }
+
+    data object SYSTEM_TRACE : BuiltinCommand<SystemTraceArguments>(BuiltinCommandType.SYSTEM_TRACE, 14) {
         override fun parse(scope: CommandScope) =
             SystemTraceArguments(
                 durationMs = scope.argument<Long>("duration_ms"),
             )
-    },
-    ;
-
-    /** This command's generated arguments, or null if it does not use a generated parser. */
-    internal open fun parse(scope: CommandScope): BuiltinCommandArguments? = null
+    }
 }
 
 /**
- * The arguments of a built-in that declares any, generated from its proto definition. Open, so a
- * consumer handles only the arguments it serves and a new command never breaks an unrelated one.
+ * The arguments of a built-in, generated from its proto definition. Open, so a consumer handles
+ * only the arguments it serves and a new command never breaks an unrelated one.
  */
 internal interface BuiltinCommandArguments
+
+/** The arguments of a command that declares none. */
+internal data object NoArguments : BuiltinCommandArguments
 
 internal data class StackSamplingTraceArguments(
     val durationMs: Long,
     val frequencyHz: Long,
     val bufferSizeKb: Long,
+) : BuiltinCommandArguments
+
+internal data class UserSettingsRemoveArguments(
+    val key: String,
+    val fileName: String?,
+) : BuiltinCommandArguments
+
+internal data class UserSettingsSetArguments(
+    val key: String,
+    val value: CommandArgument,
+    val fileName: String?,
+) : BuiltinCommandArguments
+
+internal data class UserSettingsGetArguments(
+    val key: String,
+    val fileName: String?,
+) : BuiltinCommandArguments
+
+internal data class UserSettingsClearArguments(
+    val fileName: String?,
+) : BuiltinCommandArguments
+
+internal data class FileListArguments(
+    val path: String?,
+) : BuiltinCommandArguments
+
+internal data class FileSizeArguments(
+    val path: String?,
+) : BuiltinCommandArguments
+
+internal data class FileDeleteArguments(
+    val path: String,
+    val recursive: Boolean?,
 ) : BuiltinCommandArguments
 
 internal data class MemoryDumpArguments(

@@ -8,11 +8,8 @@
 package io.bitdrift.capture.commands.file
 
 import android.content.Context
-import io.bitdrift.capture.commands.CommandScope
 import io.bitdrift.capture.commands.IBuiltinCommand
-import io.bitdrift.capture.commands.MissingCommandArgumentException
 import java.io.File
-import kotlin.collections.contains
 import kotlin.io.path.Path
 import kotlin.io.path.absolute
 import kotlin.io.path.relativeToOrNull
@@ -23,20 +20,14 @@ internal abstract class FileCommand(
     override val timeoutMs: Long = 10_000
     override val artifactType: String = "file"
 
-    internal fun subpath(
-        scope: CommandScope,
-        pathRequired: Boolean = false,
-    ): File? {
-        val field = "path"
+    /** The file at [relativePath] within the cache, the cache itself when null, or null when missing. */
+    internal fun subpath(relativePath: String?): File? {
         val cache = context.cacheDir
-        if (!scope.arguments.contains(field)) {
-            if (pathRequired) {
-                throw MissingCommandArgumentException(field)
-            }
+        if (relativePath == null) {
             return cache
         }
 
-        val path = Path(cache.absolutePath, scope.argument(field))
+        val path = Path(cache.absolutePath, relativePath)
         if (path.relativeToOrNull(Path(cache.absolutePath)) != null) {
             val file = File(path.absolute().toString())
             try {

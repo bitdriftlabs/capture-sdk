@@ -11,8 +11,9 @@ mod tests;
 
 use bd_proto::protos::workflow::workflow_command::WellKnownCommandType;
 use bd_proto::protos::workflow::workflow_command::device_command_argument_definition::Type;
+use bd_proto::protos::workflow::workflow_command::device_command_availability::Platform;
 use bd_proto::protos::workflow::workflow_command::exts::well_known_command_options;
-use protobuf::{Enum, EnumFull};
+use protobuf::EnumFull;
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -83,8 +84,16 @@ fn camel_case(name: &str) -> String {
     .collect()
 }
 
-/// A built-in's enum name, wire value, key, and arguments as (name, Kotlin type).
-type BuiltinCommand = (String, i32, String, Vec<(String, &'static str)>);
+/// A generated argument: its proto name, Kotlin type, and whether it may be absent.
+#[derive(Debug, PartialEq, Eq)]
+struct Argument {
+  name: String,
+  kotlin_type: &'static str,
+  nullable: bool,
+}
+
+/// A built-in's enum name, wire value, key, and its Android arguments.
+type BuiltinCommand = (String, i32, String, Vec<Argument>);
 
 fn builtin_commands() -> Vec<BuiltinCommand> {
   WellKnownCommandType::enum_descriptor()
@@ -94,39 +103,33 @@ fn builtin_commands() -> Vec<BuiltinCommand> {
       let metadata = well_known_command_options
         .get(value.proto().options.as_ref().expect("command options"))
         .expect("well-known command metadata");
-      // Only the profiling handlers use generated parsers. Other built-ins keep their own
-      // parsing, including platform-specific, optional and dynamically typed arguments.
-      let generates_arguments = matches!(
-        WellKnownCommandType::from_i32(value.value()),
-        Some(
-          WellKnownCommandType::STACK_SAMPLING_TRACE
-            | WellKnownCommandType::HEAP_PROFILE_TRACE
-            | WellKnownCommandType::SYSTEM_TRACE
-            | WellKnownCommandType::MEMORY_DUMP
-        )
-      );
       let arguments = metadata
         .argument_definitions
         .iter()
-        .filter(|_| generates_arguments)
-        .map(|argument| {
-          // The server fills every default, so an argument is absent only when it is optional
-          // without one; the generated classes have no nullable fields for that yet.
-          assert!(
-            !argument.optional || argument.default_value.is_some(),
-            "optional argument {} without a default is not supported",
-            argument.name
-          );
-          let kotlin_type = match argument.type_.enum_value() {
+        .filter(|argument| {
+          // An argument with its own platform list is delivered only to those platforms; an empty
+          // list inherits the command's.
+          let platforms = &argument.availability.supported_platforms;
+          platforms.is_empty()
+            || platforms
+              .iter()
+              .any(|support| support.platform.enum_value() == Ok(Platform::ANDROID))
+        })
+        .map(|argument| Argument {
+          name: argument.name.clone(),
+          kotlin_type: match argument.type_.enum_value() {
             Ok(Type::STRING) => "String",
             Ok(Type::BINARY) => "ByteArray",
             Ok(Type::UINT64) => "ULong",
             Ok(Type::DOUBLE) => "Double",
             Ok(Type::INT64) => "Long",
             Ok(Type::BOOL) => "Boolean",
+            Ok(Type::ANY) => "CommandArgument",
             other => panic!("unsupported type {other:?} for argument {}", argument.name),
-          };
-          (argument.name.clone(), kotlin_type)
+          },
+          // The server fills every default, so an argument is absent only when it is optional
+          // without one.
+          nullable: argument.optional && argument.default_value.is_none(),
         })
         .collect();
       (
@@ -139,32 +142,58 @@ fn builtin_commands() -> Vec<BuiltinCommand> {
     .collect()
 }
 
-/// An enum entry; one with arguments parses them into its generated class, so handlers never spell
-/// argument names.
-fn generate_kotlin_entry(name: &str, value: i32, key: &str, arguments: &[(String, &str)]) {
-  if arguments.is_empty() {
-    println!("    {name}({value}, {key:?}),");
-    return;
+/// The Kotlin expression that reads [argument] from `scope`.
+fn kotlin_read(argument: &Argument) -> String {
+  let Argument {
+    name,
+    kotlin_type,
+    nullable,
+  } = argument;
+  match (*kotlin_type, nullable) {
+    ("CommandArgument", true) => format!("scope.arguments[{name:?}]"),
+    ("CommandArgument", false) => {
+      format!("scope.arguments[{name:?}] ?: throw MissingCommandArgumentException({name:?})")
+    },
+    (_, true) => format!("scope.optionalArgument<{kotlin_type}>({name:?})"),
+    (_, false) => format!("scope.argument<{kotlin_type}>({name:?})"),
   }
-  println!(
-    "    {name}({value}, {key:?}) {{
-        override fun parse(scope: CommandScope) =
-            {}Arguments(",
-    pascal_case(name)
-  );
-  for (argument, kotlin_type) in arguments {
-    println!(
-      "                {} = scope.argument<{kotlin_type}>({argument:?}),",
-      camel_case(argument)
-    );
-  }
-  println!("            )\n    }},");
 }
 
-fn generate_kotlin_arguments(name: &str, arguments: &[(String, &str)]) {
+/// A typed command: its public key, its wire id, and a parser whose return type is its own
+/// arguments class, so a handler holding it reads arguments without a cast.
+fn generate_kotlin_command(name: &str, value: i32, arguments: &[Argument]) {
+  let class = if arguments.is_empty() {
+    "NoArguments".to_string()
+  } else {
+    format!("{}Arguments", pascal_case(name))
+  };
+  println!(
+    "\n    data object {name} : BuiltinCommand<{class}>(BuiltinCommandType.{name}, {value}) {{"
+  );
+  if arguments.is_empty() {
+    println!("        override fun parse(scope: CommandScope) = NoArguments\n    }}");
+    return;
+  }
+  println!("        override fun parse(scope: CommandScope) =\n            {class}(");
+  for argument in arguments {
+    println!(
+      "                {} = {},",
+      camel_case(&argument.name),
+      kotlin_read(argument)
+    );
+  }
+  println!("            )\n    }}");
+}
+
+fn generate_kotlin_arguments(name: &str, arguments: &[Argument]) {
   println!("\ninternal data class {}Arguments(", pascal_case(name));
-  for (argument, kotlin_type) in arguments {
-    println!("    val {}: {kotlin_type},", camel_case(argument));
+  for argument in arguments {
+    let nullable = if argument.nullable { "?" } else { "" };
+    println!(
+      "    val {}: {}{nullable},",
+      camel_case(&argument.name),
+      argument.kotlin_type
+    );
   }
   println!(") : BuiltinCommandArguments");
 }
@@ -197,24 +226,68 @@ fn generate_builtin_commands(language: &str) {
     "kotlin" => {
       println!("package io.bitdrift.capture.commands\n");
       println!(
-        "/** A well-known Capture command. Not every command is registered by every platform. */
-enum class BuiltinCommandType(val wireValue: Int, val key: String) {{"
+        "/**
+ * The public name of a well-known Capture command, used to opt out of it with
+ * [io.bitdrift.capture.Configuration.disabledBuiltinCommands]. Not every command is registered by
+ * every platform. A plain set of constants rather than an enum: the backend adds commands, and
+ * apps should not match on them exhaustively.
+ */
+class BuiltinCommandType private constructor(
+    val key: String,
+) {{
+    override fun toString(): String = key
+
+    companion object {{"
       );
-      for (name, value, key, arguments) in &commands {
-        generate_kotlin_entry(name, *value, key, arguments);
+      for (index, (name, _, key, _)) in commands.iter().enumerate() {
+        let separator = if index == 0 { "" } else { "\n" };
+        println!("{separator}        @JvmField\n        val {name} = BuiltinCommandType({key:?})");
       }
       println!(
-        "    ;
-
-    /** This command's generated arguments, or null if it does not use a generated parser. */
-    internal open fun parse(scope: CommandScope): BuiltinCommandArguments? = null
+        "
+        /**
+         * Every command this SDK version knows, in wire order, for example to disable them all.
+         * Declared after the constants, which are initialized first.
+         */
+        @JvmField
+        val entries: List<BuiltinCommandType> =
+            listOf("
+      );
+      for (name, ..) in &commands {
+        println!("                {name},");
+      }
+      println!(
+        "            )
+    }}
 }}
 
 /**
- * The arguments of a built-in that declares any, generated from its proto definition. Open, so a
- * consumer handles only the arguments it serves and a new command never breaks an unrelated one.
+ * The SDK's typed handle on a built-in. Each object pairs the public [type] with the [wireValue]
+ * the core dispatches on, and [parse] returns that command's own arguments class, so a handler
+ * reads typed arguments without a cast. A missing or mistyped argument fails the invocation with
+ * `invalid_arguments`.
  */
-internal interface BuiltinCommandArguments"
+@Suppress(\"ClassName\", \"ktlint:standard:class-naming\")
+internal sealed class BuiltinCommand<out A : BuiltinCommandArguments>(
+    val type: BuiltinCommandType,
+    val wireValue: Int,
+) {{
+    abstract fun parse(scope: CommandScope): A"
+      );
+      for (name, value, _, arguments) in &commands {
+        generate_kotlin_command(name, *value, arguments);
+      }
+      println!(
+        "}}
+
+/**
+ * The arguments of a built-in, generated from its proto definition. Open, so a consumer handles
+ * only the arguments it serves and a new command never breaks an unrelated one.
+ */
+internal interface BuiltinCommandArguments
+
+/** The arguments of a command that declares none. */
+internal data object NoArguments : BuiltinCommandArguments"
       );
       for (name, _, _, arguments) in &commands {
         if !arguments.is_empty() {

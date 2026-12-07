@@ -57,6 +57,9 @@ sealed interface CommandScope {
 @Suppress("EXTENSION_SHADOWED_BY_MEMBER") // The member takes no type arguments, so it never applies.
 inline fun <reified T : Any> CommandScope.argument(name: String): T = typedArgument(name, T::class)
 
+/** Like [argument], but returns null instead of failing when the argument is missing. */
+internal inline fun <reified T : Any> CommandScope.optionalArgument(name: String): T? = if (name in arguments) argument<T>(name) else null
+
 @PublishedApi
 internal fun <T : Any> CommandScope.typedArgument(
     name: String,

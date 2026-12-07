@@ -196,7 +196,10 @@ class CaptureLoggerTest {
         bridge.acceptBuiltins = false
         val disabled =
             setOf(BuiltinCommandType.TAKE_SCREENSHOT, BuiltinCommandType.FILE_DELETE, BuiltinCommandType.DUMP_DEVICE_BUFFER)
-        val enabledKeys = BuiltinCommandType.entries.filterNot { it in disabled }.map { it.key }
+        val enabledKeys =
+            BuiltinCommandType.entries
+                .filterNot { it in disabled }
+                .map { it.key }
 
         withLogger(commandRegistry = CommandRegistry(bridge), configuration = Configuration(disabledBuiltinCommands = disabled)) {
             assertThat(bridge.builtinKeys).containsExactlyInAnyOrderElementsOf(enabledKeys)

@@ -8,7 +8,7 @@
 package io.bitdrift.capture.commands.file
 
 import android.content.Context
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
@@ -16,12 +16,12 @@ import io.bitdrift.capture.commands.CommandScope
 internal class FileListCommand(
     context: Context,
 ) : FileCommand(context) {
-    override val type = BuiltinCommandType.FILE_LIST
+    override val command = BuiltinCommand.FILE_LIST
 
     override suspend fun execute(scope: CommandScope): CommandResult {
         // number of bytes to allow in context before making an attachment
         val listContentsMaxBytes = 1_000
-        val path = subpath(scope) ?: return CommandResult.Error("file does not exist")
+        val path = subpath(command.parse(scope).path) ?: return CommandResult.Error("file does not exist")
         val list = path.listFiles() ?: return CommandResult.Error("failed to access path")
         list.sort()
         val contents = list.joinToString("\n") { subpath -> subpath.name }

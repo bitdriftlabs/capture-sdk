@@ -8,14 +8,14 @@
 package io.bitdrift.capture.commands.file
 
 import android.content.Context
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
 
 internal class FileClearCommand(
     private val context: Context,
 ) : FileCommand(context) {
-    override val type = BuiltinCommandType.FILE_CLEAR
+    override val command = BuiltinCommand.FILE_CLEAR
 
     override suspend fun execute(scope: CommandScope): CommandResult {
         if (context.cacheDir.walkBottomUp().all { file -> file.delete() }) {

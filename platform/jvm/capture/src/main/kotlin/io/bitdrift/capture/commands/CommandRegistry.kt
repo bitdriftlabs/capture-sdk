@@ -116,7 +116,7 @@ internal class CommandRegistry(
     ): List<String> {
         this.loggerId = loggerId
         builtins.forEach { builtin ->
-            val identity = Identity.Builtin(builtin.type.wireValue)
+            val identity = Identity.Builtin(builtin.command.wireValue)
             handlers[identity] = Registration({ builtin.execute(this) }, null)
             val adapter =
                 object : ICommandDispatcher {
@@ -132,7 +132,7 @@ internal class CommandRegistry(
 
                     override fun cancel(invocationId: Long) = this@CommandRegistry.cancel(invocationId)
                 }
-            this.builtins[builtin.type.wireValue] = Builtin(builtin.type.key, builtin.artifactType, builtin.timeoutMs, adapter)
+            this.builtins[builtin.command.wireValue] = Builtin(builtin.command.type.key, builtin.artifactType, builtin.timeoutMs, adapter)
         }
         handlers.keys.filterIsInstance<Identity.App>().forEach { bridge.registerCommand(loggerId, it.key, this) }
         return this.builtins.mapNotNull { (commandType, definition) ->

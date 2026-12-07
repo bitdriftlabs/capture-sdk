@@ -7,8 +7,8 @@
 
 package io.bitdrift.capture.commands.profiling
 
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.BuiltinCommandArguments
-import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.CommandErrorCode
 import io.bitdrift.capture.commands.CommandResult
@@ -22,31 +22,31 @@ import kotlin.coroutines.resume
 
 /**
  * A built-in that records a Perfetto trace through the platform profiler and returns it as the
- * command attachment. [type] selects the capture and parses the arguments for [IProfiler].
+ * command attachment. [command] selects the capture and parses the arguments for [IProfiler].
  *
  * The backend always sends every argument, filling in the proto's defaults; a missing or mistyped
  * one fails the invocation with `invalid_arguments` before the profiler is asked. The platform
  * clamps each value to its own bounds.
  */
 internal class ProfilingCommand(
-    override val type: BuiltinCommandType,
+    override val command: BuiltinCommand<*>,
     private val profiler: IProfiler,
     private val profileability: IProfileabilityChecker,
 ) : IBuiltinCommand {
     /** Each profiling command's artifact contract type ID is its key. */
-    override val artifactType: String = type.key
+    override val artifactType: String = command.type.key
 
     // Stack sampling keeps the core's runtime-configured timeout.
     override val timeoutMs: Long? =
-        when (type) {
-            BuiltinCommandType.HEAP_PROFILE_TRACE -> HEAP_PROFILE_TIMEOUT_MS
-            BuiltinCommandType.SYSTEM_TRACE -> SYSTEM_TRACE_TIMEOUT_MS
-            BuiltinCommandType.MEMORY_DUMP -> JAVA_HEAP_DUMP_TIMEOUT_MS
+        when (command) {
+            BuiltinCommand.HEAP_PROFILE_TRACE -> HEAP_PROFILE_TIMEOUT_MS
+            BuiltinCommand.SYSTEM_TRACE -> SYSTEM_TRACE_TIMEOUT_MS
+            BuiltinCommand.MEMORY_DUMP -> JAVA_HEAP_DUMP_TIMEOUT_MS
             else -> null
         }
 
     override suspend fun execute(scope: CommandScope): CommandResult {
-        val arguments = checkNotNull(type.parse(scope)) { "${type.key} declares no arguments to profile with" }
+        val arguments = command.parse(scope)
         if (arguments is MemoryDumpArguments && !arguments.includeHeap) {
             return scope.error("include_heap must be true on Android", code = CommandErrorCode.InvalidArguments)
         }

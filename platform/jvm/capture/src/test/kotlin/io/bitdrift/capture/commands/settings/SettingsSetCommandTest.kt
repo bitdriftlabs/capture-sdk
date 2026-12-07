@@ -52,7 +52,11 @@ class SettingsSetCommandTest(
     fun tearDown() {
         context.getSharedPreferences("com.example.myprefs", 0).edit().clear()
         context.getSharedPreferences("com.example.newprefs", 0).edit().clear()
+        defaultPrefs().edit().clear()
     }
+
+    @Suppress("DEPRECATION")
+    private fun defaultPrefs() = android.preference.PreferenceManager.getDefaultSharedPreferences(context)
 
     @Test
     fun testSetValueInExistingPrefs(): Unit =
@@ -99,6 +103,16 @@ class SettingsSetCommandTest(
             assertThat(SettingsSetCommand(context).execute(scope)).isEqualTo(CommandResult.Success())
             val prefs = context.getSharedPreferences("com.example.newprefs", 0)
             assertThat(prefs.get(key, defaultValue)).isEqualTo(value.value())
+        }
+
+    @Test
+    fun testSetValueInDefaultPrefsWithoutFileName(): Unit =
+        runBlocking {
+            val arguments = mapOf("key" to CommandArgument.Text(key), "value" to value)
+            val scope = CommandInvocation("key", "command", "session_id", arguments)
+
+            assertThat(SettingsSetCommand(context).execute(scope)).isEqualTo(CommandResult.Success())
+            assertThat(defaultPrefs().get(key, defaultValue)).isEqualTo(value.value())
         }
 
     companion object {

@@ -23,5 +23,5 @@ internal class BuiltinCommandsInstaller(
     fun install(
         loggerId: Long,
         disabledBuiltinCommands: Set<BuiltinCommandType>,
-    ): List<String> = registry.attach(loggerId, commands.filterNot { it.type in disabledBuiltinCommands }).sorted()
+    ): List<String> = registry.attach(loggerId, commands.filterNot { it.command.type in disabledBuiltinCommands }).sorted()
 }

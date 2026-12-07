@@ -18,7 +18,7 @@ import io.bitdrift.capture.attributes.ClientAttributes
 import io.bitdrift.capture.attributes.IOotbFieldProvider
 import io.bitdrift.capture.attributes.LocaleAttributes
 import io.bitdrift.capture.attributes.NetworkAttributes
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.BuiltinCommandsInstaller
 import io.bitdrift.capture.commands.CommandRegistry
 import io.bitdrift.capture.commands.file.FileClearCommand
@@ -150,10 +150,10 @@ internal class LoggerImpl(
             commandRegistry,
             listOf(
                 ScreenshotCommand(PixelCopyScreenshotCapturer(windowManager)),
-                ProfilingCommand(BuiltinCommandType.STACK_SAMPLING_TRACE, profiler, profileability),
-                ProfilingCommand(BuiltinCommandType.HEAP_PROFILE_TRACE, profiler, profileability),
-                ProfilingCommand(BuiltinCommandType.SYSTEM_TRACE, profiler, profileability),
-                ProfilingCommand(BuiltinCommandType.MEMORY_DUMP, profiler, profileability),
+                ProfilingCommand(BuiltinCommand.STACK_SAMPLING_TRACE, profiler, profileability),
+                ProfilingCommand(BuiltinCommand.HEAP_PROFILE_TRACE, profiler, profileability),
+                ProfilingCommand(BuiltinCommand.SYSTEM_TRACE, profiler, profileability),
+                ProfilingCommand(BuiltinCommand.MEMORY_DUMP, profiler, profileability),
                 SettingsClearCommand(context),
                 SettingsGetCommand(context),
                 SettingsSetCommand(context),
