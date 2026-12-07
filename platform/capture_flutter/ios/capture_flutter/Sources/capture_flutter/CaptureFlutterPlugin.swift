@@ -20,8 +20,10 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
     }
 
     private var activeSpans: [String: Any] = [:]
+    private var sessionInitCallback: FlutterResult?
     private lazy var methods: [String: (FlutterMethodCall, @escaping FlutterResult) -> Void] = [
         "addField": addField,
+        "awaitSessionUpdate": awaitSessionUpdate,
         "clearEntityId": clearEntityId,
         "createTemporaryDeviceCode": createTemporaryDeviceCode,
         "endSpan": endSpan,
@@ -64,11 +66,6 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
             result(FlutterError(code: "INVALID_ARGS", message: "Invalid apiUrl", details: nil))
             return
         }
-        let strategyName = args["sessionStrategy"] as? String ?? "fixed"
-        let sessionStrategy: SessionStrategy = strategyName == "activityBased"
-            ? .activityBased()
-            : .fixed()
-
         let enableSessionReplay = args["enableSessionReplay"] as? Bool ?? false
         let sessionReplayConfiguration = enableSessionReplay
             ? SessionReplayConfiguration(categorizers: ["FlutterView": AnnotatedView(.ignore)])
@@ -83,7 +80,13 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
 
         Logger.start(
             withAPIKey: apiKey,
-            sessionStrategy: sessionStrategy,
+            sessionConfiguration: SessionConfiguration(
+                initialSessionID: args["initialSessionId"] as? String,
+                inactivityTimeout: args["inactivityTimeout"] as? TimeInterval,
+                onSessionIDChanged: { sessionID in
+                    self.sessionInitCallback?(sessionID)
+                },
+                ),
             configuration: configuration,
             initialFields: initialFields
         )
@@ -107,6 +110,11 @@ public class CaptureFlutterPlugin: NSObject, FlutterPlugin {
         default: Logger.logInfo(message, fields: fields)
         }
         result(nil)
+    }
+
+    // Caches a future which will be completed the next time a session is created
+    private func awaitSessionUpdate(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        sessionInitCallback = result
     }
 
     private func createTemporaryDeviceCode(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

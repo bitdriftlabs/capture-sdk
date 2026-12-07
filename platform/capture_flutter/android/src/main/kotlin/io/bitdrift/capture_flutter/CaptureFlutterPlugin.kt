@@ -24,7 +24,7 @@ import io.bitdrift.capture.network.HttpResponse
 import io.bitdrift.capture.network.HttpResponseInfo
 import io.bitdrift.capture.network.HttpUrlPath
 import io.bitdrift.capture.providers.Field
-import io.bitdrift.capture.providers.session.SessionStrategy
+import io.bitdrift.capture.providers.session.SessionConfiguration
 import io.bitdrift.capture.providers.toFieldValue
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
@@ -33,13 +33,17 @@ import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.DurationUnit
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.toDuration
 
 class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
     private lateinit var channel: MethodChannel
     private lateinit var context: Context
+    private var sessionInitCallback: MethodChannel.Result? = null
     private val methods = mapOf(
         "addField" to this::addField,
+        "awaitSessionUpdate" to this::awaitSessionUpdate,
         "clearEntityId" to this::clearEntityId,
         "createTemporaryDeviceCode" to this::createTemporaryDeviceCode,
         "endSpan" to this::endSpan,
@@ -90,15 +94,16 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
     private fun start(call: MethodCall, result: MethodChannel.Result) {
         val apiKey = call.requireArgument<String>("apiKey")
         val apiUrl = call.argument<String>("apiUrl") ?: "https://api.bitdrift.io"
-        val strategyName = call.argument<String>("sessionStrategy") ?: "fixed"
-        val sessionStrategy = when (strategyName) {
-            "activityBased" -> SessionStrategy.ActivityBased()
-            else -> SessionStrategy.Fixed()
-        }
         try {
             Logger.start(
                 apiKey = apiKey,
-                sessionStrategy = sessionStrategy,
+                sessionConfiguration = SessionConfiguration(
+                    initialSessionId = call.argument<String>("initialSessionId"),
+                    inactivityTimeout = call.argument<Long>("inactivityTimeout")?.toDuration(DurationUnit.SECONDS),
+                    onSessionIdChanged = { sessionId ->
+                        sessionInitCallback?.let { it.success(sessionId) }
+                    }
+                ),
                 initialFields = call.argument<Map<String, String>>("initialFields") ?: emptyMap(),
                 configuration = Configuration(
                     // Flutter provides its own wireframe data via logSessionReplayScreen.
@@ -128,6 +133,11 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
         val fields = call.argument<Map<String, String>>("fields") ?: emptyMap()
         Logger.log(level, fields) { message }
         result.success(null)
+    }
+
+    // Caches a future which will be completed the next time a session is created
+    private fun awaitSessionUpdate(_call: MethodCall, result: MethodChannel.Result) {
+        sessionInitCallback = result;
     }
 
     private fun createTemporaryDeviceCode(_call: MethodCall, result: MethodChannel.Result) {
