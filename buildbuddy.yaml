@@ -21,13 +21,14 @@ actions:
           --config=mixed-rbe
           --config=ios27-tests
           --config=clippy-in-compile
+          --noexperimental_remote_cache_chunking
           --keep_going
           --lockfile_mode=error
           --test_output=errors
           --test_env=RUST_LOG=debug
           -- //...
 
-  # GitHub dispatches this after Test and its Clippy checks finish using the Mac executor.
+  # GitHub Actions may dispatch this while Test is still running; both share the Mac executor.
   - name: iOS CI artifacts
     triggers: {}
     container_image: ubuntu-24.04

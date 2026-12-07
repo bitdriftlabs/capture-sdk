@@ -23,6 +23,47 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
 
 - Add customer-facing changes here.
 
+## [Unreleased]
+### Both
+
+**Added**
+
+- **Breaking change:** The initial session ID, inactivity timeout for starting a
+  new session, and callback for new session starts can now be set from the
+  Flutter client layer in Dart. To get started, pass a `SessionConfiguration`
+  object to the `sessionConfiguration` field in `Capture.start()`:
+
+  ```dart
+  await Capture.start(
+    apiKey: `my-api-key`,
+    sessionConfiguration: SessionConfiguration(
+      'first-session-id', // initial session ID or null to automatically generate
+      30 * 60, // set inactivity timeout to 30 minutes
+      (sessionID) {
+        print("new session: $sessionID"); // print session ID in debug mode
+      }
+    ),
+  )
+  ```
+
+  `sessionConfiguration` replaces the `sessionStrategy` start option.
+
+- Uncaught Dart errors are logged as `DartError` error logs. Opt out with `enableDartErrorReporting: false`; report caught errors with `Capture.reportError`.
+
+**Fixed**
+
+- Session replay now captures the final frame of an animation or navigation transition.
+
+### iOS
+
+**Added**
+
+- Session replay support.
+
+**Fixed**
+
+- `setEntityId` and `clearEntityId` are available when the plugin is resolved through Swift Package Manager.
+
 ## [0.0.4]
 [0.0.4]: https://github.com/bitdriftlabs/capture-sdk/tree/flutter-prototype-0.0.4
 

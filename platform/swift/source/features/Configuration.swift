@@ -30,6 +30,11 @@ public struct Configuration {
     /// bitdrift. Defaults to bitdrift's hosted API base URL.
     let apiURL: URL
 
+    /// Platform built-in commands to omit at startup. Commands not registered by the platform,
+    /// including `BuiltinCommandType.dumpDeviceBuffer`, have no effect. An empty set preserves
+    /// default registration. This does not affect custom commands or features such as session replay.
+    public var disabledBuiltinCommands: Set<BuiltinCommandType> = []
+
     /// Initializes a new instance of the Capture configuration.
     ///
     /// - parameter sessionReplayConfiguration: The session replay configuration to use. Passing `nil` disables the feature.

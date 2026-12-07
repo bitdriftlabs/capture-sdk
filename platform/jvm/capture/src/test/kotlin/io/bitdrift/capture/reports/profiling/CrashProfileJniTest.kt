@@ -23,6 +23,7 @@ import io.bitdrift.capture.events.performance.MemoryPressureLevel
 import io.bitdrift.capture.providers.DateProvider
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.Report
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.ReportType
+import io.bitdrift.capture.reports.exitinfo.PreviousRunAnrSource
 import io.bitdrift.capture.reports.persistence.IIssueReporterStore
 import io.bitdrift.capture.reports.processor.AnrReport
 import io.bitdrift.capture.reports.processor.IssueReporterProcessor
@@ -67,9 +68,21 @@ class CrashProfileJniTest {
 
     @Test
     fun capturedSourceRoundTripsThroughNativeEncodingAndReportPersistenceAcrossNativeApiLevels() {
-        val source = checkNotNull(CrashProfileSource.current(context, ::encode))
+        val prepared = checkNotNull(CrashProfileSource.current(context, ::encode))
         val facts = checkNotNull(captured)
-        assertThat(CrashProfileSource.current(context) { error("source must be cached") }).isSameAs(source)
+        assertThat(CrashProfileSource.current(context) { error("source must be cached") }).isSameAs(prepared)
+        val preferences = MockPreferences()
+        PreviousRunAnrSource(preferences) { 1L }.publish(prepared)
+        val receiving =
+            facts.copy(
+                pid = facts.pid + 1,
+                processStartElapsedNs = facts.elapsedNs + 2_000_000_000,
+                wallNs = facts.wallNs + 3_000_000_000,
+                elapsedNs = facts.elapsedNs + 3_000_000_000,
+            )
+        val exitWallMs = facts.wallNs / 1_000_000 + 1_000
+        val source = PreviousRunAnrSource(preferences) { 1L }.find(facts.pid, exitWallMs) { receiving }
+        assertThat(source).isEqualTo(prepared.bytes)
 
         // Vary the API level passed to native code without changing the Android framework level.
         listOf(35, 36, 37).forEach { api ->
@@ -82,13 +95,23 @@ class CrashProfileJniTest {
     }
 
     @Test
-    fun nativeReportPersistenceIgnoresMalformedForeignAndDifferentProcessSummaries() {
-        val source = checkNotNull(CrashProfileSource.current(context, ::encode))
+    fun nativeAnrReportsCarryTheSdkInfo() {
+        withNativeLogger(35) { processor ->
+            val sdk = persist(processor, source = null, pid = 1).sdk!!
+            assertThat(sdk.id).isEqualTo(ClientAttributes.SDK_LIBRARY_ID)
+            // Native code reads .sdk_version; Gradle's BuildConstants.SDK_VERSION is a stub.
+            assertThat(sdk.version).isNotBlank()
+        }
+    }
+
+    @Test
+    fun nativeReportPersistenceIgnoresMalformedAndDifferentProcessFacts() {
+        val source = checkNotNull(CrashProfileSource.current(context, ::encode)).bytes
         val facts = checkNotNull(captured)
         listOf(35, 36, 37).forEach { api ->
             withNativeLogger(api) { processor ->
-                listOf(null, byteArrayOf(0x0a, 0x7f), """{"owner":"application"}""".toByteArray()).forEach { summary ->
-                    val report = persist(processor, summary, facts.pid)
+                listOf(null, byteArrayOf(0x0a, 0x7f)).forEach { bytes ->
+                    val report = persist(processor, bytes, facts.pid)
                     assertThat(report.source()).isEmpty()
                     assertThat(report.appMetrics!!.processId).isEqualTo(facts.pid.toUInt())
                 }
@@ -100,7 +123,7 @@ class CrashProfileJniTest {
     }
 
     @Test
-    fun nativeReportPersistenceIgnoresMatchingPidSummariesWithInvalidIdentityOrClocks() {
+    fun nativeReportPersistenceIgnoresMatchingPidFactsWithInvalidIdentityOrClocks() {
         checkNotNull(CrashProfileSource.current(context, ::encode))
         val facts = checkNotNull(captured)
         // Protobuf field 2 contains PID 12345, but no SDK identity or clocks.
@@ -116,8 +139,8 @@ class CrashProfileJniTest {
 
         listOf(35, 36, 37).forEach { api ->
             withNativeLogger(api) { processor ->
-                invalidSources.forEach { (summary, pid) ->
-                    val report = persist(processor, summary, pid)
+                invalidSources.forEach { (bytes, pid) ->
+                    val report = persist(processor, bytes, pid)
                     assertThat(report.source()).isEmpty()
                     assertThat(report.appMetrics!!.processId).isEqualTo(pid.toUInt())
                 }
@@ -127,7 +150,7 @@ class CrashProfileJniTest {
 
     @Test
     fun nativeEncodedFactsSurviveTheRealKotlinOomWriterAndNativePidValidation() {
-        val source = checkNotNull(CrashProfileSource.current(context, ::encode))
+        val source = checkNotNull(CrashProfileSource.current(context, ::encode)).bytes
         CrashProfileSource.oomSource = source
         val storage: IIssueReporterStore = mock()
         val memory: IMemoryMetricsProvider = mock()
