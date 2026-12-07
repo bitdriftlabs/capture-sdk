@@ -8,6 +8,7 @@
 // Generated from workflow_command.proto; do not edit.
 package io.bitdrift.capture.commands
 
+/** A well-known Capture command. Not every command is registered by every platform. */
 enum class BuiltinCommandType(val wireValue: Int, val key: String) {
     DUMP_DEVICE_BUFFER(1, "dump_device_buffer"),
     TAKE_SCREENSHOT(2, "take_screenshot"),

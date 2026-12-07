@@ -14,6 +14,9 @@ import com.nhaarman.mockitokotlin2.whenever
 import io.bitdrift.capture.MockPreferences
 import io.bitdrift.capture.fakes.FakeLatestAppExitInfoProvider
 import io.bitdrift.capture.reports.jvmcrash.ICaptureUncaughtExceptionHandler
+import io.bitdrift.capture.reports.profiling.API_ANR
+import io.bitdrift.capture.reports.profiling.CrashProfileFacts
+import io.bitdrift.capture.reports.profiling.PreparedCrashProfileSource
 import io.bitdrift.capture.utils.BuildVersionChecker
 import io.bitdrift.capture.utils.assertPreviousRunInfo
 import org.assertj.core.api.Assertions.assertThat
@@ -34,6 +37,9 @@ class PreviousRunInfoResolverTest {
     private val captureUncaughtExceptionHandler: ICaptureUncaughtExceptionHandler = mock()
     private val buildVersionChecker: BuildVersionChecker = mock()
 
+    private fun resolver(provider: ILatestAppExitInfoProvider = latestAppExitInfoProvider) =
+        PreviousRunInfoResolver(provider, preferences, captureUncaughtExceptionHandler, { 1L }, buildVersionChecker)
+
     @Before
     fun tearDown() {
         latestAppExitInfoProvider.reset()
@@ -44,13 +50,7 @@ class PreviousRunInfoResolverTest {
     fun get_returnsFatalForCrashReason() {
         latestAppExitInfoProvider.setAsValidReason(exitReasonType = ApplicationExitInfo.REASON_CRASH)
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertPreviousRunInfo(result, hasFatallyTerminated = true, terminationReason = ExitReason.JvmCrash)
     }
@@ -59,13 +59,7 @@ class PreviousRunInfoResolverTest {
     fun get_returnsFatalForNativeCrash() {
         latestAppExitInfoProvider.setAsValidReason(exitReasonType = ApplicationExitInfo.REASON_CRASH_NATIVE)
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertPreviousRunInfo(result, hasFatallyTerminated = true, terminationReason = ExitReason.NativeCrash)
     }
@@ -74,28 +68,45 @@ class PreviousRunInfoResolverTest {
     fun get_returnsFatalForAnr() {
         latestAppExitInfoProvider.setAsValidReason(exitReasonType = ApplicationExitInfo.REASON_ANR)
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertPreviousRunInfo(result, hasFatallyTerminated = true, terminationReason = ExitReason.AppNotResponding)
+    }
+
+    @Test
+    fun anrSourceUsesTheSelectedExitWithoutQueryingHistoryAgain() {
+        val provider: ILatestAppExitInfoProvider = mock()
+
+        val facts = CrashProfileFacts(17, 7, 500_000_000, 101_000_000_000, 1_000_000_000)
+        val bytes = byteArrayOf(1, 2, 3)
+        resolver(provider).publishAnrSource(PreparedCrashProfileSource(facts, bytes))
+        val current = resolver(provider)
+        val exit: ApplicationExitInfo = mock()
+        whenever(exit.pid).thenReturn(facts.pid)
+        whenever(exit.timestamp).thenReturn(102_000)
+        val receiver = CrashProfileFacts(18, 7, 3_000_000_000, 104_000_000_000, 4_000_000_000)
+
+        whenever(exit.reason).thenReturn(ApplicationExitInfo.REASON_CRASH)
+        assertThat(current.anrSourceFor(exit) { receiver }).isNull()
+        whenever(exit.reason).thenReturn(ApplicationExitInfo.REASON_ANR)
+        assertThat(current.anrSourceFor(exit) { receiver }).isEqualTo(bytes)
+        verify(provider, never()).get()
+    }
+
+    @Test
+    fun anrSourceDoesNotPublishOnUnsupportedAndroid() {
+        whenever(buildVersionChecker.isAtLeast(API_ANR)).thenReturn(false)
+        val resolver = resolver()
+        val facts = CrashProfileFacts(17, 7, 500_000_000, 101_000_000_000, 1_000_000_000)
+        resolver.publishAnrSource(PreparedCrashProfileSource(facts, byteArrayOf(1)))
+        assertThat(preferences.getString(PreviousRunAnrSource.KEY)).isNull()
     }
 
     @Test
     fun get_returnsNonFatalForUserRequested() {
         latestAppExitInfoProvider.setAsValidReason(exitReasonType = ApplicationExitInfo.REASON_USER_REQUESTED)
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertPreviousRunInfo(result, hasFatallyTerminated = false, terminationReason = ExitReason.UserRequested)
     }
@@ -104,13 +115,7 @@ class PreviousRunInfoResolverTest {
     fun get_returnsNonFatalWhenNoExitInfo() {
         latestAppExitInfoProvider.setAsEmptyReason()
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertPreviousRunInfo(result, hasFatallyTerminated = false)
     }
@@ -119,13 +124,7 @@ class PreviousRunInfoResolverTest {
     fun get_returnsNullOnError() {
         latestAppExitInfoProvider.setAsErrorResult()
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertThat(result).isNull()
     }
@@ -134,13 +133,7 @@ class PreviousRunInfoResolverTest {
     fun get_belowApi30_returnsNullWhenNoPreviousStateWasPersisted() {
         whenever(buildVersionChecker.isAtLeast(android.os.Build.VERSION_CODES.R)).thenReturn(false)
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertThat(result).isNull()
     }
@@ -150,13 +143,7 @@ class PreviousRunInfoResolverTest {
         whenever(buildVersionChecker.isAtLeast(android.os.Build.VERSION_CODES.R)).thenReturn(false)
         previousRunInfoBelowApi30Store.writeState(PreviousRunInfoBelowApi30State.Started)
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertPreviousRunInfo(result, hasFatallyTerminated = false)
     }
@@ -167,13 +154,7 @@ class PreviousRunInfoResolverTest {
         previousRunInfoBelowApi30Store.writeState(PreviousRunInfoBelowApi30State.Started)
         previousRunInfoBelowApi30Store.writeState(PreviousRunInfoBelowApi30State.JvmCrash)
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertPreviousRunInfo(result, hasFatallyTerminated = true, terminationReason = ExitReason.JvmCrash)
     }
@@ -183,13 +164,7 @@ class PreviousRunInfoResolverTest {
         whenever(buildVersionChecker.isAtLeast(android.os.Build.VERSION_CODES.R)).thenReturn(false)
         preferences.setString("io.bitdrift.capture.previous_run_info.state", "unknown", blocking = true)
 
-        val result =
-            PreviousRunInfoResolver(
-                latestAppExitInfoProvider,
-                preferences,
-                captureUncaughtExceptionHandler,
-                buildVersionChecker,
-            ).get()
+        val result = resolver().get()
 
         assertThat(result).isNull()
     }
@@ -198,14 +173,14 @@ class PreviousRunInfoResolverTest {
     fun init_belowApi30_shouldInstallCrashHandler() {
         whenever(buildVersionChecker.isAtLeast(android.os.Build.VERSION_CODES.R)).thenReturn(false)
 
-        val resolver = PreviousRunInfoResolver(latestAppExitInfoProvider, preferences, captureUncaughtExceptionHandler, buildVersionChecker)
+        val resolver = resolver()
 
         verify(captureUncaughtExceptionHandler).install(resolver)
     }
 
     @Test
     fun init_Api30_shouldNotInstallCrashHandler() {
-        val resolver = PreviousRunInfoResolver(latestAppExitInfoProvider, preferences, captureUncaughtExceptionHandler, buildVersionChecker)
+        val resolver = resolver()
 
         verify(captureUncaughtExceptionHandler, never()).install(resolver)
     }

@@ -9,12 +9,35 @@ import Flutter
 import UIKit
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
     override func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        GeneratedPluginRegistrant.register(with: self)
+        if let registrar = self.registrar(forPlugin: "CrashChannel") {
+            let channel = FlutterMethodChannel(
+                name: "io.bitdrift.flutter_example/crash",
+                binaryMessenger: registrar.messenger()
+            )
+            channel.setMethodCallHandler { call, result in
+                guard call.method == "nativeCrash" else {
+                    result(FlutterMethodNotImplemented)
+                    return
+                }
+                result(nil)
+                DispatchQueue.main.async {
+                    NSException(
+                        name: .internalInconsistencyException,
+                        reason: "Test iOS crash from Flutter example",
+                        userInfo: nil
+                    ).raise()
+                }
+            }
+        }
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+
+    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     }
 }

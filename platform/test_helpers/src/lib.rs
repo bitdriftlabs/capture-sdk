@@ -425,9 +425,12 @@ pub fn run_large_upload_test_impl(
     });
   }
 
-  let Some(log_upload) = handle.blocking_next_log_upload() else {
+  // Each wait gives up after 5s. Uploading about 2 MB through the unoptimized test build can take
+  // longer when several test JVMs share the machine, so wait up to 30s in total.
+  let Some(log_upload) = (0 .. 6).find_map(|_| handle.blocking_next_log_upload()) else {
     bail!(
-      "Failed to receive log upload - no upload received after logging {LOG_COUNT} large messages"
+      "Failed to receive log upload - no upload received within 30s after logging {LOG_COUNT} \
+       large messages"
     );
   };
 

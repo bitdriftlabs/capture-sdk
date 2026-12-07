@@ -87,6 +87,64 @@ final class LoggerTests: XCTestCase {
         withExtendedLifetime(logger) {}
     }
 
+    func testSelectedBuiltinsAreNotRegisteredOrReportedAsFailures() async throws {
+        let bridge = MockLoggerBridging()
+        bridge.rejectedBuiltinTypes = [BuiltinCommandType.takeScreenshot.rawValue, BuiltinCommandType.fileSize.rawValue]
+        var configuration = Configuration.testConfiguration
+        configuration.disabledBuiltinCommands = [.takeScreenshot, .fileDelete, .dumpDeviceBuffer, .heapProfileTrace, .systemTrace]
+        let logger = try Logger.testLogger(
+            configuration: configuration,
+            loggerBridgingFactoryProvider: MockLoggerBridgingFactory(logger: bridge)
+        )
+
+        let disabledTypes = Set(configuration.disabledBuiltinCommands.map(\.rawValue))
+        XCTAssertTrue(Set(bridge.builtinRegistrationAttempts).isDisjoint(with: disabledTypes))
+        XCTAssertTrue(bridge.builtinRegistrationAttempts.contains(BuiltinCommandType.fileSize.rawValue))
+        XCTAssertEqual(
+            bridge.startLog.load()?.0.first(where: { $0.key == "_failed_builtin_commands" })?.data as? String,
+            BuiltinCommandType.fileSize.key
+        )
+        let result = await logger.commandRegistry.execute(
+            key: BuiltinCommandType.takeScreenshot.key,
+            arguments: [:],
+            builtinType: BuiltinCommandType.takeScreenshot.rawValue
+        )
+        guard case let .failure(error) = result else {
+            return XCTFail("Expected the disabled built-in to be absent from the registry")
+        }
+        XCTAssertEqual(error, .notFound)
+        withExtendedLifetime(logger) {}
+    }
+
+    func testDisablingAllPlatformBuiltinsStillRegistersCustomCommands() async throws {
+        let bridge = MockLoggerBridging()
+        var configuration = Configuration.testConfiguration
+        configuration.disabledBuiltinCommands = Set(BuiltinCommandType.allCases)
+        let screenshotKey = BuiltinCommandType.takeScreenshot.key
+        let logger = try Logger.testLogger(
+            commands: [Command(key: screenshotKey) { _ in .success(CommandResult()) }],
+            configuration: configuration,
+            loggerBridgingFactoryProvider: MockLoggerBridgingFactory(logger: bridge)
+        )
+
+        XCTAssertTrue(bridge.builtinRegistrationAttempts.isEmpty)
+        XCTAssertEqual(bridge.commandRegistrationEvents, ["register:take_screenshot", "start"])
+        XCTAssertNil(bridge.startLog.load()?.0.first(where: { $0.key == "_failed_builtin_commands" }))
+        _ = try await logger.executeCommand(key: screenshotKey, arguments: [:]).get()
+        withExtendedLifetime(logger) {}
+    }
+
+    func testObjectiveCConfigurationCanDisableBuiltinCommands() {
+        let configuration = CAPConfiguration(enableFatalIssueReporting: false, enableURLSessionIntegration: false)
+        XCTAssertTrue(configuration.underlyingConfig.disabledBuiltinCommands.isEmpty)
+
+        configuration.disableBuiltinCommand(.takeScreenshot)
+        configuration.disableBuiltinCommand(.fileDelete)
+        configuration.disableBuiltinCommand(.takeScreenshot)
+
+        XCTAssertEqual(configuration.underlyingConfig.disabledBuiltinCommands, [.takeScreenshot, .fileDelete])
+    }
+
     func testRegisteringCommandBeforeLoggerStartsReturnsNil() async {
         Logger.resetShared()
         defer { Logger.resetShared() }
@@ -459,74 +517,52 @@ final class LoggerTests: XCTestCase {
     }
 
     func testSDKDirectoryPermissions() throws {
-        func protection(at path: String) throws -> URLFileProtection? {
-            let url = NSURL(fileURLWithPath: path)
-            var fileProtection: AnyObject?
-            try url.getResourceValue(&fileProtection, forKey: .fileProtectionKey)
-            return fileProtection as? URLFileProtection
-        }
-
-        // Create root path with complete protection
-        let root = FileManager.default
-            .urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(UUID().uuidString)
-        let existingWithNone = root.appendingPathComponent("existingWithNone")
-        try! FileManager.default.createDirectory(at: existingWithNone,
-                                                 withIntermediateDirectories: true)
-
-        try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try! (root as NSURL).setResourceValue(URLFileProtection.complete,
-                                              forKey: .fileProtectionKey)
-        if try! protection(at: root.path) != .complete {
-            // Early bail if the environment does not support file protection. This happens on some github actions runners
-            // and would cause the test to fail with permission errors when trying to set file protection.
-            // TODO: evaluate a different test strategy that doesn't rely on file protection, such as mocking the file system interactions.
-            return
-        }
-
-        // Create a new directory inside the root path (should inherit complete protection)
-        let existingWithComplete = root.appendingPathComponent("existingWithComplete")
-        try! FileManager.default.createDirectory(at: existingWithComplete,
-                                                 withIntermediateDirectories: true)
-
-        // Create a buffer directory inside the root path (should inherit complete protection)
-        let buffers = root.appendingPathComponent("buffers")
-        try! FileManager.default.createDirectory(at: buffers,
-                                                 withIntermediateDirectories: true)
-
-        // Create a file under buffers to pretend like it's the ring buffer
-        let bufferFile = buffers.appendingPathComponent("bufferFile")
-        FileManager.default.createFile(atPath: bufferFile.path,
-                                       contents: "foobar".data(using: .ascii))
-        try! (bufferFile as NSURL).setResourceValue(URLFileProtection.complete, forKey: .fileProtectionKey)
-
-        // Test to see if disable protection works on a new path
-        XCTAssertEqual(.complete, try! protection(at: root.path))
+        let fileManager = FileManager.default
+        let root = makeTemporaryLoggerDirectory()
         let newPath = root.appendingPathComponent("newPath")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: newPath.path))
-        try! makeDirectoryAndDisableProtection(at: newPath.path)
-        XCTAssertEqual(.completeUntilFirstUserAuthentication,
-                       try! protection(at: newPath.path))
+        let existingWithNone = root.appendingPathComponent("existingWithNone")
+        let existingWithComplete = root.appendingPathComponent("existingWithComplete")
+        let buffers = root.appendingPathComponent("buffers")
+        let bufferFile = buffers.appendingPathComponent("bufferFile")
 
-        // Test to see if disable protection works on an existing path with complete
-        XCTAssertEqual(.complete, try! protection(at: existingWithComplete.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: existingWithComplete.path))
-        try! makeDirectoryAndDisableProtection(at: existingWithComplete.path)
-        XCTAssertEqual(.completeUntilFirstUserAuthentication,
-                       try! protection(at: existingWithComplete.path))
+        try fileManager.createDirectory(at: existingWithNone, withIntermediateDirectories: true)
+        addTeardownBlock { try fileManager.removeItem(at: root) }
+        try fileManager.createDirectory(at: existingWithComplete, withIntermediateDirectories: false)
+        try fileManager.createDirectory(at: buffers, withIntermediateDirectories: false)
+        try Data("foobar".utf8).write(to: bufferFile)
 
-        // Test to see if disable protection works on an existing path with none
-        XCTAssertNil(try! protection(at: existingWithNone.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: existingWithNone.path))
-        try! makeDirectoryAndDisableProtection(at: existingWithNone.path)
-        XCTAssertNil(try! protection(at: existingWithNone.path))
+        // Keep real directory creation and traversal, but don't depend on simulator data protection.
+        var protections = Dictionary(
+            uniqueKeysWithValues: [root, newPath, existingWithComplete, buffers, bufferFile].map {
+                ($0.path, URLFileProtection.complete)
+            }
+        )
+        func prepareDirectory(_ directory: URL) throws {
+            try makeDirectoryAndDisableProtection(
+                at: directory.path,
+                readProtection: { protections[$0.path] },
+                writeProtection: {
+                    XCTAssertTrue(fileManager.fileExists(atPath: $0.path))
+                    protections[$0.path] = $1
+                }
+            )
+        }
 
-        // Test to see if disable protection works on all files under buffers
-        XCTAssertEqual(.complete, try! protection(at: bufferFile.path))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: bufferFile.path))
-        try! makeDirectoryAndDisableProtection(at: root.path)
-        XCTAssertEqual(.completeUntilFirstUserAuthentication,
-                       try! protection(at: bufferFile.path))
+        XCTAssertFalse(fileManager.fileExists(atPath: newPath.path))
+        try prepareDirectory(newPath)
+        XCTAssertTrue(fileManager.fileExists(atPath: newPath.path))
+        XCTAssertEqual(protections[newPath.path], URLFileProtection.none)
+
+        try prepareDirectory(existingWithComplete)
+        XCTAssertEqual(protections[existingWithComplete.path], URLFileProtection.none)
+
+        try prepareDirectory(existingWithNone)
+        XCTAssertNil(protections[existingWithNone.path])
+
+        try prepareDirectory(root)
+        XCTAssertEqual(protections[root.path], URLFileProtection.none)
+        XCTAssertEqual(protections[buffers.path], URLFileProtection.none)
+        XCTAssertEqual(protections[bufferFile.path], URLFileProtection.none)
     }
 
     func testLogScreenViewCapturesScreen() throws {
