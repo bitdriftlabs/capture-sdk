@@ -1,6 +1,6 @@
 {
   "name": "@bitdrift/react-native",
-  "version": "0.52.2",
+  "version": "0.53.0",
   "captureSdkVersion": "0.53.0",
   "description": "bitdrift integration for React Native",
   "main": "dist/commonjs/index",
