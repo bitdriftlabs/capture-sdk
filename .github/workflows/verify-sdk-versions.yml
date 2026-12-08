@@ -1,12 +1,7 @@
 name: Verify SDK Versions
 
 on:
-  pull_request:
-    paths:
-      - 'platform/es/packages/react-native/package.json'
-      - 'platform/es/packages/react-native/BdReactNative.podspec'
-      - 'platform/es/packages/react-native/android/build.gradle'
-      - 'platform/es/packages/react-native/src/plugin/withAndroid.ts'
+  workflow_call:
   push:
     branches: [main]
     paths:
