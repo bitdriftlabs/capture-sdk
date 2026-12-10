@@ -224,18 +224,6 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
     external fun clearEntityId(loggerId: Long)
 
     /**
-     * Sets a feature flag exposure with a boolean variant.
-     *
-     * @param name the name of the flag exposure to set
-     * @param variant the boolean variant of the flag exposure
-     */
-    external fun setFeatureFlagExposureBool(
-        loggerId: Long,
-        name: String,
-        variant: Boolean,
-    )
-
-    /**
      * Writes a log to the Capture logger.
      *
      * @param loggerId the ID of the logger to write to.
@@ -461,11 +449,6 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
      * chance of races.
      */
     external fun debugDebug(message: String)
-
-    /**
-     * Sets the log level of the internal bitdrift debugger to DEBUG.
-     */
-    external fun enableDebugLogging()
 
     /**
      * Called to report an error via the ErrorReporter. This is preferred over calling the ErrorReporter

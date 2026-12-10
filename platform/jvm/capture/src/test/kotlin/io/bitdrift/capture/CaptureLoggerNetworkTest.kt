@@ -140,7 +140,7 @@ class CaptureLoggerNetworkTest {
         assertThat(CaptureTestJniLibrary.awaitApiServerReceivedHandshake(streamId)).isTrue
 
         CaptureTestJniLibrary.sendConfigurationUpdate(streamId)
-        CaptureTestJniLibrary.awaitConfigurationAck(streamId, 500)
+        CaptureTestJniLibrary.awaitConfigurationAck(streamId)
     }
 
     @Test

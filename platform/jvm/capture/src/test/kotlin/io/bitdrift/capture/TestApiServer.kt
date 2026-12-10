@@ -46,12 +46,10 @@ class StreamHandle(
     }
 
     /**
-     * Waits for a configuration acknowledgment on this stream.
-     *
-     * @param waitTimeMs maximum time to wait in milliseconds
-     * @return true if ack was received, false otherwise
+     * Waits for a configuration acknowledgment on this stream. Throws AssertionError if the test
+     * server does not receive one within its own timeout.
      */
-    fun awaitConfigurationAck(waitTimeMs: Int = 5000): Boolean = CaptureTestJniLibrary.awaitConfigurationAck(streamId, waitTimeMs)
+    fun awaitConfigurationAck() = CaptureTestJniLibrary.awaitConfigurationAck(streamId)
 
     /**
      * Waits for this stream to close.

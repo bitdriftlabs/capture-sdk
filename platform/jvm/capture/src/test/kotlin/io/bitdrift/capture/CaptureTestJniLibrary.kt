@@ -64,13 +64,9 @@ object CaptureTestJniLibrary {
     // Triggers a configuration push on the specified stream ID.
     external fun sendConfigurationUpdate(streamId: Int)
 
-    // Blocks until the specified stream receives a configuration ack, for a total of
-    // waitTimeMs milliseconds. Returns true if the stream has already been closed or is
-    // closed within the deadline.
-    external fun awaitConfigurationAck(
-        streamId: Int,
-        waitTimeMs: Int,
-    ): Boolean
+    // Blocks until the specified stream receives a configuration ack. Throws AssertionError if the
+    // test server does not receive one within its own timeout.
+    external fun awaitConfigurationAck(streamId: Int)
 
     // Exercises the error reporting logic against the provided reporter object by passing the provided String to it.
     external fun sendErrorMessage(

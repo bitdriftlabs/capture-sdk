@@ -32,6 +32,15 @@ import parse_logs  # noqa: E402
 
 SYNTHETIC = {"BLOCK_OK", "BLOCK_ERR", "DROPPED", "BUF"}
 
+# Kinds whose wording the pinned shared-core revision no longer emits, with what that means for a
+# run. check_pinned_wordings.py fails if a kind here turns out to be emitted after all, so the list
+# cannot go stale. Their counts are zero at this pin by construction, not evidence of absence.
+NOT_AT_PIN = {
+    "TICK": "the periodic disk-flush tick is not logged; `timed` is always 0",
+    "FLUSHED": "the forced flush does not log completion; `stats_flushed` is always 0",
+    "DROPPED": "an overlapping stats flush is not logged",
+}
+
 SAMPLES = {
     "MARK": "08-17 12:00:00.000  1000  1001 I ANDROID-RUN: ACTION launch",
     "OS_PAUSE": "08-17 12:00:00.000  1000  1001 I wm_on_paused_called: [218939535,com.google.android.apps.nexuslauncher.NexusLauncherActivity,performPause,0]",
@@ -57,7 +66,10 @@ SAMPLES = {
     "TICK": "08-17 12:00:00.000  1000  1001 D bd_client_stats::stats: processing flush to disk tick",
     "FLUSHED": "08-17 12:00:00.000  1000  1001 D bd_client_stats::stats: stats flushed",
     "STREAM_DOWN": "08-17 12:00:00.000  1000  1001 D bd_api::api: stream closed due to 'java.net.SocketException: Software caused connection abort'",
-    "DEBO": "08-17 12:00:00.000  1000  1001 D bd_client_stats::stats: skipping periodic upload, minimum interval not elapsed",
+    "DEBO": [
+        "08-17 12:00:00.000  1000  1001 D bd_client_stats::stats: skipping periodic upload, minimum interval not elapsed",
+        "08-17 12:00:00.000  1000  1001 D bd_client_stats::stats: skipping periodic stats upload: minimum upload interval has not elapsed",
+    ],
     "ACK": "08-17 12:00:00.000  1000  1001 D bd_api::api: received ack for stats upload \"e1ece423-c120-4db6-9dc2-838d920791a2\", error: \"\"",
     "BLOCK_OK": "08-17 12:00:00.000  1000  1001 D bd_logger::async_log_buffer: flush state: completion received",
     "BLOCK_ERR": "08-17 12:00:00.000  1000  1001 D bd_logger::async_log_buffer: flush state: received an error when waiting for completion: timed out",
@@ -82,7 +94,9 @@ def main() -> None:
 
     # 2. Each sample must match, and match as its own kind. First-match-wins means a broadened
     #    pattern can quietly swallow another kind's lines, which no per-pattern check would catch.
-    for kind, line in SAMPLES.items():
+    #    A kind may carry several samples: one per wording it still has to recognise.
+    for kind, line in ((k, l) for k, v in SAMPLES.items()
+                       for l in ([v] if isinstance(v, str) else v)):
         m = parse_logs.LINE.match(line)
         if not m:
             fails.append(f"{kind}: LINE regex did not parse the sample at all")
@@ -108,6 +122,8 @@ def main() -> None:
                 fails.append(f"capture: no {need} events — a capture without these is not usable")
         print(f"capture: {len(evs)} events, {len(got)} distinct kinds")
 
+    for kind, why in NOT_AT_PIN.items():
+        notes.append(f"{kind} not emitted at the pinned shared-core revision: {why}")
     for n in notes:
         print(f"  note: {n}")
     if fails:

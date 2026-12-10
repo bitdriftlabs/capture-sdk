@@ -1,0 +1,38 @@
+name: repo_rules
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  repo_rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python3 -m pip install pyyaml==6.0.3
+      - name: Rule unit tests
+        run: python3 -m unittest discover -s ci/repo_rules -p '*_test.py'
+      - name: Repository rules
+        run: python3 ci/repo_rules/check_all.py
+      - name: android-launch-run parser self-test
+        run: python3 .claude/skills/android-launch-run/scripts/selftest.py
+      - name: Fetch pinned shared-core
+        run: |
+          rev="$(sed -nE 's|^bd-client-common = \{.*rev = "([0-9a-f]{40})".*|\1|p' Cargo.toml)"
+          git init -q "$RUNNER_TEMP/shared-core"
+          git -C "$RUNNER_TEMP/shared-core" fetch -q --depth=1 \
+            https://github.com/bitdriftlabs/shared-core.git "$rev"
+          git -C "$RUNNER_TEMP/shared-core" checkout -q FETCH_HEAD
+      - name: android-launch-run log wordings match the pinned shared-core
+        run: >-
+          python3 .claude/skills/android-launch-run/scripts/check_pinned_wordings.py
+          --shared-core "$RUNNER_TEMP/shared-core"
