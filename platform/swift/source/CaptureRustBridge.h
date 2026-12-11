@@ -195,7 +195,7 @@ bool capture_complete_command(
 void capture_complete_builtin_command(
     uint64_t request_id,
     const NSDictionary<NSString *, NSString *> *context,
-    const NSString *key,
+    int32_t command_type,
     const NSArray<NSDictionary<NSString *, id> *> *arguments
 );
 

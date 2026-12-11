@@ -5,6 +5,7 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
+use super::builtin_attachments::default_literal;
 use super::{Argument, Platform, Type, builtin_commands, camel_case, kotlin_read, kotlin_type};
 use std::collections::BTreeMap;
 
@@ -106,15 +107,22 @@ fn attachment_callers_can_omit_defaults_but_handlers_receive_them() {
   };
   assert_eq!(path.name, "path");
   assert!(!path.nullable_for_handler());
-  assert!(!path.omittable());
+  assert!(default_literal(path, true).is_none());
   assert_eq!(recursive.name, "recursive");
   assert!(recursive.nullable_for_handler());
-  assert!(recursive.omittable());
+  assert!(default_literal(recursive, true).is_none());
 
   let duration = &arguments["STACK_SAMPLING_TRACE"][0];
   assert_eq!(duration.name, "duration_ms");
   assert!(!duration.nullable_for_handler());
-  assert!(duration.omittable());
+  assert_eq!(default_literal(duration, true).as_deref(), Some("3000L"));
+  assert_eq!(default_literal(duration, false).as_deref(), Some("3000"));
+  let include_heap = &arguments["MEMORY_DUMP"][0];
+  assert_eq!(default_literal(include_heap, true).as_deref(), Some("true"));
+  assert_eq!(
+    default_literal(include_heap, false).as_deref(),
+    Some("true")
+  );
 }
 
 #[test]
@@ -149,7 +157,7 @@ fn kotlin_reads_match_nullability_and_type() {
       name: "x".to_owned(),
       type_,
       optional,
-      has_default: false,
+      default: None,
     })
   };
   assert_eq!(read(Type::INT64, false), r#"scope.argument<Long>("x")"#);

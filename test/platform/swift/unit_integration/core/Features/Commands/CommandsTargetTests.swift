@@ -15,7 +15,7 @@ final class CommandsTargetTests: XCTestCase {
         sut = CommandsTarget(registry: CommandRegistry())
     }
 
-    func testBuiltInAttachmentFactoriesPreserveExplicitValuesAndOmitDefaults() {
+    func testBuiltInAttachmentFactoriesSupplyDefaultsAndPreserveExplicitValues() {
         XCTAssertEqual(CommandAttachment.fileList(), .builtInCommand(.fileList))
         XCTAssertEqual(
             CommandAttachment.fileList(path: ""),
@@ -23,8 +23,14 @@ final class CommandsTargetTests: XCTestCase {
         )
         XCTAssertEqual(
             CommandAttachment.stackSamplingTrace(durationMs: 0),
-            .builtInCommand(.stackSamplingTrace, arguments: ["duration_ms": .int64(0)])
+            .builtInCommand(.stackSamplingTrace, arguments: [
+                "duration_ms": .int64(0),
+                "frequency_hz": .int64(100),
+                "buffer_size_kb": .int64(2048),
+            ])
         )
+        XCTAssertEqual(CommandAttachment.stackSamplingTrace(), .stackSamplingTrace(durationMs: 3000))
+        XCTAssertEqual(CommandAttachment.memoryDump(), .memoryDump(includeHeap: true))
         XCTAssertEqual(
             CommandAttachment.memoryDump(includeHeap: false),
             .builtInCommand(.memoryDump, arguments: ["include_heap": .bool(false)])

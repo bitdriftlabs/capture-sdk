@@ -9,6 +9,7 @@ package io.bitdrift.capture.commands
 
 import io.bitdrift.capture.commands.screenshot.IScreenshotCapturer
 import io.bitdrift.capture.commands.screenshot.ScreenshotCommand
+import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
 import io.bitdrift.capture.providers.Field
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -42,6 +43,24 @@ import java.util.concurrent.atomic.AtomicInteger
 class CommandRegistryTest {
     private val bridge = FakeCommandBridge()
     private val registry = CommandRegistry(bridge, Dispatchers.Default)
+
+    @OptIn(ExperimentalBitdriftApi::class)
+    @Test
+    fun builtinAttachmentFactoriesSupplyDefaultsAndPreserveExplicitValues() {
+        assertThat(BuiltinCommandAttachments.stackSamplingTrace(durationMs = 0).builtin)
+            .isEqualTo(
+                CommandAttachment.Builtin(
+                    BuiltinCommand.STACK_SAMPLING_TRACE.wireValue,
+                    mapOf(
+                        "duration_ms" to CommandArgument.Int64(0),
+                        "frequency_hz" to CommandArgument.Int64(100),
+                        "buffer_size_kb" to CommandArgument.Int64(2048),
+                    ),
+                ),
+            )
+        assertThat(BuiltinCommandAttachments.memoryDump().builtin?.arguments)
+            .containsEntry("include_heap", CommandArgument.Bool(true))
+    }
 
     @Test
     fun failedBuiltinRegistrationPreservesOtherCommands() {

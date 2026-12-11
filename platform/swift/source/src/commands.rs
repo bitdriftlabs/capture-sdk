@@ -10,6 +10,7 @@ use crate::ffi::{
   append_array_value,
   make_nsdata,
   make_nsstring,
+  nsstring_into_command_string,
   nsstring_into_string,
   set_dictionary_value,
 };
@@ -207,12 +208,12 @@ pub fn failed_result<S: BuildHasher>(
 
 pub(super) fn builtin_result(
   context: &HashMap<String, String>,
-  key: String,
+  command_type: i32,
   arguments: HashMap<String, Data>,
 ) -> CommandResult {
   CommandResult::BuiltinAttachment {
     fields: context_to_fields(context),
-    key,
+    command_type,
     arguments,
   }
 }
@@ -236,10 +237,12 @@ pub unsafe fn arguments_from_objc(arguments: *const Object) -> Result<HashMap<St
       !name.is_null() && !kind.is_null() && !value.is_null(),
       "missing command argument"
     );
-    let name = unsafe { nsstring_into_string(name) }?;
+    let name = unsafe { nsstring_into_command_string(name) }?;
     let kind: usize = unsafe { msg_send![kind, unsignedIntegerValue] };
     let data_type = match kind {
-      ARGUMENT_TYPE_STRING => Data_type::StringData(unsafe { nsstring_into_string(value) }?),
+      ARGUMENT_TYPE_STRING => {
+        Data_type::StringData(unsafe { nsstring_into_command_string(value) }?)
+      },
       ARGUMENT_TYPE_BINARY => Data_type::BinaryData(BinaryData {
         payload: unsafe { <[u8]>::from_objc(value) }?.to_vec(),
         ..Default::default()

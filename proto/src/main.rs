@@ -11,6 +11,7 @@ mod tests;
 
 mod builtin_attachments;
 
+use bd_proto::protos::logging::payload::data::Data_type;
 use bd_proto::protos::workflow::workflow_command::WellKnownCommandType;
 use bd_proto::protos::workflow::workflow_command::device_command_argument_definition::Type;
 use bd_proto::protos::workflow::workflow_command::device_command_availability::{
@@ -90,21 +91,17 @@ fn camel_case(name: &str) -> String {
 }
 
 /// The inputs to a handler are already defaulted, but callers may omit defaulted arguments.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 struct Argument {
   name: String,
   type_: Type,
   optional: bool,
-  has_default: bool,
+  default: Option<Data_type>,
 }
 
 impl Argument {
   const fn nullable_for_handler(&self) -> bool {
-    self.optional && !self.has_default
-  }
-
-  const fn omittable(&self) -> bool {
-    self.optional || self.has_default
+    self.optional && self.default.is_none()
   }
 }
 
@@ -152,7 +149,12 @@ fn builtin_commands(platform: Platform) -> Vec<BuiltinCommand> {
           name: argument.name.clone(),
           type_: argument.type_.enum_value().expect("command argument type"),
           optional: argument.optional,
-          has_default: argument.default_value.is_some(),
+          default: argument.default_value.as_ref().map(|value| {
+            value
+              .data_type
+              .clone()
+              .expect("command argument default must have a value")
+          }),
         })
         .collect();
       BuiltinCommand {

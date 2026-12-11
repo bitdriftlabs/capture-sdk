@@ -267,29 +267,32 @@ internal data class SystemTraceArguments(
 
 /**
  * Typed factories for built-in attachments. The SDK runs the command only if its attachment is
- * returned in a successful custom command result. Omitted arguments use the built-in's defaults.
+ * returned in a successful custom command result. The built-in must be supported and installed
+ * on the device; disabling it at SDK startup also disables its use as an attachment. It does not
+ * need to be enabled for standalone use in the Commands Repository. The parent owns the built-in
+ * result and fails if the built-in fails. Parent fields win on duplicate keys.
  */
 @ExperimentalBitdriftApi
 object BuiltinCommandAttachments {
 
     /** Buffer dumps are only supported for direct commands, not workflows. */
     fun dumpDeviceBuffer(): CommandAttachment =
-        CommandAttachment.builtInCommand(BuiltinCommandType.DUMP_DEVICE_BUFFER)
+        CommandAttachment.builtInCommand(BuiltinCommand.DUMP_DEVICE_BUFFER.wireValue)
 
     fun takeScreenshot(): CommandAttachment =
-        CommandAttachment.builtInCommand(BuiltinCommandType.TAKE_SCREENSHOT)
+        CommandAttachment.builtInCommand(BuiltinCommand.TAKE_SCREENSHOT.wireValue)
 
     fun stackSamplingTrace(
-        durationMs: Long? = null,
-        frequencyHz: Long? = null,
-        bufferSizeKb: Long? = null,
+        durationMs: Long = 3000L,
+        frequencyHz: Long = 100L,
+        bufferSizeKb: Long = 2048L,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.STACK_SAMPLING_TRACE,
+            BuiltinCommand.STACK_SAMPLING_TRACE.wireValue,
             buildMap {
-                durationMs?.let { put("duration_ms", CommandArgument.Int64(it)) }
-                frequencyHz?.let { put("frequency_hz", CommandArgument.Int64(it)) }
-                bufferSizeKb?.let { put("buffer_size_kb", CommandArgument.Int64(it)) }
+                put("duration_ms", CommandArgument.Int64(durationMs))
+                put("frequency_hz", CommandArgument.Int64(frequencyHz))
+                put("buffer_size_kb", CommandArgument.Int64(bufferSizeKb))
             },
         )
 
@@ -298,7 +301,7 @@ object BuiltinCommandAttachments {
         fileName: String? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.USER_SETTINGS_REMOVE,
+            BuiltinCommand.USER_SETTINGS_REMOVE.wireValue,
             buildMap {
                 put("key", CommandArgument.Text(key))
                 fileName?.let { put("file_name", CommandArgument.Text(it)) }
@@ -311,7 +314,7 @@ object BuiltinCommandAttachments {
         fileName: String? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.USER_SETTINGS_SET,
+            BuiltinCommand.USER_SETTINGS_SET.wireValue,
             buildMap {
                 put("key", CommandArgument.Text(key))
                 put("value", CommandArgument.Text(value))
@@ -325,7 +328,7 @@ object BuiltinCommandAttachments {
         fileName: String? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.USER_SETTINGS_SET,
+            BuiltinCommand.USER_SETTINGS_SET.wireValue,
             buildMap {
                 put("key", CommandArgument.Text(key))
                 put("value", CommandArgument.Bool(value))
@@ -339,7 +342,7 @@ object BuiltinCommandAttachments {
         fileName: String? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.USER_SETTINGS_SET,
+            BuiltinCommand.USER_SETTINGS_SET.wireValue,
             buildMap {
                 put("key", CommandArgument.Text(key))
                 put("value", CommandArgument.Int64(value))
@@ -353,7 +356,7 @@ object BuiltinCommandAttachments {
         fileName: String? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.USER_SETTINGS_SET,
+            BuiltinCommand.USER_SETTINGS_SET.wireValue,
             buildMap {
                 put("key", CommandArgument.Text(key))
                 put("value", CommandArgument.Float64(value))
@@ -366,7 +369,7 @@ object BuiltinCommandAttachments {
         fileName: String? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.USER_SETTINGS_GET,
+            BuiltinCommand.USER_SETTINGS_GET.wireValue,
             buildMap {
                 put("key", CommandArgument.Text(key))
                 fileName?.let { put("file_name", CommandArgument.Text(it)) }
@@ -377,7 +380,7 @@ object BuiltinCommandAttachments {
         fileName: String? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.USER_SETTINGS_CLEAR,
+            BuiltinCommand.USER_SETTINGS_CLEAR.wireValue,
             buildMap {
                 fileName?.let { put("file_name", CommandArgument.Text(it)) }
             },
@@ -387,7 +390,7 @@ object BuiltinCommandAttachments {
         path: String? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.FILE_LIST,
+            BuiltinCommand.FILE_LIST.wireValue,
             buildMap {
                 path?.let { put("path", CommandArgument.Text(it)) }
             },
@@ -397,21 +400,21 @@ object BuiltinCommandAttachments {
         path: String? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.FILE_SIZE,
+            BuiltinCommand.FILE_SIZE.wireValue,
             buildMap {
                 path?.let { put("path", CommandArgument.Text(it)) }
             },
         )
 
     fun fileClear(): CommandAttachment =
-        CommandAttachment.builtInCommand(BuiltinCommandType.FILE_CLEAR)
+        CommandAttachment.builtInCommand(BuiltinCommand.FILE_CLEAR.wireValue)
 
     fun fileDelete(
         path: String,
         recursive: Boolean? = null,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.FILE_DELETE,
+            BuiltinCommand.FILE_DELETE.wireValue,
             buildMap {
                 put("path", CommandArgument.Text(path))
                 recursive?.let { put("recursive", CommandArgument.Bool(it)) }
@@ -419,31 +422,36 @@ object BuiltinCommandAttachments {
         )
 
     fun memoryDump(): CommandAttachment =
-        CommandAttachment.builtInCommand(BuiltinCommandType.MEMORY_DUMP)
+        CommandAttachment.builtInCommand(
+            BuiltinCommand.MEMORY_DUMP.wireValue,
+            buildMap {
+                put("include_heap", CommandArgument.Bool(true))
+            },
+        )
 
     fun heapProfileTrace(
-        durationMs: Long? = null,
-        bufferSizeKb: Long? = null,
-        samplingIntervalBytes: Long? = null,
-        trackJavaAllocations: Boolean? = null,
+        durationMs: Long = 5000L,
+        bufferSizeKb: Long = 8192L,
+        samplingIntervalBytes: Long = 65536L,
+        trackJavaAllocations: Boolean = true,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.HEAP_PROFILE_TRACE,
+            BuiltinCommand.HEAP_PROFILE_TRACE.wireValue,
             buildMap {
-                durationMs?.let { put("duration_ms", CommandArgument.Int64(it)) }
-                bufferSizeKb?.let { put("buffer_size_kb", CommandArgument.Int64(it)) }
-                samplingIntervalBytes?.let { put("sampling_interval_bytes", CommandArgument.Int64(it)) }
-                trackJavaAllocations?.let { put("track_java_allocations", CommandArgument.Bool(it)) }
+                put("duration_ms", CommandArgument.Int64(durationMs))
+                put("buffer_size_kb", CommandArgument.Int64(bufferSizeKb))
+                put("sampling_interval_bytes", CommandArgument.Int64(samplingIntervalBytes))
+                put("track_java_allocations", CommandArgument.Bool(trackJavaAllocations))
             },
         )
 
     fun systemTrace(
-        durationMs: Long? = null,
+        durationMs: Long = 5000L,
     ): CommandAttachment =
         CommandAttachment.builtInCommand(
-            BuiltinCommandType.SYSTEM_TRACE,
+            BuiltinCommand.SYSTEM_TRACE.wireValue,
             buildMap {
-                durationMs?.let { put("duration_ms", CommandArgument.Int64(it)) }
+                put("duration_ms", CommandArgument.Int64(durationMs))
             },
         )
 }

@@ -37,16 +37,7 @@ import Foundation
         CommandAttachment(fileURL: url, mimeType: mimeType)
     }
 
-    /// Requests a built-in when returned in a successful result. Creating the request doesn't run it.
-    /// Its attachment and fields become part of the parent result; parent context wins on duplicate
-    /// keys. Its failure fails the parent. Dump Buffer takes no arguments and fails in workflows.
-    /// The built-in must be available on this SDK but need not be enabled for standalone invocation.
-    ///
-    /// - parameter command:   The built-in to run, not an invocation ID.
-    /// - parameter arguments: Named, typed arguments. Omitted values use the built-in's defaults.
-    ///
-    /// - returns: A deferred request with no local payload or file.
-    public static func builtInCommand(
+    static func builtInCommand(
         _ command: BuiltinCommandType,
         arguments: CommandArguments = [:]
     ) -> CommandAttachment {

@@ -57,7 +57,7 @@ class CommandAttachment private constructor(
     internal val builtin: Builtin? = null,
 ) {
     internal data class Builtin(
-        val command: BuiltinCommandType,
+        val commandType: Int,
         val arguments: Map<String, CommandArgument>,
     )
 
@@ -75,22 +75,11 @@ class CommandAttachment private constructor(
 
     /** Factories for file-backed and deferred attachments. */
     companion object {
-        /**
-         * Requests a built-in when returned in a successful result. Creating the request does not run it.
-         * Its attachment and fields become part of the parent result; parent context wins on duplicate
-         * keys. Its failure fails the parent. Dump Buffer takes no arguments and fails in workflows.
-         * The built-in must be available on this SDK but need not be enabled for standalone invocation.
-         *
-         * @param command the built-in to run, not an invocation ID.
-         * @param arguments named, typed arguments. Omitted values use the built-in's defaults.
-         * @return a deferred request with no local payload or file.
-         */
-        @JvmStatic
-        @JvmOverloads
-        fun builtInCommand(
-            command: BuiltinCommandType,
+        @JvmSynthetic
+        internal fun builtInCommand(
+            commandType: Int,
             arguments: Map<String, CommandArgument> = emptyMap(),
-        ): CommandAttachment = CommandAttachment(ByteArray(0), "", null, Builtin(command, arguments.toMap()))
+        ): CommandAttachment = CommandAttachment(ByteArray(0), "", null, Builtin(commandType, arguments))
 
         /** Creates an attachment without reading the file. Ownership transfers when returned. */
         @JvmStatic

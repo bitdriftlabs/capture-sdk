@@ -957,7 +957,7 @@ extern "C" fn capture_complete_command(
 extern "C" fn capture_complete_builtin_command(
   request_id: u64,
   context: *const Object,
-  key: *const Object,
+  command_type: i32,
   arguments: *const Object,
 ) {
   let Some(sender) = commands::take_completion(request_id) else {
@@ -966,9 +966,8 @@ extern "C" fn capture_complete_builtin_command(
   };
   let converted = (|| -> anyhow::Result<_> {
     let context = unsafe { commands::string_dictionary_from_objc(context) }?;
-    let key = unsafe { nsstring_into_string(key) }?;
     let arguments = unsafe { commands::arguments_from_objc(arguments) }?;
-    Ok(commands::builtin_result(&context, key, arguments))
+    Ok(commands::builtin_result(&context, command_type, arguments))
   })();
   let result = converted.unwrap_or_else(|error| {
     commands::failed_result(

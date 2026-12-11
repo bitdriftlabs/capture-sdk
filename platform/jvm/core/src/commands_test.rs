@@ -10,6 +10,7 @@
 use super::*;
 use bd_artifact_upload::UploadSource;
 use bd_proto::protos::logging::payload::{ArrayData, BinaryData, MapData};
+use bd_proto::protos::workflow::workflow_command::WellKnownCommandType;
 use bd_time::TimeDurationExt;
 use futures_util::poll;
 use jni::objects::{JClass, JObject, JObjectArray, JString};
@@ -530,7 +531,6 @@ fn malformed_jni_completion_completes_and_clears_exception() -> anyhow::Result<(
 #[test]
 fn malformed_builtin_jni_completion_completes_and_clears_exception() -> anyhow::Result<()> {
   crate::test_jvm::with_env(|env| -> anyhow::Result<()> {
-    let key = env.new_string("user_settings_set")?;
     let fields = env.new_object_array(0, "java/lang/Object", JObject::null())?;
     let (names, types, values) =
       new_argument_arrays(env, &[("value".into(), PlatformArgument::SignedInteger(1))])?;
@@ -546,7 +546,7 @@ fn malformed_builtin_jni_completion_completes_and_clears_exception() -> anyhow::
       JClass::from(JObject::null()),
       invocation_id.cast_signed(),
       fields,
-      key,
+      WellKnownCommandType::USER_SETTINGS_SET as i32,
       names,
       types,
       values,

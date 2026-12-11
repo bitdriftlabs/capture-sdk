@@ -1453,7 +1453,7 @@ pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_completeBuilti
   _class: JClass<'_>,
   invocation_id: jlong,
   fields: JObjectArray<'_>,
-  key: JString<'_>,
+  command_type: jint,
   names: JObjectArray<'_>,
   types: JIntArray<'_>,
   values: JObjectArray<'_>,
@@ -1464,12 +1464,11 @@ pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_completeBuilti
     return JNI_FALSE;
   };
   let converted = (|| -> anyhow::Result<_> {
-    let key = env.get_string(&key)?.into();
     let arguments = commands::decode_argument_arrays(&mut env, &names, &types, &values)?;
     let fields = ffi::jarray_to_fields(&mut env, &fields)?;
     Ok(CommandResult::BuiltinAttachment {
       fields,
-      key,
+      command_type,
       arguments,
     })
   })();

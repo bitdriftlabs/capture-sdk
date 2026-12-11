@@ -6,14 +6,37 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 use super::{Argument, BuiltinCommand, camel_case, kotlin_type};
+use bd_proto::protos::logging::payload::data::Data_type;
 use bd_proto::protos::workflow::workflow_command::device_command_argument_definition::Type;
+
+pub(super) fn default_literal(argument: &Argument, kotlin: bool) -> Option<String> {
+  let default = argument.default.as_ref()?;
+  Some(match (default, argument.type_) {
+    (Data_type::SintData(value), Type::INT64) if kotlin => {
+      if *value == i64::MIN {
+        "Long.MIN_VALUE".to_owned()
+      } else {
+        format!("{value}L")
+      }
+    },
+    (Data_type::SintData(value), Type::INT64) => value.to_string(),
+    (Data_type::BoolData(value), Type::BOOL) => value.to_string(),
+    _ => panic!(
+      "unsupported built-in attachment default for {}",
+      argument.name
+    ),
+  })
+}
 
 pub(super) fn generate_kotlin(commands: &[BuiltinCommand]) {
   println!(
     "
 /**
  * Typed factories for built-in attachments. The SDK runs the command only if its attachment is
- * returned in a successful custom command result. Omitted arguments use the built-in's defaults.
+ * returned in a successful custom command result. The built-in must be supported and installed
+ * on the device; disabling it at SDK startup also disables its use as an attachment. It does not
+ * need to be enabled for standalone use in the Commands Repository. The parent owns the built-in
+ * result and fails if the built-in fails. Parent fields win on duplicate keys.
  */
 @ExperimentalBitdriftApi
 object BuiltinCommandAttachments {{"
@@ -35,12 +58,8 @@ object BuiltinCommandAttachments {{"
 fn kotlin_factory(command: &BuiltinCommand, any_type: Type) {
   let name = camel_case(&command.name);
   let id = &command.name;
-  // Android always captures the heap. The catalog defaults include_heap to true.
-  let arguments = command
-    .arguments
-    .iter()
-    .filter(|argument| id != "MEMORY_DUMP" || argument.name != "include_heap")
-    .collect::<Vec<_>>();
+  // Android always captures the heap. Don't expose includeHeap, but pass its proto default.
+  let fixed = |argument: &Argument| id == "MEMORY_DUMP" && argument.name == "include_heap";
   let effective_type = |argument: &Argument| match argument.type_ {
     Type::ANY => any_type,
     type_ => type_,
@@ -50,26 +69,33 @@ fn kotlin_factory(command: &BuiltinCommand, any_type: Type) {
   if id == "DUMP_DEVICE_BUFFER" {
     println!("    /** Buffer dumps are only supported for direct commands, not workflows. */");
   }
-  if arguments.is_empty() {
+  if command.arguments.is_empty() {
     println!(
       "    fun {name}(): CommandAttachment =\n        \
-       CommandAttachment.builtInCommand(BuiltinCommandType.{id})"
+       CommandAttachment.builtInCommand(BuiltinCommand.{id}.wireValue)"
     );
     return;
   }
 
-  println!("    fun {name}(");
-  for argument in &arguments {
-    let name = camel_case(&argument.name);
-    let type_ = kotlin_type(effective_type(argument));
-    let default = if argument.omittable() { "? = null" } else { "" };
-    println!("        {name}: {type_}{default},");
+  print!("    fun {name}(");
+  if !command.arguments.iter().all(fixed) {
+    println!();
+    for argument in command.arguments.iter().filter(|argument| !fixed(argument)) {
+      let name = camel_case(&argument.name);
+      let type_ = kotlin_type(effective_type(argument));
+      let default = default_literal(argument, true).map_or_else(
+        || if argument.optional { "? = null" } else { "" }.to_owned(),
+        |value| format!(" = {value}"),
+      );
+      println!("        {name}: {type_}{default},");
+    }
+    print!("    ");
   }
   println!(
-    "    ): CommandAttachment =\n        CommandAttachment.builtInCommand(\n            \
-     BuiltinCommandType.{id},\n            buildMap {{"
+    "): CommandAttachment =\n        CommandAttachment.builtInCommand(\n            \
+     BuiltinCommand.{id}.wireValue,\n            buildMap {{"
   );
-  for argument in arguments {
+  for argument in &command.arguments {
     let name = camel_case(&argument.name);
     let key = &argument.name;
     let value = |variable: &str| match effective_type(argument) {
@@ -82,7 +108,10 @@ fn kotlin_factory(command: &BuiltinCommand, any_type: Type) {
       Type::ANY => variable.to_owned(),
       Type::TYPE_UNSPECIFIED => panic!("missing type for argument {key}"),
     };
-    if argument.omittable() {
+    if fixed(argument) {
+      let default = default_literal(argument, true).expect("Android memory dump default");
+      println!("                put({key:?}, {})", value(&default));
+    } else if argument.nullable_for_handler() {
       println!(
         "                {name}?.let {{ put({key:?}, {}) }}",
         value("it")
@@ -98,7 +127,10 @@ pub(super) fn generate_swift(commands: &[BuiltinCommand]) {
   println!(
     "
 /// Typed factories for built-in attachments. The SDK runs the command only if its attachment is
-/// returned in a successful custom command result. Omitted arguments use the built-in's defaults.
+/// returned in a successful custom command result. The built-in must be supported and installed
+/// on the device; disabling it at SDK startup also disables its use as an attachment. It does not
+/// need to be enabled for standalone use in the Commands Repository. The parent owns the built-in
+/// result and fails if the built-in fails. Parent fields win on duplicate keys.
 @_spi(ExperimentalAPI) public extension CommandAttachment {{"
   );
   for command in commands.iter().filter(|command| command.supported) {
@@ -130,14 +162,17 @@ pub(super) fn generate_swift(commands: &[BuiltinCommand]) {
         Type::ANY => ("CommandArgument", ""),
         Type::TYPE_UNSPECIFIED => panic!("missing type for argument {key}"),
       };
-      let default = if argument.omittable() { "? = nil" } else { "" };
+      let default = default_literal(argument, false).map_or_else(
+        || if argument.optional { "? = nil" } else { "" }.to_owned(),
+        |value| format!(" = {value}"),
+      );
       parameters.push(format!("        {name}: {swift_type}{default}"));
       let assignment = if variant.is_empty() {
         format!("arguments[{key:?}] = {name}")
       } else {
         format!("arguments[{key:?}] = {variant}({name})")
       };
-      if argument.omittable() {
+      if argument.nullable_for_handler() {
         assignments.push(format!(
           "        if let {name} {{\n            {assignment}\n        }}"
         ));

@@ -332,7 +332,7 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
             return completeBuiltinCommand(
                 invocationId = invocationId,
                 fields = fields,
-                key = builtin.command.key,
+                commandType = builtin.commandType,
                 names = arguments.map { it.first }.toTypedArray(),
                 types = encoded.map { it.first }.toIntArray(),
                 values = encoded.map { it.second }.toTypedArray(),
@@ -352,7 +352,7 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
     private external fun completeBuiltinCommand(
         invocationId: Long,
         fields: Array<Field>,
-        key: String,
+        commandType: Int,
         names: Array<String>,
         types: IntArray,
         values: Array<Any>,

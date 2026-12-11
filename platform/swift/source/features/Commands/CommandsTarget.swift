@@ -221,7 +221,7 @@ final class CommandsTarget: NSObject, @unchecked Sendable {
                 let arguments: [[String: Any]] = builtin.arguments.map { name, argument in
                     ["name": name, "type": ArgumentType(argument: argument).rawValue, "value": argument.value()]
                 }
-                capture_complete_builtin_command(requestID, result.context, builtin.command.key, arguments)
+                capture_complete_builtin_command(requestID, result.context, builtin.command.rawValue, arguments)
                 return
             }
             let fileURL = attachment?.fileURL
