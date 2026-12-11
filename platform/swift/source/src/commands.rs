@@ -205,7 +205,7 @@ pub fn failed_result<S: BuildHasher>(
   }
 }
 
-pub fn builtin_result(
+pub(super) fn builtin_result(
   context: &HashMap<String, String>,
   key: String,
   arguments: HashMap<String, Data>,
