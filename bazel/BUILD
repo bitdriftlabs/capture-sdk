@@ -28,6 +28,7 @@ alias(
 )
 
 exports_files([
+    "check_no_proto_reflection.sh",
     "pom_template.xml",
 ])
 

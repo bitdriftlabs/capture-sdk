@@ -60,13 +60,17 @@ set -euo pipefail
 IOS_CAPTURE_AR="$(location //bazel/ios:llvm_ar)" \
 IOS_CAPTURE_XCFRAMEWORK_ROOT="$(location :ios_xcframework_for_distribution)" \
     bash "$(location ci/check_ios_xcframework_archive_members.sh)"
+bash "$(location //bazel:check_no_proto_reflection.sh)" "$(location //bazel/ios:llvm_nm)" \
+    "$(location :ios_xcframework_for_distribution)/ios-arm64/Capture.framework/Capture"
 touch "$@"
 """,
     exec_compatible_with = ["@platforms//os:macos"],
     tags = ["manual"],
     tools = [
         "ci/check_ios_xcframework_archive_members.sh",
+        "//bazel:check_no_proto_reflection.sh",
         "//bazel/ios:llvm_ar",
+        "//bazel/ios:llvm_nm",
     ],
 )
 
