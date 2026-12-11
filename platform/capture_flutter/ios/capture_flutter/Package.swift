@@ -17,7 +17,7 @@ let package = Package(
         .library(name: "capture-flutter", targets: ["capture_flutter"])
     ],
     dependencies: [
-        .package(url: "https://github.com/bitdriftlabs/capture-ios.git", from: "0.24.1")
+        .package(url: "https://github.com/bitdriftlabs/capture-ios.git", from: "0.53.0")
     ],
     targets: [
         .target(

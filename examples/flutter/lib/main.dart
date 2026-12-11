@@ -81,7 +81,7 @@ class _HomePageState extends State<HomePage> {
         apiUrl: _apiUrl,
         enableSessionReplay: true,
         initialFields: const {'example_app': 'flutter'},
-        sessionConfiguration: SessionConfiguration(null, null, (sessionId) {
+        sessionConfiguration: SessionConfiguration(onSessionIdChanged: (sessionId) {
           print("started new session: $sessionId");
         }),
       );

@@ -9,28 +9,48 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+// Maintains long-lived connections to the platform layer to perform callback
+// tasks, like session update callbacks and command invocation
 class Interop {
-  Function(String)? _newSessionCallback;
+  // communication channel which will send session and command update events
   final MethodChannel _channel;
-  Future? _newSessionUpdateLoop;
 
-  Interop(this._channel, this._newSessionCallback) {
+  // Function invoked when a dart error occurs without other recourse
+  final Future<void> Function(String message, Object thrown, StackTrace stack)
+  _errorHandler;
+
+  // callback to invoke when a new session is started
+  void Function(String)? _newSessionCallback;
+
+  // long-lived future for session ID changes
+  // ignore: unused_field
+  late final Future _newSessionUpdateLoop;
+
+  Interop(this._channel, this._errorHandler, this._newSessionCallback) {
     _newSessionUpdateLoop = _listenForSessionUpdate();
   }
 
-  void setCallback(Function(String)? newSessionCallback) {
-    _newSessionCallback = newSessionCallback;
+  // set callback invoked when a new session is started
+  void setSessionUpdateCallback(Function(String)? callback) {
+    _newSessionCallback = callback;
   }
 
   Future _listenForSessionUpdate() async {
-    final sessionID = await _channel.invokeMethod<String>('awaitSessionUpdate');
-    if (sessionID != null) {
-      _newSessionCallback?.call(sessionID);
-    }
+    while (true) {
+      final sessionID = await _channel.invokeMethod<String>(
+        'awaitSessionUpdate',
+      );
+      if (sessionID == null) {
+        // a null return value indicates engine detachment
+        break;
+      }
 
-    unawaited(_newSessionUpdateLoop);
-    if (sessionID != null) { // terminate if detached
-      _newSessionUpdateLoop = _listenForSessionUpdate();
+      try {
+        _newSessionCallback?.call(sessionID);
+      } catch (err, stack) {
+        _errorHandler("onSessionIdChanged error", err, stack);
+        break;
+      }
     }
   }
 }
