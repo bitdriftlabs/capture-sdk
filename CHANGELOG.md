@@ -7,7 +7,8 @@
 
 **Added**
 
-- Custom commands can return a built-in command result as their attachment. Dump Buffer is supported for direct commands.
+- Custom commands can return a built-in command result as their attachment using typed factories.
+  Dump Buffer is supported for direct commands.
 
 **Changed**
 

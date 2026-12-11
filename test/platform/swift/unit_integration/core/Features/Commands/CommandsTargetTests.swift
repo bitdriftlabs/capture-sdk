@@ -15,6 +15,23 @@ final class CommandsTargetTests: XCTestCase {
         sut = CommandsTarget(registry: CommandRegistry())
     }
 
+    func testBuiltInAttachmentFactoriesPreserveExplicitValuesAndOmitDefaults() {
+        XCTAssertEqual(CommandAttachment.fileList(), .builtInCommand(.fileList))
+        XCTAssertEqual(
+            CommandAttachment.fileList(path: ""),
+            .builtInCommand(.fileList, arguments: ["path": .string("")])
+        )
+        XCTAssertEqual(
+            CommandAttachment.stackSamplingTrace(durationMs: 0),
+            .builtInCommand(.stackSamplingTrace, arguments: ["duration_ms": .int64(0)])
+        )
+        XCTAssertEqual(
+            CommandAttachment.memoryDump(includeHeap: false),
+            .builtInCommand(.memoryDump, arguments: ["include_heap": .bool(false)])
+        )
+        XCTAssertEqual(CommandAttachment.dumpDeviceBuffer(), .builtInCommand(.dumpDeviceBuffer))
+    }
+
     func testParsingArgumentsReportsMissingArgumentName() {
         let arguments: NSArray = [[
             "type": NSNumber(value: 5),

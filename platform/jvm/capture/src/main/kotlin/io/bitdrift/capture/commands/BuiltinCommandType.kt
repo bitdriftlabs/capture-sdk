@@ -8,6 +8,8 @@
 // Generated from workflow_command.proto; do not edit.
 package io.bitdrift.capture.commands
 
+import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
+
 /**
  * The public name of a well-known Capture command, used to opt out of it with
  * [io.bitdrift.capture.Configuration.disabledBuiltinCommands]. Not every command is registered by
@@ -262,3 +264,186 @@ internal data class HeapProfileTraceArguments(
 internal data class SystemTraceArguments(
     val durationMs: Long,
 ) : BuiltinCommandArguments
+
+/**
+ * Typed factories for built-in attachments. The SDK runs the command only if its attachment is
+ * returned in a successful custom command result. Omitted arguments use the built-in's defaults.
+ */
+@ExperimentalBitdriftApi
+object BuiltinCommandAttachments {
+
+    /** Buffer dumps are only supported for direct commands, not workflows. */
+    fun dumpDeviceBuffer(): CommandAttachment =
+        CommandAttachment.builtInCommand(BuiltinCommandType.DUMP_DEVICE_BUFFER)
+
+    fun takeScreenshot(): CommandAttachment =
+        CommandAttachment.builtInCommand(BuiltinCommandType.TAKE_SCREENSHOT)
+
+    fun stackSamplingTrace(
+        durationMs: Long? = null,
+        frequencyHz: Long? = null,
+        bufferSizeKb: Long? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.STACK_SAMPLING_TRACE,
+            buildMap {
+                durationMs?.let { put("duration_ms", CommandArgument.Int64(it)) }
+                frequencyHz?.let { put("frequency_hz", CommandArgument.Int64(it)) }
+                bufferSizeKb?.let { put("buffer_size_kb", CommandArgument.Int64(it)) }
+            },
+        )
+
+    fun userSettingsRemove(
+        key: String,
+        fileName: String? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.USER_SETTINGS_REMOVE,
+            buildMap {
+                put("key", CommandArgument.Text(key))
+                fileName?.let { put("file_name", CommandArgument.Text(it)) }
+            },
+        )
+
+    fun userSettingsSet(
+        key: String,
+        value: String,
+        fileName: String? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.USER_SETTINGS_SET,
+            buildMap {
+                put("key", CommandArgument.Text(key))
+                put("value", CommandArgument.Text(value))
+                fileName?.let { put("file_name", CommandArgument.Text(it)) }
+            },
+        )
+
+    fun userSettingsSet(
+        key: String,
+        value: Boolean,
+        fileName: String? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.USER_SETTINGS_SET,
+            buildMap {
+                put("key", CommandArgument.Text(key))
+                put("value", CommandArgument.Bool(value))
+                fileName?.let { put("file_name", CommandArgument.Text(it)) }
+            },
+        )
+
+    fun userSettingsSet(
+        key: String,
+        value: Long,
+        fileName: String? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.USER_SETTINGS_SET,
+            buildMap {
+                put("key", CommandArgument.Text(key))
+                put("value", CommandArgument.Int64(value))
+                fileName?.let { put("file_name", CommandArgument.Text(it)) }
+            },
+        )
+
+    fun userSettingsSet(
+        key: String,
+        value: Double,
+        fileName: String? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.USER_SETTINGS_SET,
+            buildMap {
+                put("key", CommandArgument.Text(key))
+                put("value", CommandArgument.Float64(value))
+                fileName?.let { put("file_name", CommandArgument.Text(it)) }
+            },
+        )
+
+    fun userSettingsGet(
+        key: String,
+        fileName: String? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.USER_SETTINGS_GET,
+            buildMap {
+                put("key", CommandArgument.Text(key))
+                fileName?.let { put("file_name", CommandArgument.Text(it)) }
+            },
+        )
+
+    fun userSettingsClear(
+        fileName: String? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.USER_SETTINGS_CLEAR,
+            buildMap {
+                fileName?.let { put("file_name", CommandArgument.Text(it)) }
+            },
+        )
+
+    fun fileList(
+        path: String? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.FILE_LIST,
+            buildMap {
+                path?.let { put("path", CommandArgument.Text(it)) }
+            },
+        )
+
+    fun fileSize(
+        path: String? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.FILE_SIZE,
+            buildMap {
+                path?.let { put("path", CommandArgument.Text(it)) }
+            },
+        )
+
+    fun fileClear(): CommandAttachment =
+        CommandAttachment.builtInCommand(BuiltinCommandType.FILE_CLEAR)
+
+    fun fileDelete(
+        path: String,
+        recursive: Boolean? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.FILE_DELETE,
+            buildMap {
+                put("path", CommandArgument.Text(path))
+                recursive?.let { put("recursive", CommandArgument.Bool(it)) }
+            },
+        )
+
+    fun memoryDump(): CommandAttachment =
+        CommandAttachment.builtInCommand(BuiltinCommandType.MEMORY_DUMP)
+
+    fun heapProfileTrace(
+        durationMs: Long? = null,
+        bufferSizeKb: Long? = null,
+        samplingIntervalBytes: Long? = null,
+        trackJavaAllocations: Boolean? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.HEAP_PROFILE_TRACE,
+            buildMap {
+                durationMs?.let { put("duration_ms", CommandArgument.Int64(it)) }
+                bufferSizeKb?.let { put("buffer_size_kb", CommandArgument.Int64(it)) }
+                samplingIntervalBytes?.let { put("sampling_interval_bytes", CommandArgument.Int64(it)) }
+                trackJavaAllocations?.let { put("track_java_allocations", CommandArgument.Bool(it)) }
+            },
+        )
+
+    fun systemTrace(
+        durationMs: Long? = null,
+    ): CommandAttachment =
+        CommandAttachment.builtInCommand(
+            BuiltinCommandType.SYSTEM_TRACE,
+            buildMap {
+                durationMs?.let { put("duration_ms", CommandArgument.Int64(it)) }
+            },
+        )
+}
