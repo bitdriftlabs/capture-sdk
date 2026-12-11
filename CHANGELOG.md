@@ -7,11 +7,11 @@
 
 **Added**
 
-- Nothing yet!
+- Custom commands can return a built-in command result as their attachment. Dump Buffer is supported for direct commands.
 
 **Changed**
 
-- Nothing yet!
+- Direct command handlers can start on dispatch without waiting for a separate server acknowledgement.
 
 **Fixed**
 

@@ -43,10 +43,10 @@ sealed class CommandResult {
 }
 
 /**
- * A binary payload returned by a successful command, uploaded as an artifact.
+ * An attachment or deferred built-in request returned by a successful command.
  *
- * @param bytes the payload; empty for file-backed attachments.
- * @param file the file source, or null for bytes. Returning this attachment transfers ownership
+ * @param bytes the payload; empty for file-backed and deferred attachments.
+ * @param file the file source, or null for other sources. Returning this attachment transfers ownership
  * to the SDK, which deletes the file after consumption or failure. Do not modify or reuse its path.
  * @param contentType the MIME type of the payload, e.g. `application/json`.
  */
@@ -54,16 +54,44 @@ class CommandAttachment private constructor(
     val bytes: ByteArray,
     val contentType: String,
     val file: File?,
+    internal val builtin: Builtin? = null,
 ) {
+    internal data class Builtin(
+        val command: BuiltinCommandType,
+        val arguments: Map<String, CommandArgument>,
+    )
+
     constructor(bytes: ByteArray, contentType: String) : this(bytes, contentType, null)
 
     override fun equals(other: Any?): Boolean {
         val attach = other as? CommandAttachment ?: return false
-        return this.bytes.contentEquals(attach.bytes) && this.contentType == attach.contentType && this.file == attach.file
+        return bytes.contentEquals(attach.bytes) &&
+            contentType == attach.contentType &&
+            file == attach.file &&
+            builtin == attach.builtin
     }
 
-    /** Factories for payloads held outside memory. */
+    override fun hashCode(): Int = 31 * bytes.contentHashCode() + listOf(contentType, file, builtin).hashCode()
+
+    /** Factories for file-backed and deferred attachments. */
     companion object {
+        /**
+         * Requests a built-in when returned in a successful result. Creating the request does not run it.
+         * Its attachment and fields become part of the parent result; parent context wins on duplicate
+         * keys. Its failure fails the parent. Dump Buffer takes no arguments and fails in workflows.
+         * The built-in must be available on this SDK but need not be enabled for standalone invocation.
+         *
+         * @param command the built-in to run, not an invocation ID.
+         * @param arguments named, typed arguments. Omitted values use the built-in's defaults.
+         * @return a deferred request with no local payload or file.
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun builtInCommand(
+            command: BuiltinCommandType,
+            arguments: Map<String, CommandArgument> = emptyMap(),
+        ): CommandAttachment = CommandAttachment(ByteArray(0), "", null, Builtin(command, arguments.toMap()))
+
         /** Creates an attachment without reading the file. Ownership transfers when returned. */
         @JvmStatic
         fun file(

@@ -20,6 +20,8 @@ import io.bitdrift.capture.CaptureJniLibrary
 import io.bitdrift.capture.CaptureResult
 import io.bitdrift.capture.LoggerImpl
 import io.bitdrift.capture.attributes.ClientAttributes
+import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.CommandArgument
 import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.CommandHandle
 import io.bitdrift.capture.commands.argument
@@ -85,6 +87,27 @@ internal object E2eCommands {
                 } catch (e: IOException) {
                     error(listOfNotNull("fixture_import_failed", e.message?.takeUnless { it.isBlank() }).joinToString(": "))
                 }
+            },
+            Capture.Logger.registerCommand("e2e_builtin_attachment") {
+                val attachment =
+                    when (argument<String>("source")) {
+                        "dump" -> CommandAttachment.builtInCommand(BuiltinCommandType.DUMP_DEVICE_BUFFER)
+                        "list" -> {
+                            val directory = File(context.cacheDir, "e2e_builtin_files")
+                            withContext(Dispatchers.IO) {
+                                check(directory.mkdirs() || directory.isDirectory)
+                                repeat(30) { index ->
+                                    File(directory, "builtin_attachment_fixture_${index}_synthetic.txt").writeText("")
+                                }
+                            }
+                            CommandAttachment.builtInCommand(
+                                BuiltinCommandType.FILE_LIST,
+                                mapOf("path" to CommandArgument.Text(directory.name)),
+                            )
+                        }
+                        else -> return@registerCommand error("expected source 'dump' or 'list'")
+                    }
+                success(attachment = attachment, context = mapOf("fixture" to "builtin_attachment"))
             },
             Capture.Logger.registerCommand("e2e_log") {
                 val marker = argument<String>("marker")

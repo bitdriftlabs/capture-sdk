@@ -954,6 +954,32 @@ extern "C" fn capture_complete_command(
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn capture_complete_builtin_command(
+  request_id: u64,
+  context: *const Object,
+  key: *const Object,
+  arguments: *const Object,
+) {
+  let Some(sender) = commands::take_completion(request_id) else {
+    log::debug!("ignoring built-in attachment for unknown command {request_id}");
+    return;
+  };
+  let converted = (|| -> anyhow::Result<_> {
+    let context = unsafe { commands::string_dictionary_from_objc(context) }?;
+    let key = unsafe { nsstring_into_string(key) }?;
+    let arguments = unsafe { commands::arguments_from_objc(arguments) }?;
+    Ok(commands::builtin_result(&context, key, arguments))
+  })();
+  let result = converted.unwrap_or_else(|error| {
+    commands::failed_result(
+      CommandError::InvalidArguments(error.to_string()),
+      &HashMap::new(),
+    )
+  });
+  commands::complete_taken(request_id, sender, result);
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn capture_write_resource_utilization_log(
   logger_id: LoggerId<'_>,
   fields: *const Object,

@@ -324,8 +324,21 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
         errorMessage: String?,
         fields: Array<Field>,
         attachment: CommandAttachment?,
-    ): Boolean =
-        completeCommand(
+    ): Boolean {
+        val builtin = attachment?.builtin
+        if (builtin != null) {
+            val arguments = builtin.arguments.toList()
+            val encoded = arguments.map { (_, argument) -> argument.encode() }
+            return completeBuiltinCommand(
+                invocationId = invocationId,
+                fields = fields,
+                key = builtin.command.key,
+                names = arguments.map { it.first }.toTypedArray(),
+                types = encoded.map { it.first }.toIntArray(),
+                values = encoded.map { it.second }.toTypedArray(),
+            )
+        }
+        return completeCommand(
             invocationId = invocationId,
             errorCode = errorCode,
             errorMessage = errorMessage,
@@ -334,6 +347,16 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
             attachmentPath = attachment?.file?.path,
             attachmentContentType = attachment?.contentType,
         )
+    }
+
+    private external fun completeBuiltinCommand(
+        invocationId: Long,
+        fields: Array<Field>,
+        key: String,
+        names: Array<String>,
+        types: IntArray,
+        values: Array<Any>,
+    ): Boolean
 
     /**
      * Completes an in-flight command invocation.

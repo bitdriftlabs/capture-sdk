@@ -8,15 +8,22 @@
 import Foundation
 
 @_spi(ExperimentalAPI) public struct CommandAttachment: Equatable, Sendable {
-    /// The in-memory payload, or empty data when `fileURL` is present.
+    /// The in-memory payload, or empty data for a file or deferred built-in.
     public let data: Data
     public let mimeType: String
     public let fileURL: URL?
+    let builtin: Builtin?
+
+    struct Builtin: Equatable, Sendable {
+        let command: BuiltinCommandType
+        let arguments: CommandArguments
+    }
 
     public init(data: Data, mimeType: String) {
         self.data = data
         self.mimeType = mimeType
         self.fileURL = nil
+        self.builtin = nil
     }
 
     /// Creates a file-backed attachment without reading it. Returning the attachment transfers
@@ -30,10 +37,34 @@ import Foundation
         CommandAttachment(fileURL: url, mimeType: mimeType)
     }
 
+    /// Requests a built-in when returned in a successful result. Creating the request doesn't run it.
+    /// Its attachment and fields become part of the parent result; parent context wins on duplicate
+    /// keys. Its failure fails the parent. Dump Buffer takes no arguments and fails in workflows.
+    /// The built-in must be available on this SDK but need not be enabled for standalone invocation.
+    ///
+    /// - parameter command:   The built-in to run, not an invocation ID.
+    /// - parameter arguments: Named, typed arguments. Omitted values use the built-in's defaults.
+    ///
+    /// - returns: A deferred request with no local payload or file.
+    public static func builtInCommand(
+        _ command: BuiltinCommandType,
+        arguments: CommandArguments = [:]
+    ) -> CommandAttachment {
+        CommandAttachment(builtin: Builtin(command: command, arguments: arguments))
+    }
+
+    private init(builtin: Builtin) {
+        self.data = Data()
+        self.mimeType = ""
+        self.fileURL = nil
+        self.builtin = builtin
+    }
+
     private init(fileURL: URL, mimeType: String) {
         self.data = Data()
         self.mimeType = mimeType
         self.fileURL = fileURL.isFileURL ? fileURL.standardizedFileURL : fileURL
+        self.builtin = nil
     }
 
     func discardOwnedFile(using fileManager: FileManager = .default) {

@@ -6,6 +6,7 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 use crate::ffi::{
+  FromObjcObject,
   append_array_value,
   make_nsdata,
   make_nsstring,
@@ -22,8 +23,8 @@ use bd_logger::{
   CommandResultGuard,
   RegisteredCommandHandler,
 };
-use bd_proto::protos::logging::payload::Data;
 use bd_proto::protos::logging::payload::data::Data_type;
+use bd_proto::protos::logging::payload::{BinaryData, Data};
 use objc::rc::{StrongPtr, autoreleasepool};
 use objc::runtime::Object;
 use parking_lot::Mutex;
@@ -202,6 +203,64 @@ pub fn failed_result<S: BuildHasher>(
     error,
     fields: context_to_fields(context),
   }
+}
+
+pub fn builtin_result(
+  context: &HashMap<String, String>,
+  key: String,
+  arguments: HashMap<String, Data>,
+) -> CommandResult {
+  CommandResult::BuiltinAttachment {
+    fields: context_to_fields(context),
+    key,
+    arguments,
+  }
+}
+
+/// Decodes the same Foundation argument layout used by the platform dispatcher.
+///
+/// # Safety
+/// The array and its typed argument dictionaries must be kept alive throughout the call.
+pub unsafe fn arguments_from_objc(arguments: *const Object) -> Result<HashMap<String, Data>> {
+  let name_key = make_nsstring(ARGUMENT_NAME_KEY)?;
+  let type_key = make_nsstring(ARGUMENT_TYPE_KEY)?;
+  let value_key = make_nsstring(ARGUMENT_VALUE_KEY)?;
+  let count: usize = unsafe { msg_send![arguments, count] };
+  let mut result = HashMap::with_capacity(count);
+  for index in 0 .. count {
+    let argument: *const Object = unsafe { msg_send![arguments, objectAtIndex: index] };
+    let name: *const Object = unsafe { msg_send![argument, objectForKey: *name_key] };
+    let kind: *const Object = unsafe { msg_send![argument, objectForKey: *type_key] };
+    let value: *const Object = unsafe { msg_send![argument, objectForKey: *value_key] };
+    anyhow::ensure!(
+      !name.is_null() && !kind.is_null() && !value.is_null(),
+      "missing command argument"
+    );
+    let name = unsafe { nsstring_into_string(name) }?;
+    let kind: usize = unsafe { msg_send![kind, unsignedIntegerValue] };
+    let data_type = match kind {
+      ARGUMENT_TYPE_STRING => Data_type::StringData(unsafe { nsstring_into_string(value) }?),
+      ARGUMENT_TYPE_BINARY => Data_type::BinaryData(BinaryData {
+        payload: unsafe { <[u8]>::from_objc(value) }?.to_vec(),
+        ..Default::default()
+      }),
+      ARGUMENT_TYPE_UINT64 => {
+        Data_type::IntData(unsafe { msg_send![value, unsignedLongLongValue] })
+      },
+      ARGUMENT_TYPE_DOUBLE => Data_type::DoubleData(unsafe { msg_send![value, doubleValue] }),
+      ARGUMENT_TYPE_INT64 => Data_type::SintData(unsafe { msg_send![value, longLongValue] }),
+      ARGUMENT_TYPE_BOOL => Data_type::BoolData(unsafe { msg_send![value, boolValue] }),
+      _ => anyhow::bail!("unsupported command argument type {kind}"),
+    };
+    result.insert(
+      name,
+      Data {
+        data_type: Some(data_type),
+        ..Default::default()
+      },
+    );
+  }
+  Ok(result)
 }
 
 fn context_to_fields<S: BuildHasher>(context: &HashMap<String, String, S>) -> bd_logger::LogFields {

@@ -39,7 +39,9 @@ use bd_error_reporter::reporter::{
 use bd_logger::{
   Block,
   CaptureSession,
+  CommandError,
   CommandRegistration,
+  CommandResult,
   LogAttributesOverrides,
   LogFieldKind,
   LogFields,
@@ -54,6 +56,7 @@ use jni::objects::{
   GlobalRef,
   JByteArray,
   JClass,
+  JIntArray,
   JMethodID,
   JObject,
   JObjectArray,
@@ -1442,6 +1445,40 @@ pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_completeComman
     JNI_FALSE,
     "jni complete command",
   )
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_completeBuiltinCommand(
+  mut env: JNIEnv<'_>,
+  _class: JClass<'_>,
+  invocation_id: jlong,
+  fields: JObjectArray<'_>,
+  key: JString<'_>,
+  names: JObjectArray<'_>,
+  types: JIntArray<'_>,
+  values: JObjectArray<'_>,
+) -> jboolean {
+  let invocation_id = invocation_id.cast_unsigned();
+  let Some(sender) = commands::take_invocation(invocation_id) else {
+    log::debug!("ignoring built-in attachment for unknown command {invocation_id}");
+    return JNI_FALSE;
+  };
+  let converted = (|| -> anyhow::Result<_> {
+    let key = env.get_string(&key)?.into();
+    let arguments = commands::decode_argument_arrays(&mut env, &names, &types, &values)?;
+    let fields = ffi::jarray_to_fields(&mut env, &fields)?;
+    Ok(CommandResult::BuiltinAttachment {
+      fields,
+      key,
+      arguments,
+    })
+  })();
+  let accepted = converted.is_ok();
+  let result = converted.unwrap_or_else(|error| {
+    commands::failed_result(CommandError::InvalidArguments(error.to_string()))
+  });
+  commands::complete_taken_invocation(invocation_id, sender, result);
+  accepted.into()
 }
 
 fn command_completion_result(
