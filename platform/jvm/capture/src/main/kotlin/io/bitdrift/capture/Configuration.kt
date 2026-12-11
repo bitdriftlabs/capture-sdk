@@ -32,7 +32,8 @@ import io.bitdrift.capture.reports.profiling.CrashProfilingMode
  *                           unaffected.
  * @param disabledBuiltinCommands Platform built-ins to omit at startup. Commands not registered by the platform,
  *                                including [BuiltinCommandType.DUMP_DEVICE_BUFFER], have no effect. An empty set
- *                                preserves default registration. This does not affect custom commands or session replay.
+ *                                preserves default registration. Custom commands still run, but cannot use omitted
+ *                                built-ins as attachments. Session replay is unaffected.
  */
 data class Configuration
     @JvmOverloads

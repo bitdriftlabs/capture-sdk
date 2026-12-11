@@ -442,3 +442,40 @@ async fn conversion_failure_completes_the_pending_request() {
       ) && fields.is_empty()
   ));
 }
+
+#[test]
+fn empty_binary_argument_survives_objc_round_trip() -> anyhow::Result<()> {
+  autoreleasepool(|| {
+    let expected = HashMap::from([(
+      "value".to_owned(),
+      Data {
+        data_type: Some(Data_type::BinaryData(BinaryData::default())),
+        ..Default::default()
+      },
+    )]);
+    let arguments = make_arguments(&expected)?;
+
+    assert_eq!(unsafe { arguments_from_objc(*arguments) }?, expected);
+    Ok(())
+  })
+}
+
+#[test]
+fn command_string_with_embedded_nul_is_rejected() -> anyhow::Result<()> {
+  autoreleasepool(|| {
+    let bytes: Vec<u16> = "name\0suffix".encode_utf16().collect();
+    let value = unsafe {
+      StrongPtr::retain(msg_send![
+        class!(NSString),
+        stringWithCharacters: bytes.as_ptr() length: bytes.len()
+      ])
+    };
+    let argument = make_command_argument("key", ARGUMENT_TYPE_STRING, &value)?;
+    let arguments = unsafe { StrongPtr::new(msg_send![class!(NSMutableArray), new]) };
+    append_array_value(&arguments, &argument);
+
+    let error = unsafe { arguments_from_objc(*arguments) }.unwrap_err();
+    assert!(error.to_string().contains("embedded NUL"));
+    Ok(())
+  })
+}

@@ -51,6 +51,20 @@ pub(crate) unsafe fn nsstring_into_string(s: *const Object) -> anyhow::Result<St
   unsafe { nsstring_into(s, std::borrow::ToOwned::to_owned) }
 }
 
+/// Rejects command strings that would be changed by conversion through a C string.
+///
+/// # Safety
+/// The pointer must reference a live `NSString`.
+pub(crate) unsafe fn nsstring_into_command_string(s: *const Object) -> anyhow::Result<String> {
+  let value = unsafe { nsstring_into_string(s) }?;
+  let length: usize = unsafe { msg_send![s, lengthOfBytesUsingEncoding: NS_UTF8_STRING_ENCODING] };
+  anyhow::ensure!(
+    value.len() == length,
+    "command argument must be lossless UTF-8 without an embedded NUL"
+  );
+  Ok(value)
+}
+
 /// Converts a `NSString` to an Arc-backed string. The operation fails if the `NSString` does not
 /// contain valid UTF-8.
 ///
@@ -153,8 +167,12 @@ impl<'a> FromObjcObject<'a> for [u8] {
     debug_check_class!(ptr, NSData);
 
     let length: usize = msg_send![ptr, length];
-    let bytes: *const u8 = msg_send![ptr, bytes];
+    if length == 0 {
+      // NSData can return null for empty data, but Rust slices cannot have a null pointer.
+      return Ok(&[]);
+    }
 
+    let bytes: *const u8 = msg_send![ptr, bytes];
     Ok(unsafe { std::slice::from_raw_parts(bytes, length) })
   }
 }

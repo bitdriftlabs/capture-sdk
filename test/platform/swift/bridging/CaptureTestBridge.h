@@ -46,3 +46,6 @@ void run_resource_utilization_target_test(id<ResourceUtilizationTarget>);
 void run_session_replay_target_test(id<SessionReplayTarget>);
 
 void run_events_listener_target_test(id<EventsListenerTarget>);
+
+/// Returns null on success, or an error string to free with test_helpers_free_string.
+const char *run_builtin_attachment_completion_test(id target);

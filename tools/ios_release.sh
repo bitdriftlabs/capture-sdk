@@ -61,7 +61,7 @@ echo "$version"
 
 echo "+++ Building Capture.xcframework ($variant)"
 
-targets=("//:ios_dist")
+targets=("//:ios_dist" "//:check_ios_release_xcframework")
 if [[ "$build_doccarchive" == "true" ]]; then
   targets+=("//:ios_doccarchive")
 fi

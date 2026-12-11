@@ -192,6 +192,13 @@ bool capture_complete_command(
     const NSString *_Nullable error_message
 );
 
+void capture_complete_builtin_command(
+    uint64_t request_id,
+    const NSDictionary<NSString *, NSString *> *context,
+    int32_t command_type,
+    const NSArray<NSDictionary<NSString *, id> *> *arguments
+);
+
 /*
  * Runs the requested stages of a memory dump on the calling thread.
  *

@@ -22,6 +22,17 @@ final class CommandsTarget: NSObject, @unchecked Sendable {
         case int64
         case bool
 
+        init(argument: CommandArgument) {
+            self = switch argument {
+            case .string: .string
+            case .binary: .binary
+            case .uint64: .uint64
+            case .double: .double
+            case .int64: .int64
+            case .bool: .bool
+            }
+        }
+
         var description: String {
             switch self {
             case .string:
@@ -206,6 +217,13 @@ final class CommandsTarget: NSObject, @unchecked Sendable {
         switch result {
         case let .success(result):
             let attachment = result.attachment
+            if let builtin = result.builtin {
+                let arguments: [[String: Any]] = builtin.arguments.map { name, argument in
+                    ["name": name, "type": ArgumentType(argument: argument).rawValue, "value": argument.value()]
+                }
+                capture_complete_builtin_command(requestID, result.context, builtin.command.rawValue, arguments)
+                return
+            }
             let fileURL = attachment?.fileURL
             if let fileURL, !fileURL.isFileURL {
                 complete(requestID: requestID, result: .failure(.invalidAttachment))

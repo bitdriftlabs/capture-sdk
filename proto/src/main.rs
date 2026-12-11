@@ -9,9 +9,15 @@
 #[path = "./main_test.rs"]
 mod tests;
 
+mod builtin_attachments;
+
+use bd_proto::protos::logging::payload::data::Data_type;
 use bd_proto::protos::workflow::workflow_command::WellKnownCommandType;
 use bd_proto::protos::workflow::workflow_command::device_command_argument_definition::Type;
-use bd_proto::protos::workflow::workflow_command::device_command_availability::Platform;
+use bd_proto::protos::workflow::workflow_command::device_command_availability::{
+  Platform,
+  PlatformSupport,
+};
 use bd_proto::protos::workflow::workflow_command::exts::well_known_command_options;
 use protobuf::EnumFull;
 use serde::Deserialize;
@@ -84,18 +90,50 @@ fn camel_case(name: &str) -> String {
     .collect()
 }
 
-/// A generated argument: its proto name, Kotlin type, and whether it may be absent.
-#[derive(Debug, PartialEq, Eq)]
+/// The inputs to a handler are already defaulted, but callers may omit defaulted arguments.
+#[derive(Debug, PartialEq)]
 struct Argument {
   name: String,
-  kotlin_type: &'static str,
-  nullable: bool,
+  type_: Type,
+  optional: bool,
+  default: Option<Data_type>,
 }
 
-/// A built-in's enum name, wire value, key, and its Android arguments.
-type BuiltinCommand = (String, i32, String, Vec<Argument>);
+impl Argument {
+  const fn nullable_for_handler(&self) -> bool {
+    self.optional && self.default.is_none()
+  }
+}
 
-fn builtin_commands() -> Vec<BuiltinCommand> {
+fn kotlin_type(type_: Type) -> &'static str {
+  match type_ {
+    Type::STRING => "String",
+    Type::BINARY => "ByteArray",
+    Type::UINT64 => "ULong",
+    Type::DOUBLE => "Double",
+    Type::INT64 => "Long",
+    Type::BOOL => "Boolean",
+    Type::ANY => "CommandArgument",
+    Type::TYPE_UNSPECIFIED => panic!("missing command argument type"),
+  }
+}
+
+struct BuiltinCommand {
+  name: String,
+  value: i32,
+  key: String,
+  supported: bool,
+  arguments: Vec<Argument>,
+}
+
+fn supports_platform(platforms: &[PlatformSupport], platform: Platform) -> bool {
+  platforms.is_empty()
+    || platforms
+      .iter()
+      .any(|support| support.platform.enum_value() == Ok(platform))
+}
+
+fn builtin_commands(platform: Platform) -> Vec<BuiltinCommand> {
   WellKnownCommandType::enum_descriptor()
     .values()
     .filter(|value| value.value() != 0)
@@ -106,56 +144,40 @@ fn builtin_commands() -> Vec<BuiltinCommand> {
       let arguments = metadata
         .argument_definitions
         .iter()
-        .filter(|argument| {
-          // An argument with its own platform list is delivered only to those platforms; an empty
-          // list inherits the command's.
-          let platforms = &argument.availability.supported_platforms;
-          platforms.is_empty()
-            || platforms
-              .iter()
-              .any(|support| support.platform.enum_value() == Ok(Platform::ANDROID))
-        })
+        .filter(|argument| supports_platform(&argument.availability.supported_platforms, platform))
         .map(|argument| Argument {
           name: argument.name.clone(),
-          kotlin_type: match argument.type_.enum_value() {
-            Ok(Type::STRING) => "String",
-            Ok(Type::BINARY) => "ByteArray",
-            Ok(Type::UINT64) => "ULong",
-            Ok(Type::DOUBLE) => "Double",
-            Ok(Type::INT64) => "Long",
-            Ok(Type::BOOL) => "Boolean",
-            Ok(Type::ANY) => "CommandArgument",
-            other => panic!("unsupported type {other:?} for argument {}", argument.name),
-          },
-          // The server fills every default, so an argument is absent only when it is optional
-          // without one.
-          nullable: argument.optional && argument.default_value.is_none(),
+          type_: argument.type_.enum_value().expect("command argument type"),
+          optional: argument.optional,
+          default: argument.default_value.as_ref().map(|value| {
+            value
+              .data_type
+              .clone()
+              .expect("command argument default must have a value")
+          }),
         })
         .collect();
-      (
-        value.name().to_string(),
-        value.value(),
-        metadata.key,
+      BuiltinCommand {
+        name: value.name().to_string(),
+        value: value.value(),
+        key: metadata.key,
+        supported: supports_platform(&metadata.availability.supported_platforms, platform),
         arguments,
-      )
+      }
     })
     .collect()
 }
 
 /// The Kotlin expression that reads [argument] from `scope`.
 fn kotlin_read(argument: &Argument) -> String {
-  let Argument {
-    name,
-    kotlin_type,
-    nullable,
-  } = argument;
-  match (*kotlin_type, nullable) {
+  let name = &argument.name;
+  match (kotlin_type(argument.type_), argument.nullable_for_handler()) {
     ("CommandArgument", true) => format!("scope.arguments[{name:?}]"),
     ("CommandArgument", false) => {
       format!("scope.arguments[{name:?}] ?: throw MissingCommandArgumentException({name:?})")
     },
-    (_, true) => format!("scope.optionalArgument<{kotlin_type}>({name:?})"),
-    (_, false) => format!("scope.argument<{kotlin_type}>({name:?})"),
+    (kotlin_type, true) => format!("scope.optionalArgument<{kotlin_type}>({name:?})"),
+    (kotlin_type, false) => format!("scope.argument<{kotlin_type}>({name:?})"),
   }
 }
 
@@ -188,11 +210,15 @@ fn generate_kotlin_command(name: &str, value: i32, arguments: &[Argument]) {
 fn generate_kotlin_arguments(name: &str, arguments: &[Argument]) {
   println!("\ninternal data class {}Arguments(", pascal_case(name));
   for argument in arguments {
-    let nullable = if argument.nullable { "?" } else { "" };
+    let nullable = if argument.nullable_for_handler() {
+      "?"
+    } else {
+      ""
+    };
     println!(
       "    val {}: {}{nullable},",
       camel_case(&argument.name),
-      argument.kotlin_type
+      kotlin_type(argument.type_)
     );
   }
   println!(") : BuiltinCommandArguments");
@@ -208,7 +234,12 @@ fn pascal_case(name: &str) -> String {
 }
 
 fn generate_builtin_commands(language: &str) {
-  let commands = builtin_commands();
+  let platform = match language {
+    "kotlin" => Platform::ANDROID,
+    "swift" => Platform::APPLE,
+    _ => panic!("invalid language"),
+  };
+  let commands = builtin_commands(platform);
   // The Kotlin output is checked in for Gradle, so it carries the repository license header.
   for line in [
     "// capture-sdk - bitdrift's client SDK",
@@ -224,7 +255,10 @@ fn generate_builtin_commands(language: &str) {
   println!("// Generated from workflow_command.proto; do not edit.");
   match language {
     "kotlin" => {
-      println!("package io.bitdrift.capture.commands\n");
+      println!(
+        "package io.bitdrift.capture.commands\n\nimport \
+         io.bitdrift.capture.experimental.ExperimentalBitdriftApi\n"
+      );
       println!(
         "/**
  * The public name of a well-known Capture command, used to opt out of it with
@@ -239,7 +273,7 @@ class BuiltinCommandType private constructor(
 
     companion object {{"
       );
-      for (index, (name, _, key, _)) in commands.iter().enumerate() {
+      for (index, BuiltinCommand { name, key, .. }) in commands.iter().enumerate() {
         let separator = if index == 0 { "" } else { "\n" };
         println!("{separator}        @JvmField\n        val {name} = BuiltinCommandType({key:?})");
       }
@@ -253,7 +287,7 @@ class BuiltinCommandType private constructor(
         val entries: List<BuiltinCommandType> =
             listOf("
       );
-      for (name, ..) in &commands {
+      for BuiltinCommand { name, .. } in &commands {
         println!("                {name},");
       }
       println!(
@@ -274,7 +308,13 @@ internal sealed class BuiltinCommand<out A : BuiltinCommandArguments>(
 ) {{
     abstract fun parse(scope: CommandScope): A"
       );
-      for (name, value, _, arguments) in &commands {
+      for BuiltinCommand {
+        name,
+        value,
+        arguments,
+        ..
+      } in &commands
+      {
         generate_kotlin_command(name, *value, arguments);
       }
       println!(
@@ -289,26 +329,32 @@ internal interface BuiltinCommandArguments
 /** The arguments of a command that declares none. */
 internal data object NoArguments : BuiltinCommandArguments"
       );
-      for (name, _, _, arguments) in &commands {
+      for BuiltinCommand {
+        name, arguments, ..
+      } in &commands
+      {
         if !arguments.is_empty() {
           generate_kotlin_arguments(name, arguments);
         }
       }
+      builtin_attachments::generate_kotlin(&commands);
     },
     "swift" => {
+      println!("import Foundation\n");
       println!(
         "/// A well-known Capture command. Not every command is registered by every platform.
 @objc(CAPBuiltinCommandType)
 public enum BuiltinCommandType: Int32, CaseIterable, Sendable {{"
       );
-      for (name, value, ..) in &commands {
+      for BuiltinCommand { name, value, .. } in &commands {
         println!("    case {} = {value}", camel_case(name));
       }
       println!("\n    var key: String {{\n        switch self {{");
-      for (name, _, key, _) in &commands {
+      for BuiltinCommand { name, key, .. } in &commands {
         println!("        case .{}: {key:?}", camel_case(name));
       }
       println!("        }}\n    }}\n}}");
+      builtin_attachments::generate_swift(&commands);
     },
     _ => panic!("invalid language"),
   }

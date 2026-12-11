@@ -32,7 +32,8 @@ public struct Configuration {
 
     /// Platform built-in commands to omit at startup. Commands not registered by the platform,
     /// including `BuiltinCommandType.dumpDeviceBuffer`, have no effect. An empty set preserves
-    /// default registration. This does not affect custom commands or features such as session replay.
+    /// default registration. Custom commands still run, but cannot use omitted built-ins as
+    /// attachments. Features such as session replay are unaffected.
     public var disabledBuiltinCommands: Set<BuiltinCommandType> = []
 
     /// Initializes a new instance of the Capture configuration.

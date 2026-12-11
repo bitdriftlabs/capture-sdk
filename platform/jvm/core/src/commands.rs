@@ -21,10 +21,10 @@ use bd_logger::{
   LogFields,
   RegisteredCommandHandler,
 };
-use bd_proto::protos::logging::payload::Data;
 use bd_proto::protos::logging::payload::data::Data_type;
+use bd_proto::protos::logging::payload::{BinaryData, Data};
 use jni::JNIEnv;
-use jni::objects::{JIntArray, JObject, JObjectArray, JValue};
+use jni::objects::{JByteArray, JIntArray, JObject, JObjectArray, JString, JValue};
 use jni::signature::{Primitive, ReturnType};
 use jni::sys::jvalue;
 use std::collections::HashMap;
@@ -218,6 +218,56 @@ fn new_argument_arrays<'a>(
     env.set_object_array_element(&values, index, value)?;
   }
   Ok((names, types, values))
+}
+
+pub(crate) fn decode_argument_arrays(
+  env: &mut JNIEnv<'_>,
+  names: &JObjectArray<'_>,
+  types: &JIntArray<'_>,
+  values: &JObjectArray<'_>,
+) -> anyhow::Result<HashMap<String, Data>> {
+  let count = env.get_array_length(types)?;
+  anyhow::ensure!(
+    env.get_array_length(names)? == count && env.get_array_length(values)? == count,
+    "mismatched command argument arrays"
+  );
+  let mut type_codes = vec![0; count.try_into()?];
+  env.get_int_array_region(types, 0, &mut type_codes)?;
+  let mut arguments = HashMap::with_capacity(type_codes.len());
+  for (index, kind) in type_codes.into_iter().enumerate() {
+    let index = index.try_into()?;
+    let (name, data) = env.with_local_frame(8, |env| -> anyhow::Result<_> {
+      let name = JString::from(env.get_object_array_element(names, index)?);
+      let name = env.get_string(&name)?.into();
+      let value = env.get_object_array_element(values, index)?;
+      let data_type = match kind {
+        0 => Data_type::StringData(env.get_string(&JString::from(value))?.into()),
+        1 => Data_type::BinaryData(BinaryData {
+          payload: env.convert_byte_array(JByteArray::from(value))?,
+          ..Default::default()
+        }),
+        2 => Data_type::IntData(
+          env
+            .call_method(value, "longValue", "()J", &[])?
+            .j()?
+            .cast_unsigned(),
+        ),
+        3 => Data_type::DoubleData(env.call_method(value, "doubleValue", "()D", &[])?.d()?),
+        4 => Data_type::SintData(env.call_method(value, "longValue", "()J", &[])?.j()?),
+        5 => Data_type::BoolData(env.call_method(value, "booleanValue", "()Z", &[])?.z()?),
+        _ => anyhow::bail!("unsupported command argument type {kind}"),
+      };
+      Ok((
+        name,
+        Data {
+          data_type: Some(data_type),
+          ..Default::default()
+        },
+      ))
+    })?;
+    arguments.insert(name, data);
+  }
+  Ok(arguments)
 }
 
 //
