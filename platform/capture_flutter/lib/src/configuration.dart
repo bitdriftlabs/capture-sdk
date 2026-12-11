@@ -36,7 +36,7 @@ class SessionConfiguration {
   /// Function invoked when the session ID rotates
   final Function(String)? onSessionIdChanged;
 
-  const SessionConfiguration(this.initialSessionId, this.inactivityTimeout, this.onSessionIdChanged);
+  const SessionConfiguration({this.initialSessionId, this.inactivityTimeout, this.onSessionIdChanged});
 
   const SessionConfiguration.empty() : initialSessionId = null, inactivityTimeout = null, onSessionIdChanged = null;
 }

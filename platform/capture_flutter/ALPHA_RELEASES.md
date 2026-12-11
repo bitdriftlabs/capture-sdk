@@ -37,16 +37,28 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
   await Capture.start(
     apiKey: `my-api-key`,
     sessionConfiguration: SessionConfiguration(
-      'first-session-id', // initial session ID or null to automatically generate
-      30 * 60, // set inactivity timeout to 30 minutes
-      (sessionID) {
+      initialSessionId: 'first-session-id', // initial session ID or null to automatically generate
+      inactivityTimeout: 30 * 60, // set inactivity timeout to 30 minutes
+      onSessionIdChanged: (sessionID) {
         print("new session: $sessionID"); // print session ID in debug mode
       }
     ),
   )
   ```
 
-  `sessionConfiguration` replaces the `sessionStrategy` start option.
+  `sessionConfiguration` replaces the `sessionStrategy` start option. To
+  migrate, replace `SessionStrategy.fixed` with a `SessionConfiguration` which
+  does not specify an inactivity timeout (the default behavior), and
+  `SessionStrategy.activityBased` with `inactivityTimeout: 30 * 60` (30 minutes,
+  or your preferred inactivity duration).
+
+  ```diff
+    await Capture.start(
+      apiKey: `my-api-key`,
+  -   sessionStrategy: SessionStrategy.activityBased,
+  +   sessionConfiguration: SessionConfiguration(inactivityTimeout: 30 * 60),
+    )
+  ```
 
 - Uncaught Dart errors are logged as `DartError` error logs. Opt out with `enableDartErrorReporting: false`; report caught errors with `Capture.reportError`.
 
