@@ -38,6 +38,12 @@ sealed interface CommandScope {
         context: Map<String, String> = emptyMap(),
     ): CommandResult = CommandResult.Success(attachment, context)
 
+    /** Delegates the final result to a built-in after this handler returns successfully. */
+    fun success(
+        builtin: BuiltinCommandRequest,
+        context: Map<String, String> = emptyMap(),
+    ): CommandResult = CommandResult.Builtin(builtin, context)
+
     /** Builds a [CommandResult.Error]. */
     fun error(
         message: String,

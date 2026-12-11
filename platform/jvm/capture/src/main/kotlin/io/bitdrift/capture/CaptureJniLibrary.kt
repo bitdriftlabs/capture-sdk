@@ -8,6 +8,7 @@
 package io.bitdrift.capture
 
 import io.bitdrift.capture.attributes.IClientAttributes
+import io.bitdrift.capture.commands.BuiltinCommandRequest
 import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.ICommandBridge
 import io.bitdrift.capture.commands.ICommandDispatcher
@@ -324,21 +325,8 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
         errorMessage: String?,
         fields: Array<Field>,
         attachment: CommandAttachment?,
-    ): Boolean {
-        val builtin = attachment?.builtin
-        if (builtin != null) {
-            val arguments = builtin.arguments.toList()
-            val encoded = arguments.map { (_, argument) -> argument.encode() }
-            return completeBuiltinCommand(
-                invocationId = invocationId,
-                fields = fields,
-                commandType = builtin.commandType,
-                names = arguments.map { it.first }.toTypedArray(),
-                types = encoded.map { it.first }.toIntArray(),
-                values = encoded.map { it.second }.toTypedArray(),
-            )
-        }
-        return completeCommand(
+    ): Boolean =
+        completeCommand(
             invocationId = invocationId,
             errorCode = errorCode,
             errorMessage = errorMessage,
@@ -346,6 +334,22 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
             attachment = attachment?.takeIf { it.file == null }?.bytes,
             attachmentPath = attachment?.file?.path,
             attachmentContentType = attachment?.contentType,
+        )
+
+    override fun completeBuiltinRequest(
+        invocationId: Long,
+        fields: Array<Field>,
+        builtin: BuiltinCommandRequest,
+    ): Boolean {
+        val arguments = builtin.arguments.toList()
+        val encoded = arguments.map { (_, argument) -> argument.encode() }
+        return completeBuiltinCommand(
+            invocationId = invocationId,
+            fields = fields,
+            commandType = builtin.commandType,
+            names = arguments.map { it.first }.toTypedArray(),
+            types = encoded.map { it.first }.toIntArray(),
+            values = encoded.map { it.second }.toTypedArray(),
         )
     }
 

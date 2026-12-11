@@ -32,14 +32,24 @@ pub(super) fn generate_kotlin(commands: &[BuiltinCommand]) {
   println!(
     "
 /**
- * Typed factories for built-in attachments. The SDK runs the command only if its attachment is
- * returned in a successful custom command result. The built-in must be supported and installed
- * on the device; disabling it at SDK startup also disables its use as an attachment. It does not
- * need to be enabled for standalone use in the Commands Repository. The parent owns the built-in
- * result and fails if the built-in fails. Parent fields win on duplicate keys.
+ * A deferred built-in operation. Creating a request does not execute it; return it using
+ * `success(builtin = request)` to delegate execution and the final result to the SDK.
+ * The built-in must be supported and installed on the device; disabling it at startup also
+ * disables these requests. It need not be enabled for standalone use in the Commands Repository.
+ * The parent fails if the built-in fails. Parent fields win on duplicate keys.
  */
-@ExperimentalBitdriftApi
-object BuiltinCommandAttachments {{"
+class BuiltinCommandRequest internal constructor(
+    internal val commandType: Int,
+    internal val arguments: Map<String, CommandArgument> = emptyMap(),
+) {{
+    override fun equals(other: Any?): Boolean =
+        other is BuiltinCommandRequest && commandType == other.commandType && arguments == \
+     other.arguments
+
+    override fun hashCode(): Int = 31 * commandType + arguments.hashCode()
+
+    @ExperimentalBitdriftApi
+    companion object {{"
   );
   for command in commands.iter().filter(|command| command.supported) {
     match command.name.as_str() {
@@ -52,7 +62,7 @@ object BuiltinCommandAttachments {{"
       _ => kotlin_factory(command, Type::ANY),
     }
   }
-  println!("}}");
+  println!("    }}\n}}");
 }
 
 fn kotlin_factory(command: &BuiltinCommand, any_type: Type) {
@@ -67,17 +77,17 @@ fn kotlin_factory(command: &BuiltinCommand, any_type: Type) {
 
   println!();
   if id == "DUMP_DEVICE_BUFFER" {
-    println!("    /** Buffer dumps are only supported for direct commands, not workflows. */");
+    println!("        /** Buffer dumps are only supported for direct commands, not workflows. */");
   }
   if command.arguments.is_empty() {
     println!(
-      "    fun {name}(): CommandAttachment =\n        \
-       CommandAttachment.builtInCommand(BuiltinCommand.{id}.wireValue)"
+      "        fun {name}(): BuiltinCommandRequest =\n            \
+       BuiltinCommandRequest(BuiltinCommand.{id}.wireValue)"
     );
     return;
   }
 
-  print!("    fun {name}(");
+  print!("        fun {name}(");
   if !command.arguments.iter().all(fixed) {
     println!();
     for argument in command.arguments.iter().filter(|argument| !fixed(argument)) {
@@ -87,13 +97,13 @@ fn kotlin_factory(command: &BuiltinCommand, any_type: Type) {
         || if argument.optional { "? = null" } else { "" }.to_owned(),
         |value| format!(" = {value}"),
       );
-      println!("        {name}: {type_}{default},");
+      println!("            {name}: {type_}{default},");
     }
-    print!("    ");
+    print!("        ");
   }
   println!(
-    "): CommandAttachment =\n        CommandAttachment.builtInCommand(\n            \
-     BuiltinCommand.{id}.wireValue,\n            buildMap {{"
+    "): BuiltinCommandRequest =\n            BuiltinCommandRequest(\n                \
+     BuiltinCommand.{id}.wireValue,\n                buildMap {{"
   );
   for argument in &command.arguments {
     let name = camel_case(&argument.name);
@@ -110,28 +120,29 @@ fn kotlin_factory(command: &BuiltinCommand, any_type: Type) {
     };
     if fixed(argument) {
       let default = default_literal(argument, true).expect("Android memory dump default");
-      println!("                put({key:?}, {})", value(&default));
+      println!("                    put({key:?}, {})", value(&default));
     } else if argument.nullable_for_handler() {
       println!(
-        "                {name}?.let {{ put({key:?}, {}) }}",
+        "                    {name}?.let {{ put({key:?}, {}) }}",
         value("it")
       );
     } else {
-      println!("                put({key:?}, {})", value(&name));
+      println!("                    put({key:?}, {})", value(&name));
     }
   }
-  println!("            }},\n        )");
+  println!("                }},\n            )");
 }
 
 pub(super) fn generate_swift(commands: &[BuiltinCommand]) {
   println!(
     "
-/// Typed factories for built-in attachments. The SDK runs the command only if its attachment is
-/// returned in a successful custom command result. The built-in must be supported and installed
-/// on the device; disabling it at SDK startup also disables its use as an attachment. It does not
-/// need to be enabled for standalone use in the Commands Repository. The parent owns the built-in
-/// result and fails if the built-in fails. Parent fields win on duplicate keys.
-@_spi(ExperimentalAPI) public extension CommandAttachment {{"
+/// Typed requests to delegate execution and the final result to a built-in after the handler \
+     returns.
+/// The built-in must be supported and installed on the device; disabling it at startup also \
+     disables
+/// these requests. It need not be enabled for standalone use in the Commands Repository.
+/// The parent fails if the built-in fails. Parent fields win on duplicate keys.
+@_spi(ExperimentalAPI) public extension BuiltinCommandRequest {{"
   );
   for command in commands.iter().filter(|command| command.supported) {
     let name = camel_case(&command.name);
@@ -141,7 +152,8 @@ pub(super) fn generate_swift(commands: &[BuiltinCommand]) {
     }
     if command.arguments.is_empty() {
       println!(
-        "    static func {name}() -> CommandAttachment {{\n        builtInCommand(.{name})\n    }}"
+        "    static func {name}() -> BuiltinCommandRequest {{\n        \
+         BuiltinCommandRequest(command: .{name})\n    }}"
       );
       continue;
     }
@@ -181,9 +193,11 @@ pub(super) fn generate_swift(commands: &[BuiltinCommand]) {
       }
     }
     println!("{}", parameters.join(",\n"));
-    println!("    ) -> CommandAttachment {{\n        var arguments: CommandArguments = [:]");
+    println!("    ) -> BuiltinCommandRequest {{\n        var arguments: CommandArguments = [:]");
     println!("{}", assignments.join("\n"));
-    println!("        return builtInCommand(.{name}, arguments: arguments)\n    }}");
+    println!(
+      "        return BuiltinCommandRequest(command: .{name}, arguments: arguments)\n    }}"
+    );
   }
   println!("}}");
 }

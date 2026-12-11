@@ -46,10 +46,10 @@ class CommandRegistryTest {
 
     @OptIn(ExperimentalBitdriftApi::class)
     @Test
-    fun builtinAttachmentFactoriesSupplyDefaultsAndPreserveExplicitValues() {
-        assertThat(BuiltinCommandAttachments.stackSamplingTrace(durationMs = 0).builtin)
+    fun builtinRequestFactoriesSupplyDefaultsAndPreserveExplicitValues() {
+        assertThat(BuiltinCommandRequest.stackSamplingTrace(durationMs = 0))
             .isEqualTo(
-                CommandAttachment.Builtin(
+                BuiltinCommandRequest(
                     BuiltinCommand.STACK_SAMPLING_TRACE.wireValue,
                     mapOf(
                         "duration_ms" to CommandArgument.Int64(0),
@@ -58,8 +58,30 @@ class CommandRegistryTest {
                     ),
                 ),
             )
-        assertThat(BuiltinCommandAttachments.memoryDump().builtin?.arguments)
+        assertThat(BuiltinCommandRequest.memoryDump().arguments)
             .containsEntry("include_heap", CommandArgument.Bool(true))
+    }
+
+    @OptIn(ExperimentalBitdriftApi::class)
+    @Test
+    fun customHandlerDelegatesRequestAndContextWithoutAnAttachment() {
+        val registry = CommandRegistry(bridge, Dispatchers.Unconfined)
+        val request = BuiltinCommandRequest.fileList(path = "thumbnails")
+        registry.register("list_thumbnail_cache") {
+            success(builtin = request, context = mapOf("caller" to "kotlin"))
+        }
+
+        registry.dispatch(1, "list_thumbnail_cache", null, "session")
+
+        val completion = bridge.awaitCompletion()
+        assertThat(completion.invocationId).isEqualTo(1L)
+        assertThat(completion.builtin).isEqualTo(request)
+        assertThat(completion.field("caller")).isEqualTo("kotlin")
+        assertThat(completion.error).isNull()
+        assertThat(completion.attachment).isNull()
+        assertThat(completion.attachmentPath).isNull()
+        assertThat(completion.attachmentContentType).isNull()
+        assertThat(bridge.pendingCompletions()).isZero()
     }
 
     @Test
@@ -1908,6 +1930,15 @@ class CommandRegistryTest {
             return registered.removeAll { it.second == key }
         }
 
+        override fun completeBuiltinRequest(
+            invocationId: Long,
+            fields: Array<Field>,
+            builtin: BuiltinCommandRequest,
+        ): Boolean {
+            completions.add(Completion(invocationId, null, null, fields.toList(), null, null, null, builtin))
+            return acceptCompletion
+        }
+
         override fun completeCommand(
             invocationId: Long,
             errorCode: String?,
@@ -1949,6 +1980,7 @@ class CommandRegistryTest {
         val attachment: ByteArray?,
         val attachmentPath: String?,
         val attachmentContentType: String?,
+        val builtin: BuiltinCommandRequest? = null,
     ) {
         fun field(key: String): String? = fields.firstOrNull { it.key == key }?.stringValue
     }

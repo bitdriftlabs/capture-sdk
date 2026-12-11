@@ -20,7 +20,7 @@ import io.bitdrift.capture.CaptureJniLibrary
 import io.bitdrift.capture.CaptureResult
 import io.bitdrift.capture.LoggerImpl
 import io.bitdrift.capture.attributes.ClientAttributes
-import io.bitdrift.capture.commands.BuiltinCommandAttachments
+import io.bitdrift.capture.commands.BuiltinCommandRequest
 import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.CommandHandle
 import io.bitdrift.capture.commands.argument
@@ -88,9 +88,9 @@ internal object E2eCommands {
                 }
             },
             Capture.Logger.registerCommand("e2e_builtin_attachment") {
-                val attachment =
+                val builtin =
                     when (argument<String>("source")) {
-                        "dump" -> BuiltinCommandAttachments.dumpDeviceBuffer()
+                        "dump" -> BuiltinCommandRequest.dumpDeviceBuffer()
                         "list" -> {
                             val directory = File(context.cacheDir, "e2e_builtin_files")
                             withContext(Dispatchers.IO) {
@@ -99,11 +99,11 @@ internal object E2eCommands {
                                     File(directory, "builtin_attachment_fixture_${index}_synthetic.txt").writeText("")
                                 }
                             }
-                            BuiltinCommandAttachments.fileList(path = directory.name)
+                            BuiltinCommandRequest.fileList(path = directory.name)
                         }
                         else -> return@registerCommand error("expected source 'dump' or 'list'")
                     }
-                success(attachment = attachment, context = mapOf("fixture" to "builtin_attachment"))
+                success(builtin = builtin, context = mapOf("fixture" to "builtin_attachment"))
             },
             Capture.Logger.registerCommand("e2e_log") {
                 val marker = argument<String>("marker")

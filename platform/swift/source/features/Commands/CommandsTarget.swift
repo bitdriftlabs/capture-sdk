@@ -217,7 +217,7 @@ final class CommandsTarget: NSObject, @unchecked Sendable {
         switch result {
         case let .success(result):
             let attachment = result.attachment
-            if let builtin = attachment?.builtin {
+            if let builtin = result.builtin {
                 let arguments: [[String: Any]] = builtin.arguments.map { name, argument in
                     ["name": name, "type": ArgumentType(argument: argument).rawValue, "value": argument.value()]
                 }

@@ -16,34 +16,48 @@ final class CommandsTargetTests: XCTestCase {
         sut = CommandsTarget(registry: CommandRegistry())
     }
 
-    func testBuiltInAttachmentFactoriesSupplyDefaultsAndPreserveExplicitValues() {
-        XCTAssertEqual(CommandAttachment.fileList(), .builtInCommand(.fileList))
+    func testResultSeparatesBuiltinRequestsFromCompletedAttachments() {
+        let request = BuiltinCommandRequest.fileList(path: "thumbnails")
+        let delegated = CommandResult(builtin: request, context: ["caller": "swift"])
+        XCTAssertEqual(delegated.builtin, request)
+        XCTAssertNil(delegated.attachment)
+        XCTAssertEqual(delegated.context, ["caller": "swift"])
+
+        let attachment = CommandAttachment(data: Data([1, 2, 3]), mimeType: "application/octet-stream")
+        let completed = CommandResult(attachment: attachment)
+        XCTAssertEqual(completed.attachment, attachment)
+        XCTAssertNil(completed.builtin)
+        XCTAssertNotEqual(CommandResult(), CommandResult(builtin: request))
+    }
+
+    func testBuiltInRequestFactoriesSupplyDefaultsAndPreserveExplicitValues() {
+        XCTAssertEqual(BuiltinCommandRequest.fileList(), .init(command: .fileList))
         XCTAssertEqual(
-            CommandAttachment.fileList(path: ""),
-            .builtInCommand(.fileList, arguments: ["path": .string("")])
+            BuiltinCommandRequest.fileList(path: ""),
+            .init(command: .fileList, arguments: ["path": .string("")])
         )
         XCTAssertEqual(
-            CommandAttachment.stackSamplingTrace(durationMs: 0),
-            .builtInCommand(.stackSamplingTrace, arguments: [
+            BuiltinCommandRequest.stackSamplingTrace(durationMs: 0),
+            .init(command: .stackSamplingTrace, arguments: [
                 "duration_ms": .int64(0),
                 "frequency_hz": .int64(100),
                 "buffer_size_kb": .int64(2048),
             ])
         )
-        XCTAssertEqual(CommandAttachment.stackSamplingTrace(), .stackSamplingTrace(durationMs: 3000))
-        XCTAssertEqual(CommandAttachment.memoryDump(), .memoryDump(includeHeap: true))
+        XCTAssertEqual(BuiltinCommandRequest.stackSamplingTrace(), .stackSamplingTrace(durationMs: 3000))
+        XCTAssertEqual(BuiltinCommandRequest.memoryDump(), .memoryDump(includeHeap: true))
         XCTAssertEqual(
-            CommandAttachment.memoryDump(includeHeap: false),
-            .builtInCommand(.memoryDump, arguments: ["include_heap": .bool(false)])
+            BuiltinCommandRequest.memoryDump(includeHeap: false),
+            .init(command: .memoryDump, arguments: ["include_heap": .bool(false)])
         )
-        XCTAssertEqual(CommandAttachment.dumpDeviceBuffer(), .builtInCommand(.dumpDeviceBuffer))
+        XCTAssertEqual(BuiltinCommandRequest.dumpDeviceBuffer(), .init(command: .dumpDeviceBuffer))
     }
 
-    func testCustomHandlerReturnsBuiltinAttachmentThroughNativeCompletion() async {
+    func testCustomHandlerReturnsBuiltinRequestThroughNativeCompletion() async {
         let registry = CommandRegistry(commands: [
             Command(key: "builtin_attachment_bridge") { _ in
                 // Exercise every bridge type in one completion without running the selected built-in.
-                let attachment = CommandAttachment.builtInCommand(.userSettingsSet, arguments: [
+                let request = BuiltinCommandRequest(command: .userSettingsSet, arguments: [
                     "unsigned": .uint64(UInt64.max),
                     "signed": .int64(Int64.min),
                     "enabled": .bool(false),
@@ -51,7 +65,7 @@ final class CommandsTargetTests: XCTestCase {
                     "double": .double(1.25),
                     "bytes": .binary(Data([0, 128, 255])),
                 ])
-                return .success(CommandResult(attachment: attachment, context: ["caller": "swift"]))
+                return .success(CommandResult(builtin: request, context: ["caller": "swift"]))
             },
         ])
         let target = CommandsTarget(registry: registry)

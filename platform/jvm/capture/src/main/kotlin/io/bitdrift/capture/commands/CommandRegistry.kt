@@ -334,6 +334,12 @@ internal class CommandRegistry(
                     if (!transferred) result.discardOwnedFile()
                 }
             }
+            is CommandResult.Builtin ->
+                bridge.completeBuiltinRequest(
+                    invocationId = invocationId,
+                    fields = result.context.toJniFields(),
+                    builtin = result.builtin,
+                )
             is CommandResult.Error ->
                 fail(
                     invocationId,
