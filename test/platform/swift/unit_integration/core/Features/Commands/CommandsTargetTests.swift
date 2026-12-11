@@ -6,6 +6,7 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 @_spi(ExperimentalAPI) @testable import Capture
+import CaptureTestBridge
 import XCTest
 
 final class CommandsTargetTests: XCTestCase {
@@ -36,6 +37,36 @@ final class CommandsTargetTests: XCTestCase {
             .builtInCommand(.memoryDump, arguments: ["include_heap": .bool(false)])
         )
         XCTAssertEqual(CommandAttachment.dumpDeviceBuffer(), .builtInCommand(.dumpDeviceBuffer))
+    }
+
+    func testCustomHandlerReturnsBuiltinAttachmentThroughNativeCompletion() async {
+        let registry = CommandRegistry(commands: [
+            Command(key: "builtin_attachment_bridge") { _ in
+                // Exercise every bridge type in one completion without running the selected built-in.
+                let attachment = CommandAttachment.builtInCommand(.userSettingsSet, arguments: [
+                    "unsigned": .uint64(UInt64.max),
+                    "signed": .int64(Int64.min),
+                    "enabled": .bool(false),
+                    "text": .string("capture"),
+                    "double": .double(1.25),
+                    "bytes": .binary(Data([0, 128, 255])),
+                ])
+                return .success(CommandResult(attachment: attachment, context: ["caller": "swift"]))
+            },
+        ])
+        let target = CommandsTarget(registry: registry)
+        let failure: String? = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                if let error = run_builtin_attachment_completion_test(target) {
+                    let message = String(cString: error)
+                    test_helpers_free_string(UnsafeMutablePointer(mutating: error))
+                    continuation.resume(returning: message)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+        XCTAssertNil(failure)
     }
 
     func testParsingArgumentsReportsMissingArgumentName() {

@@ -13,7 +13,7 @@ use bd_proto::protos::logging::payload::{ArrayData, BinaryData, MapData};
 use bd_proto::protos::workflow::workflow_command::WellKnownCommandType;
 use bd_time::TimeDurationExt;
 use futures_util::poll;
-use jni::objects::{JClass, JObject, JObjectArray, JString};
+use jni::objects::{JClass, JObject, JObjectArray, JString, JValue};
 use std::sync::{Arc, Once};
 use time::Duration;
 
@@ -524,6 +524,71 @@ fn malformed_jni_completion_completes_and_clears_exception() -> anyhow::Result<(
             if message.starts_with("failed to convert command completion:")
         ) && fields.is_empty()
     ));
+    Ok(())
+  })
+}
+
+#[test]
+fn builtin_jni_completion_preserves_id_fields_and_argument_values() -> anyhow::Result<()> {
+  crate::test_jvm::with_env(|env| {
+    crate::ffi::initialize(env)?;
+    let key = env.new_string("caller")?;
+    let value = env.new_string("wrapper")?;
+    let field_class = "io/bitdrift/capture/providers/Field";
+    let field = env.new_object(
+      field_class,
+      "(Ljava/lang/String;Ljava/lang/String;)V",
+      &[JValue::Object(&key), JValue::Object(&value)],
+    )?;
+    let fields = env.new_object_array(1, field_class, field)?;
+    let arguments = [
+      ("text", PlatformArgument::Text("capture".into())),
+      ("empty", PlatformArgument::Binary(vec![])),
+      ("bytes", PlatformArgument::Binary(vec![0, 128, 255])),
+      ("unsigned", PlatformArgument::UnsignedInteger(u64::MAX)),
+      ("double", PlatformArgument::Decimal(1.25)),
+      ("min", PlatformArgument::SignedInteger(i64::MIN)),
+      ("max", PlatformArgument::SignedInteger(i64::MAX)),
+      ("enabled", PlatformArgument::Bool(false)),
+    ]
+    .map(|(name, value)| (name.to_owned(), value));
+    let (names, types, values) = new_argument_arrays(env, &arguments)?;
+    let invocation_id = NEXT_INVOCATION_ID.fetch_add(1, Ordering::Relaxed);
+    let (sender, mut receiver) = oneshot::channel();
+    pending_invocations().insert(invocation_id, sender);
+
+    let accepted = crate::jni::Java_io_bitdrift_capture_CaptureJniLibrary_completeBuiltinCommand(
+      unsafe { env.unsafe_clone() },
+      JClass::from(JObject::null()),
+      invocation_id.cast_signed(),
+      fields,
+      WellKnownCommandType::USER_SETTINGS_SET as i32,
+      names,
+      types,
+      values,
+    );
+
+    assert_eq!(accepted, jni::sys::JNI_TRUE);
+    assert!(!env.exception_check()?);
+    let CommandResult::BuiltinAttachment {
+      command_type,
+      fields,
+      arguments: decoded,
+    } = receiver.try_recv()?.into_inner()
+    else {
+      anyhow::bail!("expected a built-in attachment completion");
+    };
+    assert_eq!(command_type, WellKnownCommandType::USER_SETTINGS_SET as i32);
+    assert_eq!(fields.len(), 1);
+    assert_eq!(fields.get("caller"), Some(&"wrapper".into()));
+    assert_eq!(decoded.len(), arguments.len());
+    for (name, expected) in arguments {
+      assert_eq!(
+        platform_argument(&name, decoded[&name].clone()),
+        Ok(expected)
+      );
+    }
+    assert!(take_invocation(invocation_id).is_none());
     Ok(())
   })
 }
