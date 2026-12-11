@@ -442,3 +442,20 @@ async fn conversion_failure_completes_the_pending_request() {
       ) && fields.is_empty()
   ));
 }
+
+#[test]
+fn empty_binary_argument_survives_objc_round_trip() -> anyhow::Result<()> {
+  autoreleasepool(|| {
+    let expected = HashMap::from([(
+      "value".to_owned(),
+      Data {
+        data_type: Some(Data_type::BinaryData(BinaryData::default())),
+        ..Default::default()
+      },
+    )]);
+    let arguments = make_arguments(&expected)?;
+
+    assert_eq!(unsafe { arguments_from_objc(*arguments) }?, expected);
+    Ok(())
+  })
+}

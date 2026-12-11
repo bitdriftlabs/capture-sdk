@@ -1475,6 +1475,7 @@ pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_completeBuilti
   })();
   let accepted = converted.is_ok();
   let result = converted.unwrap_or_else(|error| {
+    clear_pending_command_completion_exception(&mut env);
     commands::failed_result(CommandError::InvalidArguments(error.to_string()))
   });
   commands::complete_taken_invocation(invocation_id, sender, result);

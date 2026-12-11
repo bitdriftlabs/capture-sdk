@@ -153,8 +153,12 @@ impl<'a> FromObjcObject<'a> for [u8] {
     debug_check_class!(ptr, NSData);
 
     let length: usize = msg_send![ptr, length];
-    let bytes: *const u8 = msg_send![ptr, bytes];
+    if length == 0 {
+      // NSData can return null for empty data, but Rust slices cannot have a null pointer.
+      return Ok(&[]);
+    }
 
+    let bytes: *const u8 = msg_send![ptr, bytes];
     Ok(unsafe { std::slice::from_raw_parts(bytes, length) })
   }
 }

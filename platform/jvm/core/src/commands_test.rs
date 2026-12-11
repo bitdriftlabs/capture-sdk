@@ -526,3 +526,42 @@ fn malformed_jni_completion_completes_and_clears_exception() -> anyhow::Result<(
     Ok(())
   })
 }
+
+#[test]
+fn malformed_builtin_jni_completion_completes_and_clears_exception() -> anyhow::Result<()> {
+  crate::test_jvm::with_env(|env| -> anyhow::Result<()> {
+    let key = env.new_string("user_settings_set")?;
+    let fields = env.new_object_array(0, "java/lang/Object", JObject::null())?;
+    let (names, types, values) =
+      new_argument_arrays(env, &[("value".into(), PlatformArgument::SignedInteger(1))])?;
+    // A value without longValue makes JNI raise a Java exception during conversion.
+    let invalid_value = env.new_string("not a number")?;
+    env.set_object_array_element(&values, 0, invalid_value)?;
+
+    let invocation_id = NEXT_INVOCATION_ID.fetch_add(1, Ordering::Relaxed);
+    let (sender, mut receiver) = oneshot::channel();
+    pending_invocations().insert(invocation_id, sender);
+    let accepted = crate::jni::Java_io_bitdrift_capture_CaptureJniLibrary_completeBuiltinCommand(
+      unsafe { env.unsafe_clone() },
+      JClass::from(JObject::null()),
+      invocation_id.cast_signed(),
+      fields,
+      key,
+      names,
+      types,
+      values,
+    );
+
+    assert_eq!(accepted, jni::sys::JNI_FALSE);
+    assert!(!env.exception_check()?);
+    assert!(matches!(
+      receiver.try_recv()?.into_inner(),
+      CommandResult::Failed {
+        error: CommandError::InvalidArguments(_),
+        fields,
+      } if fields.is_empty()
+    ));
+    assert!(take_invocation(invocation_id).is_none());
+    Ok(())
+  })
+}
