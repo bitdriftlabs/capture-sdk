@@ -65,6 +65,20 @@ pub(crate) unsafe fn nsstring_into_command_string(s: *const Object) -> anyhow::R
   Ok(value)
 }
 
+/// Copies the exact UTF-8 bytes of a non-null `NSString`, including embedded NULs.
+///
+/// # Safety
+/// `s` must point to a live `NSString` and the caller must have an autorelease pool.
+pub(crate) unsafe fn nsstring_into_label(s: *const Object) -> anyhow::Result<String> {
+  debug_check_class!(s, NSString);
+  let data: *const Object = unsafe { msg_send![s, dataUsingEncoding: NS_UTF8_STRING_ENCODING] };
+  if data.is_null() {
+    bail!("label is not representable as UTF-8");
+  }
+  let bytes = unsafe { <[u8]>::from_objc(data) }?;
+  Ok(std::str::from_utf8(bytes)?.to_owned())
+}
+
 /// Converts a `NSString` to an Arc-backed string. The operation fails if the `NSString` does not
 /// contain valid UTF-8.
 ///

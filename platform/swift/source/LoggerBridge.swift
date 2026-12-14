@@ -90,6 +90,7 @@ final class LoggerBridge: LoggerBridging {
         errorReporting: RemoteErrorReporting,
         sleepMode: SleepMode,
         initialFields: [CapturePassable.Field],
+        initialLabels: [String: String]?,
         issueCallbackConfiguration: IssueCallbackConfiguration?
     ) {
         do {
@@ -123,6 +124,7 @@ final class LoggerBridge: LoggerBridging {
             errorReporting,
             sleepMode == SleepMode.enabled,
             initialFields,
+            initialLabels,
             issueCallbackConfiguration
         )
 
@@ -161,6 +163,7 @@ final class LoggerBridge: LoggerBridging {
         errorReporting: RemoteErrorReporting,
         sleepMode: SleepMode,
         initialFields: [CapturePassable.Field],
+        initialLabels: [String: String]?,
         issueCallbackConfiguration: IssueCallbackConfiguration?
     ) -> LoggerBridging? {
         return LoggerBridge(
@@ -183,6 +186,7 @@ final class LoggerBridge: LoggerBridging {
             errorReporting: errorReporting,
             sleepMode: sleepMode,
             initialFields: initialFields,
+            initialLabels: initialLabels,
             issueCallbackConfiguration: issueCallbackConfiguration
         )
     }
@@ -315,6 +319,18 @@ final class LoggerBridge: LoggerBridging {
 
     func setEntityID(_ entityID: String) {
         capture_set_entity_id(self.loggerID, entityID)
+    }
+
+    func setLabel(_ key: String, value: String) -> Bool {
+        capture_set_label(self.loggerID, key, value)
+    }
+
+    func removeLabel(_ key: String) -> Bool {
+        capture_remove_label(self.loggerID, key)
+    }
+
+    func replaceLabels(_ labels: [String: String]) -> Bool {
+        capture_replace_labels(self.loggerID, labels)
     }
 
     func clearEntityID() {

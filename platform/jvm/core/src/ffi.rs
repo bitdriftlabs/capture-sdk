@@ -16,7 +16,7 @@ use bd_logger::{AnnotatedLogField, AnnotatedLogFields, LogFieldKind, LogFieldVal
 use jni::JNIEnv;
 use jni::objects::{JMap, JObject, JObjectArray, JPrimitiveArray, JString};
 use jni::signature::{Primitive, ReturnType};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
 const FIELD_VALUE_BYTE_ARRAY: i32 = 0;
@@ -252,6 +252,25 @@ pub fn string_arrays_to_annotated_fields(
   }
 
   Ok(fields)
+}
+
+/// Copies string labels from a Java map before native validation and persistence.
+pub(crate) fn labels_from_java_map(
+  env: &mut JNIEnv<'_>,
+  labels: &JObject<'_>,
+) -> anyhow::Result<BTreeMap<String, String>> {
+  let map = JMap::from_env(env, labels)?;
+  let mut entries = map.iter(env)?;
+  let mut result = BTreeMap::new();
+  while let Some((key, value)) = entries.next(env)? {
+    let key = env.auto_local(JString::from(key));
+    let value = env.auto_local(JString::from(value));
+    let (key, value) = env.with_local_frame(8, |env| -> jni::errors::Result<_> {
+      Ok((env.get_string(&key)?.into(), env.get_string(&value)?.into()))
+    })?;
+    result.insert(key, value);
+  }
+  Ok(result)
 }
 
 // Converts passed rust hash map into Java HashMap.

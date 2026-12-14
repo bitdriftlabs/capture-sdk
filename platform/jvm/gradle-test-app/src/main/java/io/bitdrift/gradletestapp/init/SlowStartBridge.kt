@@ -67,6 +67,7 @@ internal class SlowStartBridge(
         startInSleepMode: Boolean,
         issueCallbackConfiguration: IssueCallbackConfiguration?,
         initialFields: Array<Field>,
+        initialLabels: Map<String, String>?,
     ): Long {
 
         // Just to simulate a super expensive call on the caller thread while creating the logger
@@ -99,6 +100,7 @@ internal class SlowStartBridge(
             startInSleepMode = startInSleepMode,
             issueCallbackConfiguration = issueCallbackConfiguration,
             initialFields = initialFields,
+            initialLabels = initialLabels,
         )
     }
 }

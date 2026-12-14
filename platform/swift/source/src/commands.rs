@@ -340,15 +340,22 @@ fn number_with_bool(value: bool) -> StrongPtr {
 pub unsafe fn string_dictionary_from_objc(
   dictionary: *const Object,
 ) -> Result<HashMap<String, String>> {
+  unsafe { decode_string_dictionary(dictionary, |value| nsstring_into_string(value)) }
+}
+
+/// # Safety
+/// `dictionary` must point to a live `NSDictionary<NSString *, NSString *>` for this call.
+pub(crate) unsafe fn decode_string_dictionary(
+  dictionary: *const Object,
+  decode: impl Fn(*const Object) -> Result<String>,
+) -> Result<HashMap<String, String>> {
   let count: usize = unsafe { msg_send![dictionary, count] };
   let keys: *const Object = unsafe { msg_send![dictionary, allKeys] };
   let mut result = HashMap::with_capacity(count);
   for index in 0 .. count {
     let key: *const Object = unsafe { msg_send![keys, objectAtIndex: index] };
     let value: *const Object = unsafe { msg_send![dictionary, objectForKey: key] };
-    result.insert(unsafe { nsstring_into_string(key) }?, unsafe {
-      nsstring_into_string(value)
-    }?);
+    result.insert(decode(key)?, decode(value)?);
   }
   Ok(result)
 }

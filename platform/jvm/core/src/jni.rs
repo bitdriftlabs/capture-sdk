@@ -797,6 +797,7 @@ pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_createLogger(
   start_in_sleep_mode: jboolean,
   issue_report_callback: JObject<'_>,
   initial_fields: JObject<'_>,
+  initial_labels: JObject<'_>,
 ) -> jlong {
   with_handle_unexpected_or(
     || {
@@ -902,6 +903,11 @@ pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_createLogger(
       let report_attribution = None;
 
       let executor = jni::Executor::new(Arc::new(env.get_java_vm()?));
+      let initial_labels = if initial_labels.is_null() {
+        bd_logger::InitialLabels::UseExisting
+      } else {
+        bd_logger::InitialLabels::Set(ffi::labels_from_java_map(&mut env, &initial_labels)?)
+      };
       let logger = bd_logger::LoggerBuilder::new(bd_logger::InitParams {
         sdk_directory,
         api_key: unsafe { env.get_string_unchecked(&api_key) }?.into(),
@@ -919,6 +925,7 @@ pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_createLogger(
         static_metadata: static_metadata.clone(),
         start_in_sleep_mode: start_in_sleep_mode == JNI_TRUE,
       })
+      .with_initial_labels(initial_labels)
       .with_internal_logger(true)
       .with_crash_report_hook(crash_report_hook)
       .with_report_attribution(report_attribution)
@@ -1158,6 +1165,57 @@ pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_removeLogField
     },
     "jni add log field",
   );
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_setLabel(
+  mut env: JNIEnv<'_>,
+  _class: JClass<'_>,
+  logger_id: jlong,
+  key: JString<'_>,
+  value: JString<'_>,
+) -> jboolean {
+  let accepted = (|| -> anyhow::Result<()> {
+    let key = env.get_string(&key)?.into();
+    let value = env.get_string(&value)?.into();
+    unsafe { LoggerId::from_raw(logger_id) }.set_label(key, value)
+  })()
+  .is_ok();
+  accepted.into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_removeLabel(
+  mut env: JNIEnv<'_>,
+  _class: JClass<'_>,
+  logger_id: jlong,
+  key: JString<'_>,
+) -> jboolean {
+  env
+    .get_string(&key)
+    .is_ok_and(|key| {
+      let key: String = key.into();
+      unsafe { LoggerId::from_raw(logger_id) }
+        .remove_label(&key)
+        .is_ok()
+    })
+    .into()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_bitdrift_capture_CaptureJniLibrary_replaceLabels(
+  mut env: JNIEnv<'_>,
+  _class: JClass<'_>,
+  logger_id: jlong,
+  labels: JObject<'_>,
+) -> jboolean {
+  ffi::labels_from_java_map(&mut env, &labels)
+    .is_ok_and(|labels| {
+      unsafe { LoggerId::from_raw(logger_id) }
+        .replace_labels(labels)
+        .is_ok()
+    })
+    .into()
 }
 
 #[unsafe(no_mangle)]

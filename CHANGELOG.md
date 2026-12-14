@@ -9,6 +9,7 @@
 
 - Custom commands can delegate to a built-in using a typed `BuiltinCommandRequest`.
   Dump Buffer is supported for direct commands only.
+- Added startup and runtime APIs for application labels used in server-side targeting.
 
 **Changed**
 

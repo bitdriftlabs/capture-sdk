@@ -214,6 +214,7 @@ public final class Logger {
             errorReporting: self.remoteErrorReporter,
             sleepMode: configuration.sleepMode,
             initialFields: initialFields.compactMap { try? Field.make(keyValue: $0) },
+            initialLabels: configuration.initialLabels,
             issueCallbackConfiguration: configuration.enableFatalIssueReporting
                 ? configuration.issueCallbackConfiguration
                 : nil
@@ -589,6 +590,18 @@ extension Logger: Logging {
 
     public func setEntityID(_ entityID: String) {
         self.underlyingLogger.setEntityID(entityID)
+    }
+
+    public func setLabel(_ key: String, value: String) -> Bool {
+        self.underlyingLogger.setLabel(key, value: value)
+    }
+
+    public func removeLabel(_ key: String) -> Bool {
+        self.underlyingLogger.removeLabel(key)
+    }
+
+    public func replaceLabels(_ labels: [String: String]) -> Bool {
+        self.underlyingLogger.replaceLabels(labels)
     }
 
     public func clearEntityID() {

@@ -324,6 +324,7 @@ internal class LoggerImpl(
                 initialFields
                     .map { (key, value) -> Field(key, value.toFieldValue()) }
                     .toTypedArray(),
+                configuration.initialLabels,
             )
 
         check(loggerId != -1L) { "initialization of the rust logger failed" }
@@ -598,6 +599,15 @@ internal class LoggerImpl(
     override fun setEntityId(entityId: String) {
         CaptureJniLibrary.setEntityId(this.loggerId, entityId)
     }
+
+    override fun setLabel(
+        key: String,
+        value: String,
+    ): Boolean = CaptureJniLibrary.setLabel(loggerId, key, value)
+
+    override fun removeLabel(key: String): Boolean = CaptureJniLibrary.removeLabel(loggerId, key)
+
+    override fun replaceLabels(labels: Map<String, String>): Boolean = CaptureJniLibrary.replaceLabels(loggerId, labels)
 
     override fun clearEntityId() {
         CaptureJniLibrary.clearEntityId(this.loggerId)

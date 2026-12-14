@@ -29,6 +29,7 @@ final class LoggerBridgingFactory: LoggerBridgingFactoryProvider {
         errorReporting: RemoteErrorReporting,
         sleepMode: SleepMode,
         initialFields: [CapturePassable.Field],
+        initialLabels: [String: String]?,
         issueCallbackConfiguration: IssueCallbackConfiguration?
     ) -> LoggerBridging? {
         return LoggerBridge(
@@ -51,6 +52,7 @@ final class LoggerBridgingFactory: LoggerBridgingFactoryProvider {
             errorReporting: errorReporting,
             sleepMode: sleepMode,
             initialFields: initialFields,
+            initialLabels: initialLabels,
             issueCallbackConfiguration: issueCallbackConfiguration
         )
     }

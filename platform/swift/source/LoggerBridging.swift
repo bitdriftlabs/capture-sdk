@@ -103,7 +103,10 @@ protocol LoggerBridging {
     /// - parameter entityID: Entity identifier.
     func setEntityID(_ entityID: String)
 
-    /// Clears the current entity identifier used for backend correlation with device identifier.
+    func setLabel(_ key: String, value: String) -> Bool
+    func removeLabel(_ key: String) -> Bool
+    func replaceLabels(_ labels: [String: String]) -> Bool
+
     func clearEntityID()
 
     /// Retrieves a given runtime variable.

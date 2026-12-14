@@ -71,6 +71,7 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
      * @param errorReporter the error reporter to use for reporting error to bitdrift services.
      * @param startInSleepMode true to initialize in sleep mode
      * @param initialFields fields to seed at SDK startup. Later addField calls can update them.
+     * @param initialLabels application labels to apply at startup, or null to restore saved labels.
      */
     external override fun createLogger(
         sdkDirectory: String,
@@ -99,6 +100,7 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
         startInSleepMode: Boolean,
         issueCallbackConfiguration: IssueCallbackConfiguration?,
         initialFields: Array<Field>,
+        initialLabels: Map<String, String>?,
     ): Long
 
     /**
@@ -223,6 +225,22 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
      * @param loggerId the logger to clear the entity identifier for.
      */
     external fun clearEntityId(loggerId: Long)
+
+    external fun setLabel(
+        loggerId: Long,
+        key: String,
+        value: String,
+    ): Boolean
+
+    external fun removeLabel(
+        loggerId: Long,
+        key: String,
+    ): Boolean
+
+    external fun replaceLabels(
+        loggerId: Long,
+        labels: Map<String, String>,
+    ): Boolean
 
     /**
      * Sets a feature flag exposure with a boolean variant.

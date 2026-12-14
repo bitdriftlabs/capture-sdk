@@ -120,6 +120,24 @@ interface ILogger {
     fun clearEntityId()
 
     /**
+     * Sets a connection label. Returns whether it was accepted locally, not whether it has
+     * been saved to disk or applied by the server.
+     */
+    fun setLabel(
+        key: String,
+        value: String,
+    ): Boolean = false
+
+    /** Removes a connection label with the same acceptance semantics as [setLabel]. */
+    fun removeLabel(key: String): Boolean = false
+
+    /** Replaces all connection labels. Returns whether the SDK accepted the change locally. */
+    fun replaceLabels(labels: Map<String, String>): Boolean = false
+
+    /** Clears all connection labels. Returns whether the SDK accepted the change locally. */
+    fun clearLabels(): Boolean = replaceLabels(emptyMap())
+
+    /**
      * Records a feature flag exposure with a boolean variant. Use this method to track when
      * a user is exposed to a specific feature flag variant in your application. The exposure
      * is recorded with a timestamp and tracked for the duration of the process.

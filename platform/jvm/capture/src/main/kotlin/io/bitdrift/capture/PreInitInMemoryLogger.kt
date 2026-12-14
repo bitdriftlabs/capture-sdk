@@ -80,6 +80,16 @@ internal class PreInitInMemoryLogger(
 
     override fun clearEntityId() = add(BufferedCall.ClearEntityId)
 
+    // Unlike fire-and-forget log calls, label mutations report whether native state accepted them.
+    override fun setLabel(
+        key: String,
+        value: String,
+    ): Boolean = drainTarget?.setLabel(key, value) ?: false
+
+    override fun removeLabel(key: String): Boolean = drainTarget?.removeLabel(key) ?: false
+
+    override fun replaceLabels(labels: Map<String, String>): Boolean = drainTarget?.replaceLabels(labels) ?: false
+
     override fun setFeatureFlagExposure(
         name: String,
         variant: Boolean,

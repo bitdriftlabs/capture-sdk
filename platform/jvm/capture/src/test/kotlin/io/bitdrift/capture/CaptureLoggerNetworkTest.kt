@@ -65,7 +65,7 @@ class CaptureLoggerNetworkTest {
         }
     }
 
-    private fun createLogger(): Long {
+    private fun createLogger(initialLabels: Map<String, String>? = null): Long {
         testServerPort = CaptureTestJniLibrary.startTestApiServer(pingIdleTimeout)
 
         val network =
@@ -75,7 +75,7 @@ class CaptureLoggerNetworkTest {
                 okHttpClient = okHttpClient,
             )
 
-        val logger = createNativeLogger(network)
+        val logger = createNativeLogger(network, initialLabels = initialLabels)
         CaptureJniLibrary.startLogger(logger)
         return logger
     }
@@ -83,6 +83,7 @@ class CaptureLoggerNetworkTest {
     private fun createNativeLogger(
         network: ICaptureNetwork,
         preferences: IPreferences = mock(),
+        initialLabels: Map<String, String>? = null,
     ): Long =
         CaptureJniLibrary.createLogger(
             sdkDirectory = directory.newFolder().path,
@@ -110,7 +111,22 @@ class CaptureLoggerNetworkTest {
             errorReporter = mock(),
             startInSleepMode = false,
             issueCallbackConfiguration = null,
+            initialLabels = initialLabels,
         )
+
+    @Test
+    fun `application labels use native validation`() {
+        val loggerId = createLogger(initialLabels = mapOf("restaurant_id" to "123"))
+        logger = loggerId
+        val streamId = CaptureTestJniLibrary.awaitNextApiStream()
+        assertThat(CaptureTestJniLibrary.awaitApiServerReceivedHandshake(streamId)).isTrue
+
+        assertThat(CaptureJniLibrary.setLabel(loggerId, "location", "ca")).isTrue
+        assertThat(CaptureJniLibrary.setLabel(loggerId, "é".repeat(33), "too long")).isFalse
+        assertThat(CaptureJniLibrary.removeLabel(loggerId, "location")).isTrue
+        assertThat(CaptureJniLibrary.replaceLabels(loggerId, mapOf("restaurant_id" to "456"))).isTrue
+        assertThat(CaptureJniLibrary.replaceLabels(loggerId, emptyMap())).isTrue
+    }
 
     @Test
     fun `okhttp happy path with timeout`() {

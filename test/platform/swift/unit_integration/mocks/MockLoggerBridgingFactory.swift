@@ -40,6 +40,7 @@ public final class MockLoggerBridgingFactory: LoggerBridgingFactoryProvider {
         errorReporting _: RemoteErrorReporting,
         sleepMode _: Capture.SleepMode,
         initialFields _: [CapturePassable.Field],
+        initialLabels _: [String: String]?,
         issueCallbackConfiguration _: IssueCallbackConfiguration?
     ) -> LoggerBridging? {
         self.makeLoggerCallsCount += 1

@@ -198,6 +198,18 @@ extension CoreLogger: CoreLogging {
         self.underlyingLogger.setEntityID(entityID)
     }
 
+    func setLabel(_ key: String, value: String) -> Bool {
+        self.underlyingLogger.setLabel(key, value: value)
+    }
+
+    func removeLabel(_ key: String) -> Bool {
+        self.underlyingLogger.removeLabel(key)
+    }
+
+    func replaceLabels(_ labels: [String: String]) -> Bool {
+        self.underlyingLogger.replaceLabels(labels)
+    }
+
     func clearEntityID() {
         self.underlyingLogger.clearEntityID()
     }

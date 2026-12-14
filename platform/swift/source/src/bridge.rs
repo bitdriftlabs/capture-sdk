@@ -506,6 +506,7 @@ extern "C" fn capture_create_logger(
   error_reporter_ns_object: *mut Object,
   start_in_sleep_mode: bool,
   initial_fields: *const Object,
+  initial_labels: *const Object,
   issue_callback_configuration: *mut Object,
 ) -> LoggerId<'static> {
   initialize_logging();
@@ -582,6 +583,16 @@ extern "C" fn capture_create_logger(
         };
 
       let path = unsafe { CStr::from_ptr(path) }.to_str()?;
+      let initial_labels = if initial_labels.is_null() {
+        bd_logger::InitialLabels::UseExisting
+      } else {
+        let labels = unsafe {
+          commands::decode_string_dictionary(initial_labels, |value| {
+            ffi::nsstring_into_label(value)
+          })
+        }?;
+        bd_logger::InitialLabels::Set(labels.into_iter().collect())
+      };
       let logger = bd_logger::LoggerBuilder::new(bd_logger::InitParams {
         sdk_directory: path.into(),
         api_key: unsafe { CStr::from_ptr(api_key) }.to_str()?.to_string(),
@@ -603,6 +614,7 @@ extern "C" fn capture_create_logger(
         static_metadata: static_metadata.clone(),
         start_in_sleep_mode,
       })
+      .with_initial_labels(initial_labels)
       .with_crash_report_hook(
         if issue_callback_configuration.is_null() {
           None
@@ -1288,6 +1300,37 @@ extern "C" fn capture_clear_entity_id(logger_id: LoggerId<'_>) {
     },
     "swift clear entity id",
   );
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn capture_set_label(
+  logger_id: LoggerId<'_>,
+  key: *const Object,
+  value: *const Object,
+) -> bool {
+  let (Ok(key), Ok(value)) = (unsafe { ffi::nsstring_into_label(key) }, unsafe {
+    ffi::nsstring_into_label(value)
+  }) else {
+    return false;
+  };
+  logger_id.set_label(key, value).is_ok()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn capture_remove_label(logger_id: LoggerId<'_>, key: *const Object) -> bool {
+  unsafe { ffi::nsstring_into_label(key) }.is_ok_and(|key| logger_id.remove_label(&key).is_ok())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn capture_replace_labels(logger_id: LoggerId<'_>, labels: *const Object) -> bool {
+  let Ok(labels) = (unsafe {
+    commands::decode_string_dictionary(labels, |value| ffi::nsstring_into_label(value))
+  }) else {
+    return false;
+  };
+  logger_id
+    .replace_labels(labels.into_iter().collect())
+    .is_ok()
 }
 
 #[unsafe(no_mangle)]

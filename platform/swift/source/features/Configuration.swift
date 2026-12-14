@@ -36,6 +36,10 @@ public struct Configuration {
     /// attachments. Features such as session replay are unaffected.
     public var disabledBuiltinCommands: Set<BuiltinCommandType> = []
 
+    /// Application labels to apply at startup, for server-side targeting rather than log fields.
+    /// Set to `nil` to restore saved labels or an empty dictionary to clear them.
+    public var initialLabels: [String: String]?
+
     /// Initializes a new instance of the Capture configuration.
     ///
     /// - parameter sessionReplayConfiguration: The session replay configuration to use. Passing `nil` disables the feature.
@@ -48,6 +52,7 @@ public struct Configuration {
     ///                                         the default location (i.e. The app's document directory).
     /// - parameter issueCallbackConfiguration: Optional callback configuration for issue reports.
     ///                                         This API is in experimental phase and may change in the future.
+    /// - parameter initialLabels:              Labels to apply at startup, or nil to restore saved labels.
     public init(
         sessionReplayConfiguration: SessionReplayConfiguration? = .init(),
         sleepMode: SleepMode = .disabled,
@@ -55,7 +60,8 @@ public struct Configuration {
         // swiftlint:disable:next force_unwrapping use_static_string_url_init
         apiURL: URL = URL(string: "https://api.bitdrift.io")!,
         rootFileURL: URL? = nil,
-        issueCallbackConfiguration: IssueCallbackConfiguration? = nil
+        issueCallbackConfiguration: IssueCallbackConfiguration? = nil,
+        initialLabels: [String: String]? = nil
     ) {
         self.sessionReplayConfiguration = sessionReplayConfiguration
         self.sleepMode = sleepMode
@@ -63,5 +69,6 @@ public struct Configuration {
         self.apiURL = apiURL
         self.rootFileURL = rootFileURL
         self.issueCallbackConfiguration = issueCallbackConfiguration
+        self.initialLabels = initialLabels
     }
 }

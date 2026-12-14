@@ -31,6 +31,7 @@ protocol LoggerBridgingFactoryProvider {
     /// - parameter errorReporting:             The interface to use for reporting errors.
     /// - parameter sleepMode:                  .enabled if sleep mode should be initialized now.
     /// - parameter initialFields:              Fields to seed at SDK startup and later update with addField.
+    /// - parameter initialLabels:              Application labels to apply at startup, if specified.
     /// - parameter issueCallbackConfiguration: Optional callback configuration for issue reports.
     ///
     /// - returns: The logger bridging instance.
@@ -54,6 +55,7 @@ protocol LoggerBridgingFactoryProvider {
         errorReporting: RemoteErrorReporting,
         sleepMode: SleepMode,
         initialFields: [CapturePassable.Field],
+        initialLabels: [String: String]?,
         issueCallbackConfiguration: IssueCallbackConfiguration?
     ) -> LoggerBridging?
 }

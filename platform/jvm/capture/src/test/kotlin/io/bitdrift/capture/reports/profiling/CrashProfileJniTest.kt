@@ -252,6 +252,7 @@ class CrashProfileJniTest {
                 startInSleepMode = false,
                 issueCallbackConfiguration = null,
                 initialFields = emptyArray(),
+                initialLabels = null,
             )
         assertThat(id).isNotEqualTo(-1)
         try {

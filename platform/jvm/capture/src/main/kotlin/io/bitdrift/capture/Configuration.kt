@@ -30,6 +30,8 @@ import io.bitdrift.capture.reports.profiling.CrashProfilingMode
  *                           registrations at the next listener start (normally the next process);
  *                           native attribution separately checks live flags. On-demand profiling is
  *                           unaffected.
+ * @param initialLabels Application labels for server-side targeting, not log fields. Use `null` to
+ *                      restore saved labels, or an empty map to clear them.
  * @param disabledBuiltinCommands Platform built-ins to omit at startup. Commands not registered by the platform,
  *                                including [BuiltinCommandType.DUMP_DEVICE_BUFFER], have no effect. An empty set
  *                                preserves default registration. Custom commands still run, but cannot use omitted
@@ -45,4 +47,5 @@ data class Configuration
         val issueCallbackConfiguration: IssueCallbackConfiguration? = null,
         val crashProfilingMode: CrashProfilingMode? = null,
         val disabledBuiltinCommands: Set<BuiltinCommandType> = emptySet(),
+        val initialLabels: Map<String, String>? = null,
     )

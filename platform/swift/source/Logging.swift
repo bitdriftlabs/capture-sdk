@@ -123,6 +123,28 @@ public protocol Logging {
     /// - parameter entityID: Entity identifier.
     func setEntityID(_ entityID: String)
 
+    /// Sets a connection label.
+    ///
+    /// - parameter key:   Label key.
+    /// - parameter value: Label value.
+    ///
+    /// - returns: Whether the SDK accepted the change locally, not saved or applied it.
+    func setLabel(_ key: String, value: String) -> Bool
+
+    /// Removes a connection label.
+    ///
+    /// - parameter key: Label key.
+    ///
+    /// - returns: Whether the SDK accepted the change locally.
+    func removeLabel(_ key: String) -> Bool
+
+    /// Replaces all connection labels.
+    ///
+    /// - parameter labels: New labels. An empty dictionary clears them.
+    ///
+    /// - returns: Whether the SDK accepted the change locally.
+    func replaceLabels(_ labels: [String: String]) -> Bool
+
     /// Clears the current entity identifier used for backend correlation with device identifier.
     func clearEntityID()
 
@@ -434,4 +456,15 @@ extension Logging {
     ///
     /// This implementation does nothing and can be overridden by conforming types.
     public func startDebugOperationsAsNeeded() {}
+}
+
+public extension Logging {
+    func setLabel(_ key: String, value: String) -> Bool { false }
+    func removeLabel(_ key: String) -> Bool { false }
+    func replaceLabels(_ labels: [String: String]) -> Bool { false }
+
+    /// Clears all connection labels.
+    ///
+    /// - returns: Whether the SDK accepted the change locally.
+    func clearLabels() -> Bool { self.replaceLabels([:]) }
 }

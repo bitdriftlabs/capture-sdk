@@ -631,6 +631,25 @@ object Capture {
             logger()?.removeField(key)
         }
 
+        /** Sets a connection label. Returns whether it was accepted locally, not saved or applied by the server. */
+        @JvmStatic
+        fun setLabel(
+            key: String,
+            value: String,
+        ): Boolean = logger()?.setLabel(key, value) ?: false
+
+        /** Removes a connection label. Returns whether it was accepted locally. */
+        @JvmStatic
+        fun removeLabel(key: String): Boolean = logger()?.removeLabel(key) ?: false
+
+        /** Replaces connection labels. Returns whether the SDK accepted the change locally. */
+        @JvmStatic
+        fun replaceLabels(labels: Map<String, String>): Boolean = logger()?.replaceLabels(labels) ?: false
+
+        /** Clears connection labels. Returns whether the SDK accepted the change locally. */
+        @JvmStatic
+        fun clearLabels(): Boolean = logger()?.clearLabels() ?: false
+
         /**
          * Records a feature flag exposure with a variant. Use this method to track when
          * a user is exposed to a specific feature flag variant in your application. The exposure

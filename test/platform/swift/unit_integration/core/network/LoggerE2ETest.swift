@@ -57,7 +57,8 @@ final class CaptureE2ENetworkTests: XCTestCase {
 
     private func setUpLogger(
         customFieldGetters: [CustomFieldsProviderController.FieldGetter]? = nil,
-        initialFields: Fields = [:]
+        initialFields: Fields = [:],
+        initialLabels: [String: String]? = nil
     ) throws -> Logger {
         self.storage = MockStorageProvider()
 
@@ -68,7 +69,11 @@ final class CaptureE2ENetworkTests: XCTestCase {
             Logger(
                 withAPIKey: "test!",
                 remoteErrorReporter: MockRemoteErrorReporter(),
-                configuration: .init(apiURL: self.server.baseURL, rootFileURL: NetworkTestEnvironment.makeSDKDirectory()),
+                configuration: .init(
+                    apiURL: self.server.baseURL,
+                    rootFileURL: NetworkTestEnvironment.makeSDKDirectory(),
+                    initialLabels: initialLabels
+                ),
                 sessionStrategy: .configuration(SessionConfiguration(initialSessionID: "mock-group-id")),
                 dateProvider: MockDateProvider(),
                 customFieldGetters: customFieldGetters ?? [
@@ -104,6 +109,18 @@ final class CaptureE2ENetworkTests: XCTestCase {
             object: nil
         )
         XCTAssertEqual(.completed, XCTWaiter().wait(for: [released], timeout: 5))
+    }
+
+    func testApplicationLabelsUseNativeValidation() async throws {
+        let logger = try self.setUpLogger(initialLabels: ["restaurant_id": "123"])
+        _ = try await self.server.waitForStream(testName: #function)
+
+        XCTAssertTrue(logger.setLabel("location", value: "ca"))
+        XCTAssertFalse(logger.setLabel(String(repeating: "é", count: 33), value: "too long"))
+        XCTAssertFalse(logger.setLabel("location\0" + String(repeating: "a", count: 56), value: "too long"))
+        XCTAssertTrue(logger.removeLabel("location"))
+        XCTAssertTrue(logger.replaceLabels(["restaurant_id": "456"]))
+        XCTAssertTrue(logger.clearLabels())
     }
 
     func testSessionReplay() async throws {

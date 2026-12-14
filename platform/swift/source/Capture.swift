@@ -730,6 +730,45 @@ extension Logger {
         Self.getShared()?.setEntityID(entityID)
     }
 
+    /// Sets a connection label.
+    ///
+    /// - parameter key:   Label key.
+    /// - parameter value: Label value.
+    ///
+    /// - returns: Whether the SDK accepted the change locally, not saved or applied it.
+    @discardableResult
+    public static func setLabel(_ key: String, value: String) -> Bool {
+        Self.getShared()?.setLabel(key, value: value) ?? false
+    }
+
+    /// Removes a connection label.
+    ///
+    /// - parameter key: Label key.
+    ///
+    /// - returns: Whether the SDK accepted the change locally.
+    @discardableResult
+    public static func removeLabel(_ key: String) -> Bool {
+        Self.getShared()?.removeLabel(key) ?? false
+    }
+
+    /// Replaces all connection labels.
+    ///
+    /// - parameter labels: New labels. An empty dictionary clears them.
+    ///
+    /// - returns: Whether the SDK accepted the change locally.
+    @discardableResult
+    public static func replaceLabels(_ labels: [String: String]) -> Bool {
+        Self.getShared()?.replaceLabels(labels) ?? false
+    }
+
+    /// Clears all connection labels.
+    ///
+    /// - returns: Whether the SDK accepted the change locally.
+    @discardableResult
+    public static func clearLabels() -> Bool {
+        Self.getShared()?.clearLabels() ?? false
+    }
+
     /// Clears the current entity identifier used for backend correlation with device identifier.
     public static func clearEntityID() {
         Self.getShared()?.clearEntityID()

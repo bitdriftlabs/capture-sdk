@@ -77,6 +77,7 @@ final class NetworkTestEnvironment {
                 errorReporting: MockRemoteErrorReporter(),
                 sleepMode: .disabled,
                 initialFields: [],
+                initialLabels: nil,
                 issueCallbackConfiguration: nil
             )
         )

@@ -41,5 +41,6 @@ internal interface IBridge {
         startInSleepMode: Boolean,
         issueCallbackConfiguration: IssueCallbackConfiguration?,
         initialFields: Array<Field> = emptyArray(),
+        initialLabels: Map<String, String>? = null,
     ): Long
 }

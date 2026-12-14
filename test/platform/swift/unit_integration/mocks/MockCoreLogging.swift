@@ -229,6 +229,10 @@ extension MockCoreLogging: CoreLogging {
         self.setEntityIDs.append(entityID)
     }
 
+    public func setLabel(_ key: String, value: String) -> Bool { false }
+    public func removeLabel(_ key: String) -> Bool { false }
+    public func replaceLabels(_ labels: [String: String]) -> Bool { false }
+
     public func clearEntityID() {
         self.clearEntityIDCallCount += 1
     }

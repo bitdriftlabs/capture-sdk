@@ -89,6 +89,7 @@ int32_t capture_stack_profile(
  * @param error_reporter the error reported protocol to use for reporting errors.
  * @param start_in_sleep_mode true if sleep mode should initialize now
  * @param initial_fields fields to seed at SDK startup; they can later be updated with addField.
+ * @param initial_labels application labels to apply at startup, or nil to restore saved labels.
  * @param issue_callback_configuration optional issue callback configuration.
  */
 logger_id capture_create_logger(
@@ -113,6 +114,7 @@ logger_id capture_create_logger(
     _Nullable id<RemoteErrorReporting> error_reporter,
     bool start_in_sleep_mode,
     const NSArray<const Field *> *_Nonnull initial_fields,
+    NSDictionary<NSString *, NSString *> *_Nullable initial_labels,
     _Nullable id issue_callback_configuration
 );
 
@@ -417,6 +419,10 @@ void capture_set_entity_id(logger_id logger_id, const char *entity_id);
  * @param logger_id the logger to clear the entity identifier on.
  */
 void capture_clear_entity_id(logger_id logger_id);
+
+bool capture_set_label(logger_id logger_id, NSString *_Nonnull key, NSString *_Nonnull value);
+bool capture_remove_label(logger_id logger_id, NSString *_Nonnull key);
+bool capture_replace_labels(logger_id logger_id, NSDictionary<NSString *, NSString *> *_Nonnull labels);
 
 /**
  * Signals the specified logger to shut down.
