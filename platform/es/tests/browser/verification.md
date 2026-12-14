@@ -1,5 +1,7 @@
 # Local simulator verification
 
+See the [Web capability evidence](capability-evidence.md) for test coverage indexed by SDK capability ID.
+
 ## Multi-buffer capture and intent accounting
 
 On 2026-11-04, the local `Hmgr` Web workflow showed count and histogram output while `just local-dev::bd workflow captured-sessions Hmgr --last 2h -ojson` returned `full_count: 0`. Timeline logs were queryable, but the browser's protobuf log upload omitted `Log.action_ids`; Loop API indexes captured sessions from those per-log IDs, while the separate upload intent only reserves capture quota. After `wire.ts` attached the flush action ID to every workflow-captured log, the 411-test SDK suite and build passed. A fresh `BROWSER_CAPTURE_WORKFLOW_ID=Hmgr browser-demo:backend-two-tab` run found both original sessions in the captured-session list: `fd68c2a6-766e-4cfa-a99c-9ad480d77474` had two logs and `9a418db0-18aa-4f00-9b68-7456b72b08d4` had one. The same three events remained queryable in Timeline with distinct event and tab IDs. The target now asserts the list when supplied a workflow ID, so Timeline-only success cannot mask missing session indexing. The authenticated Explorations view has not been refreshed in this probe.

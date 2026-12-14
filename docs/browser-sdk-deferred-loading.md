@@ -40,4 +40,4 @@ An earlier Issues split moved about 7.2 kB gzip into a chunk downloaded on deman
 - **Failure behavior.** Exercise a failed core download, blocked IndexedDB, and queue overflow. Verify that committed entries remain available for retry, memory use stays bounded, and diagnostics identify losses.
 - **Consumer builds.** Test the classic CDN script and a bundled npm app. Verify that core-only npm builds omit optional features and that opted-in features load and process their first event. Run the startup and recovery checks in Chromium, Firefox, and Safari.
 
-See the [browser SDK README](../platform/es/packages/browser/README.md) for current behavior and the [coverage matrix](sdk-coverage.md) for release criteria.
+See the [browser SDK README](../platform/es/packages/browser/README.md) for current behavior and the [Web v1 release plan](browser-sdk-v1.md) for release criteria.
