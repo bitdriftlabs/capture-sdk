@@ -267,6 +267,33 @@ final class ReplayTests: XCTestCase {
         XCTAssertTrue(entries.contains { $0.type == .switchOff })
     }
 
+    // MARK: - Command screenshots
+
+    @MainActor
+    func testCommandScreenshotRejectsIncompleteDrawing() {
+        final class IncompleteWindow: UIWindow {
+            override func drawHierarchy(in rect: CGRect, afterScreenUpdates afterUpdates: Bool) -> Bool {
+                false
+            }
+        }
+
+        let incomplete = IncompleteWindow(frame: window.bounds)
+        XCTAssertNil(SessionReplayController.screenshotJPEG(of: incomplete))
+    }
+
+    @MainActor
+    func testCommandScreenshotWithMapView() throws {
+        let map = MKMapView(frame: window.bounds)
+        window.addSubview(map)
+        window.layoutIfNeeded()
+        CATransaction.flush()
+
+        for _ in 0..<3 {
+            let data = try XCTUnwrap(SessionReplayController.screenshotJPEG(of: window))
+            XCTAssertEqual(UIImage(data: data)?.size, window.bounds.size)
+        }
+    }
+
     // MARK: - MKMapView
 
     func testMKMapViewProducesMapEntry() {
