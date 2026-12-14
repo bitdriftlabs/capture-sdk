@@ -7,6 +7,7 @@
 
 package io.bitdrift.capture.commands
 
+import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
 import java.io.File
 
 /**
@@ -35,6 +36,7 @@ sealed class CommandResult {
      * @param builtin the deferred operation; constructing it does not execute it.
      * @param context fields to combine with the built-in result.
      */
+    @ExperimentalBitdriftApi
     data class Builtin(
         val builtin: BuiltinCommandRequest,
         val context: Map<String, String> = emptyMap(),

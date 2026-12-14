@@ -7,6 +7,7 @@
 
 package io.bitdrift.capture.commands
 
+import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
 import kotlin.reflect.KClass
 
 /**
@@ -39,6 +40,7 @@ sealed interface CommandScope {
     ): CommandResult = CommandResult.Success(attachment, context)
 
     /** Delegates the final result to a built-in after this handler returns successfully. */
+    @ExperimentalBitdriftApi
     fun success(
         builtin: BuiltinCommandRequest,
         context: Map<String, String> = emptyMap(),

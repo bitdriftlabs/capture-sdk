@@ -7,6 +7,7 @@
 
 package io.bitdrift.capture.commands
 
+import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
 import io.bitdrift.capture.providers.Field
 import io.bitdrift.capture.providers.toFieldValue
 import kotlinx.coroutines.CancellationException
@@ -314,6 +315,7 @@ internal class CommandRegistry(
     }
 
     /** An error's title and description travel joined as the message; its context as fields. */
+    @OptIn(ExperimentalBitdriftApi::class)
     private fun complete(
         invocationId: Long,
         result: CommandResult,

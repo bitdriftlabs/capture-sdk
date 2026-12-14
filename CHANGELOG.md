@@ -7,8 +7,8 @@
 
 **Added**
 
-- Custom commands can return a built-in command result as their attachment using typed factories.
-  Dump Buffer is supported for direct commands.
+- Custom commands can delegate to a built-in using a typed `BuiltinCommandRequest`.
+  Dump Buffer is supported for direct commands only.
 
 **Changed**
 
@@ -26,7 +26,8 @@
 
 **Changed**
 
-- Nothing yet!
+- `CommandResult` has a new experimental subtype, `CommandResult.Builtin`. When recompiling,
+  Kotlin `when` expressions that only handle `Success` and `Error` need a `Builtin` or `else` branch.
 
 **Fixed**
 
