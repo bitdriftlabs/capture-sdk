@@ -20,27 +20,44 @@ jobs:
       # Checkout repo to Github Actions runner
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+      - name: Check whether native formatters need to run
+        id: changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          run_native="$(python3 ci/ci_changes.py run-native-format "$BASE_SHA" "$HEAD_SHA" || echo true)"
+          echo "run_native=$run_native" >> "$GITHUB_OUTPUT"
 
       - name: Setup
+        if: steps.changes.outputs.run_native != 'false'
         uses: ./.github/actions/setup
         with:
           buildbuddy-api-key: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
 
       - uses: actions/cache@v4
+        if: steps.changes.outputs.run_native != 'false'
         id: cache-formatters
         with:
           path: ./formatters/
           key: ${{ runner.os }}-formatters-${{ hashFiles('./ci/setup_linux_format.sh') }}
       - run: ./ci/setup_linux_format.sh
-        if: steps.cache-formatters.outputs.cache-hit != 'true'
+        if: steps.changes.outputs.run_native != 'false' && steps.cache-formatters.outputs.cache-hit != 'true'
       - name: configure bazelrc
+        if: steps.changes.outputs.run_native != 'false'
         run: mkdir -p tmp/ && echo "build --config=ci" > tmp/ci-bazelrc
       - name: test
+        if: steps.changes.outputs.run_native != 'false'
         run: PATH=./formatters:$PATH make format
         env:
           LD_LIBRARY_PATH: ./formatters/swift/usr/lib
           SWIFTLINT: docker run --rm --volume "$$PWD:/workspace" --workdir /workspace ghcr.io/realm/swiftlint:0.59.1 swiftlint
       - name: check diff
+        if: steps.changes.outputs.run_native != 'false'
         run: git --no-pager diff && git diff --quiet
       - name: Check license headers
         run: ci/check_license.sh

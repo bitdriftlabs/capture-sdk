@@ -7,6 +7,10 @@ timber=false
 plugin=false
 licenses=false
 instrumentation=false
+if [[ "${GITHUB_EVENT_NAME:-}" != push ]]; then
+  base="${1:?Expected the PR base SHA}"
+  head="${2:?Expected the PR head SHA}"
+fi
 
 if [[ "${GITHUB_EVENT_NAME:-}" == push ]]; then
   artifacts=true
@@ -14,9 +18,7 @@ if [[ "${GITHUB_EVENT_NAME:-}" == push ]]; then
   plugin=true
   licenses=true
   instrumentation=true
-else
-  base="${1:?Expected the PR base SHA}"
-  head="${2:?Expected the PR head SHA}"
+elif [[ "$(python3 ci/ci_changes.py run-android-ci "$base" "$head" || echo true)" == true ]]; then
   changed_paths="$(mktemp)"
   trap 'rm -f "$changed_paths"' EXIT
   git diff --name-only -z --no-renames "$base...$head" -- > "$changed_paths"
@@ -38,7 +40,7 @@ else
 
     case "$path" in
       .github/workflows/android.yaml | .github/actions/setup/* | .github/actions/android-setup/* | \
-        .github/actions/setup-android-emulator/* | ci/android_ci_changes.sh | \
+        .github/actions/setup-android-emulator/* | ci/android_ci_changes.sh | ci/ci_changes.py | \
         tools/android_sdk_wrapper.sh | tools/setup_android_sdk.sh | tools/*android_toolchain_versions.sh | \
         platform/jvm/buildSrc/* | platform/jvm/gradle/* | platform/jvm/settings.gradle.kts | \
         platform/jvm/gradle.properties | platform/jvm/gradlew | platform/jvm/gradlew.bat)
