@@ -7,11 +7,12 @@
 
 **Added**
 
-- Nothing yet!
+- Custom commands can delegate to a built-in using a typed `BuiltinCommandRequest`.
+  Dump Buffer is supported for direct commands only.
 
 **Changed**
 
-- Nothing yet!
+- Direct command handlers can start on dispatch without waiting for a separate server acknowledgement.
 
 **Fixed**
 
@@ -25,7 +26,8 @@
 
 **Changed**
 
-- Nothing yet!
+- `CommandResult` has a new experimental subtype, `CommandResult.Builtin`. When recompiling,
+  Kotlin `when` expressions that only handle `Success` and `Error` need a `Builtin` or `else` branch.
 
 **Fixed**
 

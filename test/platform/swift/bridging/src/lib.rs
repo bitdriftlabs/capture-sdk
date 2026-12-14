@@ -9,17 +9,23 @@
 extern crate objc;
 
 use bd_error_reporter::reporter::Reporter;
-use bd_logger::DataValue;
+use bd_logger::{CommandInvocation, CommandResult, DataValue, RegisteredCommandHandler};
+use bd_proto::protos::logging::payload::BinaryData;
+use bd_proto::protos::logging::payload::data::Data_type;
+use bd_proto::protos::workflow::workflow_command::WellKnownCommandType;
 use bd_runtime::runtime::FeatureFlag;
 use bd_runtime::runtime::retry_backoff::{InitialBackoffInterval, MaxBackoffInterval};
 use bd_test_helpers::config_helper::make_benchmarking_configuration_with_workflows_update;
 use bd_test_helpers::runtime::{ValueKind, make_update};
 use objc::runtime::Object;
+use platform_test_helpers::result_to_c_error;
 use protobuf::Message;
 use std::collections::HashMap;
 use std::ffi::CStr;
 use std::os::raw::c_char;
+use std::time::Duration;
 use swift_bridge::bridge::SwiftErrorReporter;
+use swift_bridge::commands::Target as CommandTarget;
 use swift_bridge::ffi::make_nsstring;
 use swift_bridge::key_value_storage::UserDefaultsStorage;
 
@@ -205,4 +211,73 @@ unsafe extern "C" fn run_session_replay_target_test(target: *mut Object) {
 unsafe extern "C" fn run_events_listener_target_test(target: *mut Object) {
   let target = swift_bridge::events::Target::new(target);
   platform_test_helpers::run_events_listener_target_tests(&target);
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn run_builtin_attachment_completion_test(target: *mut Object) -> *const c_char {
+  result_to_c_error(check_builtin_attachment_completion(target))
+}
+
+fn check_builtin_attachment_completion(target: *mut Object) -> anyhow::Result<()> {
+  let target = CommandTarget::new(target);
+  let runtime = tokio::runtime::Builder::new_current_thread()
+    .enable_time()
+    .build()?;
+  let result = runtime.block_on(async {
+    tokio::time::timeout(
+      Duration::from_secs(5),
+      target.execute(CommandInvocation {
+        command_id: None,
+        registered_command_id: "builtin_attachment_bridge".into(),
+        arguments: HashMap::new(),
+        session_id: "test-session".into(),
+      }),
+    )
+    .await
+  })?;
+
+  let CommandResult::BuiltinAttachment {
+    command_type,
+    fields,
+    arguments,
+  } = result
+  else {
+    anyhow::bail!("expected a built-in attachment completion, got {result:?}");
+  };
+  anyhow::ensure!(
+    command_type == WellKnownCommandType::USER_SETTINGS_SET as i32,
+    "unexpected built-in command type: {command_type}"
+  );
+  anyhow::ensure!(
+    fields.len() == 1 && fields.get("caller") == Some(&"swift".into()),
+    "unexpected completion fields: {fields:?}"
+  );
+  let expected = [
+    ("unsigned", Data_type::IntData(u64::MAX)),
+    ("signed", Data_type::SintData(i64::MIN)),
+    ("enabled", Data_type::BoolData(false)),
+    ("text", Data_type::StringData("capture".into())),
+    ("double", Data_type::DoubleData(1.25)),
+    (
+      "bytes",
+      Data_type::BinaryData(BinaryData {
+        payload: vec![0, 128, 255],
+        ..Default::default()
+      }),
+    ),
+  ];
+  anyhow::ensure!(
+    arguments.len() == expected.len(),
+    "unexpected arguments: {arguments:?}"
+  );
+  for (name, expected) in expected {
+    let actual = arguments
+      .get(name)
+      .and_then(|value| value.data_type.as_ref());
+    anyhow::ensure!(
+      actual == Some(&expected),
+      "{name}: expected {expected:?}, got {actual:?}"
+    );
+  }
+  Ok(())
 }

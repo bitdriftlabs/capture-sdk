@@ -48,6 +48,15 @@ alias(
 )
 
 alias(
+    name = "llvm_nm",
+    actual = select({
+        "@llvm//platforms/config:macos_aarch64": "@llvm-toolchain-minimal-darwin-arm64//:bin/llvm-nm",
+        "@llvm//platforms/config:macos_x86_64": "@llvm-toolchain-minimal-darwin-amd64//:bin/llvm-nm",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+alias(
     name = "llvm_ranlib",
     actual = select({
         "@llvm//platforms/config:macos_aarch64": "@llvm-toolchain-minimal-darwin-arm64//:bin/llvm-ranlib",

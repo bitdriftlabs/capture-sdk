@@ -5,14 +5,15 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-use super::{Argument, builtin_commands, camel_case, kotlin_read};
+use super::builtin_attachments::default_literal;
+use super::{Argument, Platform, Type, builtin_commands, camel_case, kotlin_read, kotlin_type};
 use std::collections::BTreeMap;
 
 #[test]
 fn builtin_metadata_preserves_wire_ids_and_keys() {
-  let commands = builtin_commands()
+  let commands = builtin_commands(Platform::ANDROID)
     .into_iter()
-    .map(|(name, value, key, _)| (name, (value, key)))
+    .map(|command| (command.name, (command.value, command.key)))
     .collect::<BTreeMap<_, _>>();
   assert_eq!(commands.get("TYPE_UNSPECIFIED"), None);
   assert_eq!(
@@ -53,113 +54,120 @@ fn command_names_use_camel_case() {
 
 #[test]
 fn builtin_arguments_carry_their_proto_names_and_kotlin_types() {
-  let arguments = builtin_commands()
+  let arguments = builtin_commands(Platform::ANDROID)
     .into_iter()
-    .map(|(name, _, _, arguments)| (name, arguments))
+    .map(|command| {
+      let arguments = command
+        .arguments
+        .into_iter()
+        .map(|argument| (argument.name, kotlin_type(argument.type_)))
+        .collect::<Vec<_>>();
+      (command.name, arguments)
+    })
     .collect::<BTreeMap<_, _>>();
-  let owned = |arguments: &[(&str, &'static str, bool)]| {
+  let owned = |arguments: &[(&str, &'static str)]| {
     arguments
       .iter()
-      .map(|(name, kotlin_type, nullable)| Argument {
-        name: (*name).to_owned(),
-        kotlin_type,
-        nullable: *nullable,
-      })
+      .map(|(name, kotlin_type)| ((*name).to_owned(), *kotlin_type))
       .collect::<Vec<_>>()
   };
   assert_eq!(arguments["TAKE_SCREENSHOT"], vec![]);
   assert_eq!(
     arguments["STACK_SAMPLING_TRACE"],
     owned(&[
-      ("duration_ms", "Long", false),
-      ("frequency_hz", "Long", false),
-      ("buffer_size_kb", "Long", false),
+      ("duration_ms", "Long"),
+      ("frequency_hz", "Long"),
+      ("buffer_size_kb", "Long"),
     ])
   );
   assert_eq!(
     arguments["HEAP_PROFILE_TRACE"],
     owned(&[
-      ("duration_ms", "Long", false),
-      ("buffer_size_kb", "Long", false),
-      ("sampling_interval_bytes", "Long", false),
-      ("track_java_allocations", "Boolean", false),
+      ("duration_ms", "Long"),
+      ("buffer_size_kb", "Long"),
+      ("sampling_interval_bytes", "Long"),
+      ("track_java_allocations", "Boolean"),
     ])
   );
-  assert_eq!(
-    arguments["SYSTEM_TRACE"],
-    owned(&[("duration_ms", "Long", false)])
-  );
+  assert_eq!(arguments["SYSTEM_TRACE"], owned(&[("duration_ms", "Long")]));
   assert_eq!(
     arguments["MEMORY_DUMP"],
-    owned(&[("include_heap", "Boolean", false)])
+    owned(&[("include_heap", "Boolean")])
   );
 }
 
 #[test]
-fn optional_arguments_without_defaults_are_nullable() {
-  let arguments = builtin_commands()
+fn attachment_callers_can_omit_defaults_but_handlers_receive_them() {
+  let arguments = builtin_commands(Platform::ANDROID)
     .into_iter()
-    .map(|(name, _, _, arguments)| (name, arguments))
+    .map(|command| (command.name, command.arguments))
     .collect::<BTreeMap<_, _>>();
+  let [path, recursive] = arguments["FILE_DELETE"].as_slice() else {
+    panic!("expected path and recursive arguments");
+  };
+  assert_eq!(path.name, "path");
+  assert!(!path.nullable_for_handler());
+  assert!(default_literal(path, true).is_none());
+  assert_eq!(recursive.name, "recursive");
+  assert!(recursive.nullable_for_handler());
+  assert!(default_literal(recursive, true).is_none());
+
+  let duration = &arguments["STACK_SAMPLING_TRACE"][0];
+  assert_eq!(duration.name, "duration_ms");
+  assert!(!duration.nullable_for_handler());
+  assert_eq!(default_literal(duration, true).as_deref(), Some("3000L"));
+  assert_eq!(default_literal(duration, false).as_deref(), Some("3000"));
+  let include_heap = &arguments["MEMORY_DUMP"][0];
+  assert_eq!(default_literal(include_heap, true).as_deref(), Some("true"));
   assert_eq!(
-    arguments["FILE_DELETE"],
-    vec![
-      Argument {
-        name: "path".to_owned(),
-        kotlin_type: "String",
-        nullable: false,
-      },
-      Argument {
-        name: "recursive".to_owned(),
-        kotlin_type: "Boolean",
-        nullable: true,
-      },
-    ]
+    default_literal(include_heap, false).as_deref(),
+    Some("true")
   );
 }
 
 #[test]
-fn apple_only_arguments_are_skipped_and_any_maps_to_command_argument() {
-  let arguments = builtin_commands()
-    .into_iter()
-    .map(|(name, _, _, arguments)| (name, arguments))
-    .collect::<BTreeMap<_, _>>();
-  assert_eq!(
-    arguments["USER_SETTINGS_SET"],
-    vec![
-      Argument {
-        name: "key".to_owned(),
-        kotlin_type: "String",
-        nullable: false,
-      },
-      Argument {
-        name: "value".to_owned(),
-        kotlin_type: "CommandArgument",
-        nullable: false,
-      },
-      Argument {
-        name: "file_name".to_owned(),
-        kotlin_type: "String",
-        nullable: true,
-      },
-    ]
-  );
+fn metadata_keeps_wire_ids_for_every_command_but_marks_platform_support() {
+  for (platform, settings_scope, supports_heap_profile) in [
+    (Platform::ANDROID, "file_name", true),
+    (Platform::APPLE, "suite_name", false),
+  ] {
+    let commands = builtin_commands(platform)
+      .into_iter()
+      .map(|command| (command.name.clone(), command))
+      .collect::<BTreeMap<_, _>>();
+    assert_eq!(commands["HEAP_PROFILE_TRACE"].value, 13);
+    assert_eq!(
+      commands["HEAP_PROFILE_TRACE"].supported,
+      supports_heap_profile
+    );
+    let arguments = &commands["USER_SETTINGS_SET"].arguments;
+    let names = arguments
+      .iter()
+      .map(|argument| argument.name.as_str())
+      .collect::<Vec<_>>();
+    assert_eq!(names, ["key", "value", settings_scope]);
+    assert_eq!(arguments[1].type_, Type::ANY);
+  }
 }
 
 #[test]
 fn kotlin_reads_match_nullability_and_type() {
-  let read = |kotlin_type, nullable| {
+  let read = |type_, optional| {
     kotlin_read(&Argument {
       name: "x".to_owned(),
-      kotlin_type,
-      nullable,
+      type_,
+      optional,
+      default: None,
     })
   };
-  assert_eq!(read("Long", false), r#"scope.argument<Long>("x")"#);
-  assert_eq!(read("Long", true), r#"scope.optionalArgument<Long>("x")"#);
-  assert_eq!(read("CommandArgument", true), r#"scope.arguments["x"]"#);
+  assert_eq!(read(Type::INT64, false), r#"scope.argument<Long>("x")"#);
   assert_eq!(
-    read("CommandArgument", false),
+    read(Type::INT64, true),
+    r#"scope.optionalArgument<Long>("x")"#
+  );
+  assert_eq!(read(Type::ANY, true), r#"scope.arguments["x"]"#);
+  assert_eq!(
+    read(Type::ANY, false),
     r#"scope.arguments["x"] ?: throw MissingCommandArgumentException("x")"#
   );
 }

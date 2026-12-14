@@ -8,6 +8,7 @@ version      = "1.0.0"
 
 [dependencies]
 ahash.workspace       = true
+anyhow.workspace      = true
 bd-bonjson            = { workspace = true }
 bd-client-common      = { workspace = true }
 bd-error-reporter     = { workspace = true }
@@ -23,6 +24,7 @@ platform_test_helpers = { path = "../../../../platform/test_helpers" }
 protobuf.workspace    = true
 swift_bridge          = { path = "../../../../platform/swift/source" }
 time.workspace        = true
+tokio.workspace       = true
 
 [features]
 cargo-clippy = []

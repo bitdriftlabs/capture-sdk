@@ -16,6 +16,7 @@ import com.nhaarman.mockitokotlin2.mock
 import com.nhaarman.mockitokotlin2.spy
 import com.nhaarman.mockitokotlin2.timeout
 import com.nhaarman.mockitokotlin2.verify
+import io.bitdrift.capture.commands.BuiltinCommandRequest
 import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.commands.CommandAttachment
 import io.bitdrift.capture.commands.CommandRegistry
@@ -264,6 +265,12 @@ class CaptureLoggerTest {
             loggerId: Long,
             key: String,
         ): Boolean = registered.removeAll { it.second == key }
+
+        override fun completeBuiltinRequest(
+            invocationId: Long,
+            fields: Array<Field>,
+            builtin: BuiltinCommandRequest,
+        ): Boolean = true
 
         override fun completeCommand(
             invocationId: Long,

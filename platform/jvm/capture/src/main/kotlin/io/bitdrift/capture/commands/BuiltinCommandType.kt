@@ -8,6 +8,8 @@
 // Generated from workflow_command.proto; do not edit.
 package io.bitdrift.capture.commands
 
+import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
+
 /**
  * The public name of a well-known Capture command, used to opt out of it with
  * [io.bitdrift.capture.Configuration.disabledBuiltinCommands]. Not every command is registered by
@@ -262,3 +264,204 @@ internal data class HeapProfileTraceArguments(
 internal data class SystemTraceArguments(
     val durationMs: Long,
 ) : BuiltinCommandArguments
+
+/**
+ * A deferred built-in operation. Creating a request does not execute it; return it using
+ * `success(builtin = request)` to delegate execution and the final result to the SDK.
+ * The built-in must be supported and installed on the device; disabling it at startup also
+ * disables these requests. It need not be enabled for standalone use in the Commands Repository.
+ * The parent fails if the built-in fails. Parent fields win on duplicate keys.
+ */
+class BuiltinCommandRequest internal constructor(
+    internal val commandType: Int,
+    internal val arguments: Map<String, CommandArgument> = emptyMap(),
+) {
+    override fun equals(other: Any?): Boolean =
+        other is BuiltinCommandRequest && commandType == other.commandType && arguments == other.arguments
+
+    override fun hashCode(): Int = 31 * commandType + arguments.hashCode()
+
+    @ExperimentalBitdriftApi
+    companion object {
+
+        /** Buffer dumps are only supported for direct commands, not workflows. */
+        fun dumpDeviceBuffer(): BuiltinCommandRequest =
+            BuiltinCommandRequest(BuiltinCommand.DUMP_DEVICE_BUFFER.wireValue)
+
+        fun takeScreenshot(): BuiltinCommandRequest =
+            BuiltinCommandRequest(BuiltinCommand.TAKE_SCREENSHOT.wireValue)
+
+        fun stackSamplingTrace(
+            durationMs: Long = 3000L,
+            frequencyHz: Long = 100L,
+            bufferSizeKb: Long = 2048L,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.STACK_SAMPLING_TRACE.wireValue,
+                buildMap {
+                    put("duration_ms", CommandArgument.Int64(durationMs))
+                    put("frequency_hz", CommandArgument.Int64(frequencyHz))
+                    put("buffer_size_kb", CommandArgument.Int64(bufferSizeKb))
+                },
+            )
+
+        fun userSettingsRemove(
+            key: String,
+            fileName: String? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.USER_SETTINGS_REMOVE.wireValue,
+                buildMap {
+                    put("key", CommandArgument.Text(key))
+                    fileName?.let { put("file_name", CommandArgument.Text(it)) }
+                },
+            )
+
+        fun userSettingsSet(
+            key: String,
+            value: String,
+            fileName: String? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.USER_SETTINGS_SET.wireValue,
+                buildMap {
+                    put("key", CommandArgument.Text(key))
+                    put("value", CommandArgument.Text(value))
+                    fileName?.let { put("file_name", CommandArgument.Text(it)) }
+                },
+            )
+
+        fun userSettingsSet(
+            key: String,
+            value: Boolean,
+            fileName: String? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.USER_SETTINGS_SET.wireValue,
+                buildMap {
+                    put("key", CommandArgument.Text(key))
+                    put("value", CommandArgument.Bool(value))
+                    fileName?.let { put("file_name", CommandArgument.Text(it)) }
+                },
+            )
+
+        fun userSettingsSet(
+            key: String,
+            value: Long,
+            fileName: String? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.USER_SETTINGS_SET.wireValue,
+                buildMap {
+                    put("key", CommandArgument.Text(key))
+                    put("value", CommandArgument.Int64(value))
+                    fileName?.let { put("file_name", CommandArgument.Text(it)) }
+                },
+            )
+
+        fun userSettingsSet(
+            key: String,
+            value: Double,
+            fileName: String? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.USER_SETTINGS_SET.wireValue,
+                buildMap {
+                    put("key", CommandArgument.Text(key))
+                    put("value", CommandArgument.Float64(value))
+                    fileName?.let { put("file_name", CommandArgument.Text(it)) }
+                },
+            )
+
+        fun userSettingsGet(
+            key: String,
+            fileName: String? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.USER_SETTINGS_GET.wireValue,
+                buildMap {
+                    put("key", CommandArgument.Text(key))
+                    fileName?.let { put("file_name", CommandArgument.Text(it)) }
+                },
+            )
+
+        fun userSettingsClear(
+            fileName: String? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.USER_SETTINGS_CLEAR.wireValue,
+                buildMap {
+                    fileName?.let { put("file_name", CommandArgument.Text(it)) }
+                },
+            )
+
+        fun fileList(
+            path: String? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.FILE_LIST.wireValue,
+                buildMap {
+                    path?.let { put("path", CommandArgument.Text(it)) }
+                },
+            )
+
+        fun fileSize(
+            path: String? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.FILE_SIZE.wireValue,
+                buildMap {
+                    path?.let { put("path", CommandArgument.Text(it)) }
+                },
+            )
+
+        fun fileClear(): BuiltinCommandRequest =
+            BuiltinCommandRequest(BuiltinCommand.FILE_CLEAR.wireValue)
+
+        fun fileDelete(
+            path: String,
+            recursive: Boolean? = null,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.FILE_DELETE.wireValue,
+                buildMap {
+                    put("path", CommandArgument.Text(path))
+                    recursive?.let { put("recursive", CommandArgument.Bool(it)) }
+                },
+            )
+
+        fun memoryDump(): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.MEMORY_DUMP.wireValue,
+                buildMap {
+                    put("include_heap", CommandArgument.Bool(true))
+                },
+            )
+
+        fun heapProfileTrace(
+            durationMs: Long = 5000L,
+            bufferSizeKb: Long = 8192L,
+            samplingIntervalBytes: Long = 65536L,
+            trackJavaAllocations: Boolean = true,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.HEAP_PROFILE_TRACE.wireValue,
+                buildMap {
+                    put("duration_ms", CommandArgument.Int64(durationMs))
+                    put("buffer_size_kb", CommandArgument.Int64(bufferSizeKb))
+                    put("sampling_interval_bytes", CommandArgument.Int64(samplingIntervalBytes))
+                    put("track_java_allocations", CommandArgument.Bool(trackJavaAllocations))
+                },
+            )
+
+        fun systemTrace(
+            durationMs: Long = 5000L,
+        ): BuiltinCommandRequest =
+            BuiltinCommandRequest(
+                BuiltinCommand.SYSTEM_TRACE.wireValue,
+                buildMap {
+                    put("duration_ms", CommandArgument.Int64(durationMs))
+                },
+            )
+    }
+}
