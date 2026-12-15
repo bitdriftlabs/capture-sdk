@@ -8,6 +8,7 @@
 package io.bitdrift.capture.events
 
 import androidx.test.core.app.ApplicationProvider
+import com.nhaarman.mockitokotlin2.doReturn
 import com.nhaarman.mockitokotlin2.mock
 import io.bitdrift.capture.CaptureJniLibrary
 import io.bitdrift.capture.CaptureTestJniLibrary
@@ -16,7 +17,10 @@ import io.bitdrift.capture.Mocks
 import io.bitdrift.capture.common.ErrorHandler
 import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.common.MainThreadHandler
+import io.bitdrift.capture.common.Runtime
+import io.bitdrift.capture.common.RuntimeFeature
 import io.bitdrift.capture.replay.SessionReplayConfiguration
+import org.junit.Assert
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,6 +48,15 @@ class SessionReplayTargetTest {
 
     init {
         CaptureJniLibrary.load()
+    }
+
+    @Test
+    fun internalLoggingFollowsTheRuntimeFlag() {
+        Assert.assertFalse(target.isInternalLoggingEnabled())
+
+        target.runtime = mock<Runtime> { on { isEnabled(RuntimeFeature.INTERNAL_LOGS) } doReturn true }
+
+        Assert.assertTrue(target.isInternalLoggingEnabled())
     }
 
     @Test

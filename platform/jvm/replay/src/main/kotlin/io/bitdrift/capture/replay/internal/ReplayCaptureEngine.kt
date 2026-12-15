@@ -35,6 +35,7 @@ internal class ReplayCaptureEngine(
     private val clock: IClock = DefaultClock.getInstance(),
 ) {
     fun captureScreen(skipReplayComposeViews: Boolean) {
+        SessionReplayController.L.refreshEnabled()
         mainThreadHandler.run {
             captureScreen(skipReplayComposeViews) { byteArray, screen, metrics ->
                 logger.onScreenCaptured(byteArray, screen, metrics)
@@ -62,7 +63,7 @@ internal class ReplayCaptureEngine(
                 val encodedScreen = replayEncoder.encode(screen)
                 replayCaptureMetrics.encodingTimeMs =
                     clock.elapsedRealtime() - startTime - replayCaptureMetrics.parseDuration.inWholeMilliseconds
-                SessionReplayController.L.d("Screen Captured: $replayCaptureMetrics")
+                SessionReplayController.L.d { "Screen Captured: $replayCaptureMetrics" }
                 completion(encodedScreen, screen, replayCaptureMetrics)
             }
         }

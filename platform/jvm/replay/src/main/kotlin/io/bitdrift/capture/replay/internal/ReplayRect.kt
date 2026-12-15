@@ -11,6 +11,9 @@ import io.bitdrift.capture.replay.ReplayType
 import java.io.OutputStream
 import kotlin.experimental.or
 
+// One byte for the type and at most two for each of x, y, width and height
+internal const val MAX_ENCODED_RECT_SIZE = 9
+
 /**
  * The core Bitdrift Replay data
  * @param type The type of the view
@@ -35,25 +38,45 @@ data class ReplayRect(
     }
 
     internal fun toByteArray(): ByteArray {
-        var currentIndex = 1
-        val array = ByteArray(9)
-        array[0] = type.typeValue.toByte()
-        for ((index, property) in arrayOf(x, y, width, height).withIndex()) {
-            if (property > 255 || property < 0) {
-                // The 4 most significant bits of the `type` (1st byte) is used as a mask
-                // indicating if [x, y, width, height] spans 2 bytes in this order.
-                // Meaning if the most significant bit is 1 then x takes two bytes, then y, etc
-                array[0] = array[0] or (1 shl (7 - index)).toByte()
+        val buffer = ByteArray(MAX_ENCODED_RECT_SIZE)
+        return buffer.copyOf(writeTo(buffer, 0))
+    }
 
-                // property written on 2 bytes
-                array[currentIndex] = (property shr 8 and 0xFF).toByte()
-                array[currentIndex + 1] = (property and 0xFF).toByte()
-                currentIndex += 1
-            } else {
-                array[currentIndex] = property.toByte()
-            }
-            currentIndex += 1
+    /**
+     * Encodes this object into [buffer] starting at [offset], where there must be room for
+     * [MAX_ENCODED_RECT_SIZE] bytes.
+     * @return the offset right after the last byte written
+     */
+    internal fun writeTo(
+        buffer: ByteArray,
+        offset: Int,
+    ): Int {
+        buffer[offset] = type.typeValue.toByte()
+        var end = writeProperty(buffer, offset, offset + 1, 0, x)
+        end = writeProperty(buffer, offset, end, 1, y)
+        end = writeProperty(buffer, offset, end, 2, width)
+        return writeProperty(buffer, offset, end, 3, height)
+    }
+
+    private fun writeProperty(
+        buffer: ByteArray,
+        typeOffset: Int,
+        offset: Int,
+        index: Int,
+        property: Int,
+    ): Int {
+        if (property > 255 || property < 0) {
+            // The 4 most significant bits of the `type` (1st byte) is used as a mask
+            // indicating if [x, y, width, height] spans 2 bytes in this order.
+            // Meaning if the most significant bit is 1 then x takes two bytes, then y, etc
+            buffer[typeOffset] = buffer[typeOffset] or (1 shl (7 - index)).toByte()
+
+            // property written on 2 bytes
+            buffer[offset] = (property shr 8 and 0xFF).toByte()
+            buffer[offset + 1] = (property and 0xFF).toByte()
+            return offset + 2
         }
-        return array.sliceArray(0 until currentIndex)
+        buffer[offset] = property.toByte()
+        return offset + 1
     }
 }

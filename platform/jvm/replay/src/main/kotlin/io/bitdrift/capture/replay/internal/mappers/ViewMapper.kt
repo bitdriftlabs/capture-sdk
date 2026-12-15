@@ -25,6 +25,9 @@ internal class ViewMapper(
     private val textMapper: TextMapper = TextMapper(),
     private val backgroundMapper: BackgroundMapper = BackgroundMapper(),
 ) {
+    // Reused across views: mapping only ever runs on the main thread.
+    private val location = IntArray(2)
+
     fun updateMetrics(
         node: ScannableView,
         replayCaptureMetrics: ReplayCaptureMetrics,
@@ -49,22 +52,29 @@ internal class ViewMapper(
     }
 
     /**
-     * Matches Android views and compose views to the corresponding Bitdrift Type.
+     * Matches Android views and compose views to the corresponding Bitdrift Type and appends the
+     * resulting rects onto [list].
      */
-    fun mapView(node: ScannableView): List<ReplayRect> =
+    fun mapView(
+        node: ScannableView,
+        list: MutableList<ReplayRect>,
+    ) {
         when (node) {
             is ScannableView.AndroidView -> {
-                node.view.viewToReplayRect()
+                node.view.viewToReplayRect(list)
             }
             is ScannableView.ComposeView -> {
-                listOf(node.replayRect)
+                list.add(node.replayRect)
             }
         }
+    }
 
-    private fun View.viewToReplayRect(): List<ReplayRect> {
-        val list = mutableListOf<ReplayRect>()
+    private fun View.viewToReplayRect(list: MutableList<ReplayRect>) {
         val resourceName =
-            if (isValidResId(this.id)) {
+            if (!SessionReplayController.L.isEnabled) {
+                // Only ever used in the messages below
+                ""
+            } else if (isValidResId(this.id)) {
                 try {
                     resources.getResourceEntryName(this.id)
                 } catch (ignore: Resources.NotFoundException) {
@@ -78,29 +88,31 @@ internal class ViewMapper(
 
         val className = this.javaClass.simpleName
         val type = viewTypeResolver.resolve(className, this)
+        this.getLocationOnScreen(location)
+        val x = location[0]
+        val y = location[1]
         if (type == null) {
             // Try to use generic mapper
-            list.addAll(buttonMapper.map(this))
-            list.addAll(textMapper.map(this))
-            list.addAll(backgroundMapper.map(this))
-            if (list.isEmpty()) {
-                SessionReplayController.L.v(
+            val sizeBefore = list.size
+            buttonMapper.map(this, x, y, list)
+            textMapper.map(this, x, y, list)
+            backgroundMapper.map(this, x, y, list)
+            val matched = list.size - sizeBefore
+            if (matched == 0) {
+                SessionReplayController.L.v {
                     "Ignoring Unknown view: $resourceName $className:" +
-                        " w=${this.width}, h=${this.height}",
-                )
+                        " w=${this.width}, h=${this.height}"
+                }
             } else {
-                SessionReplayController.L.v("Matched ${list.size} views with ButtonMapper and TextMapper and BackgroundMapper")
+                SessionReplayController.L.v { "Matched $matched views with ButtonMapper and TextMapper and BackgroundMapper" }
             }
         } else {
-            val out = IntArray(2)
-            this.getLocationOnScreen(out)
-            SessionReplayController.L.v(
+            SessionReplayController.L.v {
                 "Successfully mapped Android view=$className to=$type:" +
-                    " ${out[0]}, ${out[1]}, ${this.width}, ${this.height}",
-            )
-            list.add(ReplayRect(type, out[0], out[1], this.width, this.height))
+                    " $x, $y, ${this.width}, ${this.height}"
+            }
+            list.add(ReplayRect(type, x, y, this.width, this.height))
         }
-        return list
     }
 
     private fun isValidResId(resId: Int): Boolean {

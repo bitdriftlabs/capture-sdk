@@ -7,17 +7,14 @@
 
 package io.bitdrift.capture.replay.internal
 
-import java.io.ByteArrayOutputStream
-
-// Encode a screen capture to an output stream
+// Encode a screen capture to a byte array
 internal class ReplayEncoder {
     fun encode(scanResult: FilteredCapture): ByteArray {
-        val outputStream = ByteArrayOutputStream()
-        outputStream.use { output ->
-            for (view in scanResult) {
-                view.to(output)
-            }
+        val buffer = ByteArray(scanResult.size * MAX_ENCODED_RECT_SIZE)
+        var size = 0
+        for (view in scanResult) {
+            size = view.writeTo(buffer, size)
         }
-        return outputStream.toByteArray()
+        return buffer.copyOf(size)
     }
 }
