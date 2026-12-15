@@ -53,10 +53,7 @@ internal class DeviceStateListenerLogger(
 
     // PowerManager finds a listener by identity, so stop() has to hand back the very object that
     // start() registered. A function reference would be wrapped in a new listener at each call.
-    @get:RequiresApi(Build.VERSION_CODES.Q)
-    private val thermalStatusListener by lazy {
-        PowerManager.OnThermalStatusChangedListener(::logThermalStatusChanged)
-    }
+    private var thermalStatusListener: PowerManager.OnThermalStatusChangedListener? = null
 
     // keep a snapshot of the current configuration in a new instance since Android updates the same reference
     private var prevConfig: AtomicReference<Configuration> = AtomicReference(Configuration(context.resources.configuration))
@@ -75,7 +72,9 @@ internal class DeviceStateListenerLogger(
         context.registerComponentCallbacks(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            powerMonitor.powerManager?.addThermalStatusListener(executor, thermalStatusListener)
+            val listener = PowerManager.OnThermalStatusChangedListener(::logThermalStatusChanged)
+            powerMonitor.powerManager?.addThermalStatusListener(executor, listener)
+            thermalStatusListener = listener
         }
     }
 
@@ -88,7 +87,8 @@ internal class DeviceStateListenerLogger(
         context.unregisterComponentCallbacks(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            powerMonitor.powerManager?.removeThermalStatusListener(thermalStatusListener)
+            thermalStatusListener?.let { powerMonitor.powerManager?.removeThermalStatusListener(it) }
+            thermalStatusListener = null
         }
     }
 
