@@ -18,7 +18,7 @@ internal class ReplayDecorations(
     private val displayManager: DisplayManagers,
     private val windowManager: IWindowManager,
 ) {
-    fun addDecorations(filteredCapture: FilteredCapture): FilteredCapture {
+    fun addDecorations(filteredCapture: List<ReplayRect>): List<ReplayRect> {
         // Add screen size as the first element
         val bounds = displayManager.computeDisplayRect()
         SessionReplayController.L.d { "Display Screen size $bounds" }

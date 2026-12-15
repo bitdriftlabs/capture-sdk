@@ -29,7 +29,6 @@ import com.google.common.truth.Truth.assertWithMessage
 import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.ReplayPreviewClient
 import io.bitdrift.capture.replay.ReplayType
-import io.bitdrift.capture.replay.internal.FilteredCapture
 import io.bitdrift.capture.replay.internal.ReplayRect
 import org.junit.Before
 import org.junit.Rule
@@ -51,7 +50,7 @@ class ReplayModalOverlayReproTest {
     val composeRule = createComposeRule()
 
     private lateinit var replayClient: ReplayPreviewClient
-    private val replay: AtomicReference<Pair<FilteredCapture, ReplayCaptureMetrics>?> = AtomicReference(null)
+    private val replay: AtomicReference<Pair<List<ReplayRect>, ReplayCaptureMetrics>?> = AtomicReference(null)
     private lateinit var latch: CountDownLatch
 
     @Before
@@ -65,7 +64,7 @@ class ReplayModalOverlayReproTest {
             )
     }
 
-    private fun capture(): FilteredCapture {
+    private fun capture(): List<ReplayRect> {
         // Do not reassign `latch`: ReplayPreviewClient holds the instance created in setUp().
         replayClient.captureScreen()
         // Pump the main looper instead of blocking it; the capture runs there. Bounded because
@@ -80,7 +79,7 @@ class ReplayModalOverlayReproTest {
 
     private fun dump(
         label: String,
-        screen: FilteredCapture,
+        screen: List<ReplayRect>,
     ) {
         val sw = screen[0].width
         val sh = screen[0].height

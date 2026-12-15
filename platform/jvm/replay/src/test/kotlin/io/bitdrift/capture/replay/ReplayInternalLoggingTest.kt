@@ -17,7 +17,6 @@ import androidx.test.core.app.ApplicationProvider
 import io.bitdrift.capture.common.ErrorHandler
 import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.common.MainThreadHandler
-import io.bitdrift.capture.replay.internal.FilteredCapture
 import io.bitdrift.capture.replay.internal.ReplayRect
 import io.bitdrift.capture.replay.internal.ScannableView
 import io.bitdrift.capture.replay.internal.mappers.ViewMapper
@@ -42,13 +41,13 @@ class ReplayInternalLoggingTest {
         private val loggingEnabled: Boolean,
     ) : IReplayLogger {
         val messages = CopyOnWriteArrayList<String>()
-        val screens = CopyOnWriteArrayList<FilteredCapture>()
+        val screens = CopyOnWriteArrayList<List<ReplayRect>>()
 
         override fun isInternalLoggingEnabled(): Boolean = loggingEnabled
 
         override fun onScreenCaptured(
             encodedScreen: ByteArray,
-            screen: FilteredCapture,
+            screen: List<ReplayRect>,
             metrics: ReplayCaptureMetrics,
         ) {
             screens.add(screen)

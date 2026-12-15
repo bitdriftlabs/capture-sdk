@@ -28,6 +28,8 @@
 
 - `CommandResult` has a new experimental subtype, `CommandResult.Builtin`. When recompiling,
   Kotlin `when` expressions that only handle `Success` and `Error` need a `Builtin` or `else` branch.
+- Removed the `FilteredCapture` typealias. `IReplayLogger.onScreenCaptured` now declares its screen
+  parameter as `List<ReplayRect>`, which is the same type.
 
 **Fixed**
 

@@ -22,7 +22,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertWithMessage
 import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.ReplayType
-import io.bitdrift.capture.replay.internal.FilteredCapture
 import io.bitdrift.capture.replay.internal.ReplayRect
 import org.junit.After
 import org.junit.Before
@@ -61,9 +60,9 @@ class ReplayPlatformOverlayTest {
     }
 
     /** A fresh client each time: [ReplayPreviewClient] captures its latch by value. */
-    private fun capture(): FilteredCapture {
+    private fun capture(): List<ReplayRect> {
         val latch = CountDownLatch(1)
-        val holder = AtomicReference<Pair<FilteredCapture, ReplayCaptureMetrics>?>(null)
+        val holder = AtomicReference<Pair<List<ReplayRect>, ReplayCaptureMetrics>?>(null)
         val client =
             TestUtils.createReplayPreviewClient(
                 holder,
@@ -79,7 +78,7 @@ class ReplayPlatformOverlayTest {
         return holder.get()!!.first
     }
 
-    private fun occludingRects(screen: FilteredCapture): List<Int> {
+    private fun occludingRects(screen: List<ReplayRect>): List<Int> {
         val sw = screen[0].width
         val sh = screen[0].height
         return screen.withIndex()
@@ -87,7 +86,7 @@ class ReplayPlatformOverlayTest {
             .map { it.index }
     }
 
-    private fun dump(label: String, screen: FilteredCapture) {
+    private fun dump(label: String, screen: List<ReplayRect>) {
         Log.i(TAG, "===== $label : ${screen.size} rects")
         screen.forEachIndexed { i, r ->
             Log.i(TAG, "  [%2d] %-16s %d,%d %dx%d".format(i, r.type.toString(), r.x, r.y, r.width, r.height))
@@ -156,7 +155,7 @@ class ReplayPlatformOverlayTest {
         ).that(opaqueFullBleedAfterDecoration(translucent)).isEmpty()
     }
 
-    private fun opaqueFullBleedAfterDecoration(screen: FilteredCapture): List<ReplayRect> {
+    private fun opaqueFullBleedAfterDecoration(screen: List<ReplayRect>): List<ReplayRect> {
         val sw = screen[0].width
         val sh = screen[0].height
         return screen.drop(1).filter { it.type == ReplayType.View && it.width >= sw && it.height >= sh }

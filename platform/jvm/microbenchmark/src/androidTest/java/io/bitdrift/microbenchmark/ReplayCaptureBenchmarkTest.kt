@@ -38,7 +38,7 @@ import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.SessionReplayConfiguration
 import io.bitdrift.capture.replay.SessionReplayController
 import io.bitdrift.capture.replay.internal.DisplayManagers
-import io.bitdrift.capture.replay.internal.FilteredCapture
+import io.bitdrift.capture.replay.internal.ReplayRect
 import io.bitdrift.capture.replay.internal.ReplayCaptureEngine
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
@@ -156,7 +156,7 @@ class ReplayCaptureBenchmarkTest {
             object : IReplayLogger {
                 override fun onScreenCaptured(
                     encodedScreen: ByteArray,
-                    screen: FilteredCapture,
+                    screen: List<ReplayRect>,
                     metrics: ReplayCaptureMetrics,
                 ) {
                     capturedRects = screen.size
