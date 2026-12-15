@@ -54,9 +54,9 @@ internal object ComposeTreeParser {
         val layoutNodeMap = buildSemanticsIdToLayoutNodeMap(androidComposeView.root)
 
         val rootNode = semanticsOwner.unmergedRootSemanticsNode
-        SessionReplayController.L.d {
-            "Found Compose SemanticsNode root. Parsing Compose tree. Window offset: (${windowOffset[0]}, ${windowOffset[1]})"
-        }
+        SessionReplayController.L.d(
+            "Found Compose SemanticsNode root. Parsing Compose tree. Window offset: (${windowOffset[0]}, ${windowOffset[1]})",
+        )
         return rootNode.toScannableView(
             ComposeWindow(
                 offsetX = windowOffset[0],

@@ -61,28 +61,8 @@ class SessionReplayController(
     internal object L {
         internal var logger: IReplayLogger? = null
 
-        /**
-         * Whether verbose and debug messages are worth building. Asking the logger is not free, so
-         * this is refreshed once per screen capture instead of on every message.
-         */
-        @Volatile
-        internal var isEnabled = false
-            private set
-
-        fun refreshEnabled() {
-            isEnabled = logger?.isInternalLoggingEnabled() ?: false
-        }
-
-        inline fun v(message: () -> String) {
-            if (isEnabled) {
-                logger?.logVerboseInternal(message())
-            }
-        }
-
-        inline fun d(message: () -> String) {
-            if (isEnabled) {
-                logger?.logDebugInternal(message())
-            }
+        fun d(message: String) {
+            logger?.logDebugInternal(message)
         }
 
         fun e(

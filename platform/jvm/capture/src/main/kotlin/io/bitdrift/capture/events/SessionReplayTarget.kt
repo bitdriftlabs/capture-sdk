@@ -75,10 +75,6 @@ internal class SessionReplayTarget(
         )
     }
 
-    override fun isInternalLoggingEnabled(): Boolean =
-        runtime?.isEnabled(RuntimeFeature.INTERNAL_LOGS)
-            ?: RuntimeFeature.INTERNAL_LOGS.defaultValue
-
     override fun logVerboseInternal(message: String) {
         logger.logInternal(LogType.INTERNALSDK, LogLevel.TRACE) { message }
     }

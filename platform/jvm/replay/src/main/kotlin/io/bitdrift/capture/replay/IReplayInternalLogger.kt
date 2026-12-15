@@ -13,12 +13,6 @@ package io.bitdrift.capture.replay
  */
 interface IReplayInternalLogger {
     /**
-     * Whether verbose and debug messages are currently recorded. Asked once per screen capture, so
-     * that the messages of a capture are only built when something is going to read them.
-     */
-    fun isInternalLoggingEnabled(): Boolean = true
-
-    /**
      * Forwards a verbose message internally to the SDK
      */
     fun logVerboseInternal(message: String)

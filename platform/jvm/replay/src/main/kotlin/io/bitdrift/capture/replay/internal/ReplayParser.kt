@@ -34,7 +34,7 @@ internal class ReplayParser(
             ArrayDeque(
                 // reverse the list to get the required z-order (top to bottom)
                 windowManager.getAllRootViews().reversed().map {
-                    SessionReplayController.L.d { "Root view found and added to list: ${it.javaClass.simpleName}" }
+                    SessionReplayController.L.d("Root view found and added to list: ${it.javaClass.simpleName}")
                     ScannableView.AndroidView(it, skipReplayComposeViews)
                 },
             )
@@ -44,7 +44,6 @@ internal class ReplayParser(
             try {
                 viewMapper.updateMetrics(currentNode, replayCaptureMetrics)
                 if (!viewMapper.viewIsVisible(currentNode)) {
-                    SessionReplayController.L.v { "Ignoring not visible view: ${currentNode.displayName}" }
                     continue
                 }
                 viewMapper.mapView(currentNode, result)
