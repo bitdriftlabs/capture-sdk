@@ -1064,8 +1064,8 @@ sockets.on('connection', (socket) => {
           throw new Error('handshake required');
         const platform =
           request.requestType.value.staticDeviceMetadata.platform?.dataType;
-        if (platform?.case !== 'stringData' || platform.value !== 'android')
-          throw new Error('this demo configuration targets Android');
+        if (platform?.case !== 'stringData' || platform.value !== 'web')
+          throw new Error('this demo configuration targets Web');
         handshaken = true;
         activeSockets.add(socket);
         handshakes.set(socket, request.requestType.value);

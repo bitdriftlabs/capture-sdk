@@ -1,6 +1,5 @@
 import { create, toBinary } from '@bufbuild/protobuf';
-import { WebSocket } from 'ws';
-import { hostOs } from './mux-wire.mjs';
+import { createMuxSocket, hostOs } from './mux-wire.mjs';
 import {
   ClientApiProto as Api,
   MemoryLogStore,
@@ -54,7 +53,7 @@ const handshake = create(Api.HandshakeRequestSchema, {
   staticDeviceMetadata: {
     app_id: data('browser-demo'),
     app_version: data('1.0.0'),
-    platform: data('android'),
+    platform: data('web'),
     os: data(hostOs),
     sdk_version: data('0.0.0-web-preview'),
     config_version: data('41'),
@@ -77,7 +76,7 @@ function connection(onResponse, onSend) {
     url,
     apiKey,
     handshake,
-    createSocket: (address, protocols) => new WebSocket(address, protocols),
+    createSocket: createMuxSocket,
     onDiagnostic: (code, detail) => diagnostics.push({ code, detail }),
     onResponse: (response) => {
       if (response.responseType.case === 'handshake') ready.resolve();

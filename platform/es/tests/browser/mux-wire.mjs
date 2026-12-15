@@ -44,10 +44,15 @@ export function onMuxPayload(socket, onPayload, onError) {
   });
 }
 
-export function connectMux(url, apiKey) {
-  const socket = new WebSocket(url, muxProtocols(apiKey), {
+export function createMuxSocket(url, protocols) {
+  return new WebSocket(url, protocols, {
     maxPayload: maxMuxMessageBytes,
+    origin: process.env.BROWSER_ORIGIN ?? 'http://127.0.0.1:4175',
   });
+}
+
+export function connectMux(url, apiKey) {
+  const socket = createMuxSocket(url, muxProtocols(apiKey));
   return {
     socket,
     sendPayload: (payload) => writeMux(socket, payload),

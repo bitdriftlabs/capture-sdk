@@ -15,7 +15,6 @@ import { Error as ReportError } from './generated/issue-report/bitdrift-public/f
 import { Frame } from './generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/frame.js';
 import { FrameStatus } from './generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/frame-status.js';
 import { FrameType } from './generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/frame-type.js';
-import { Platform } from './generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/platform.js';
 import { Report } from './generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/report.js';
 import { ReportType } from './generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/report-type.js';
 import { SDKInfo } from './generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/sdkinfo.js';
@@ -152,8 +151,7 @@ export function buildIssueReport(
       (context.timestampMs % 1000) * 1_000_000,
     ),
   );
-  // Matches the Web preview's platform during MUX negotiation.
-  DeviceMetrics.addPlatform(builder, Platform.Android);
+  // Loop API uses the MUX handshake platform. The report schema has no Web value.
   const device = DeviceMetrics.endDeviceMetrics(builder);
   const sdk = SDKInfo.createSDKInfo(
     builder,

@@ -22,18 +22,18 @@ These six Chromium, Firefox, and WebKit cases cover two-tab attribution and a tw
 
 ## Actual local backend
 
-Run `just local-dev::universe` from a `monorepo` checkout that includes upstream [PR #846](https://github.com/bitdriftlabs/monorepo/pull/846), such as `capture-web` at `e8b7caa12`. If you previously ran the dedicated Web backend, use separate ClickHouse and Keeper volumes for upstream. Both backends have a migration numbered 30. The local checkout also uses a separate Valkey volume to keep the two sets of queues apart.
+Run `just local-dev::universe` from a monorepo checkout that includes [Web platform support](https://github.com/bitdriftlabs/monorepo/pull/1048) and [origin-bound Web SDK keys](https://github.com/bitdriftlabs/monorepo/pull/1051). Provision a Web SDK key that allows `http://127.0.0.1:4175`. See the [Loop API WebSocket documentation](https://github.com/bitdriftlabs/monorepo/blob/c41545520/loop-api/docs/mux-tracing.md#websocket-transport) for provisioning and origin requirements.
 
-The browser reports `platform=android` and `config_version=41` for workflow targeting. Its `os` metadata reflects the detected host OS, such as `macos` or `windows`. Deploy an **Android** workflow scoped to `browser-demo` and retain the returned workflow ID:
+The browser reports `platform=web` and `config_version=41` for workflow targeting. Its `os` metadata reflects the detected host OS, such as `macos` or `windows`. Deploy a **Web** workflow scoped to `browser-demo` and retain the returned workflow ID:
 
 ```sh
-just local-dev::bd workflow create ../capture-sdk/platform/es/tests/browser/backend-workflow.json --platform android --app-id browser-demo --deploy -ojson
+just local-dev::bd workflow create ../capture-sdk/platform/es/tests/browser/backend-workflow.json --platform web --app-id browser-demo --deploy -ojson
 ```
 
-In a separate terminal, source that monorepo checkout's `loop-api/.local/local-demo.env`. Run the demo from `platform/es`:
+Set `WEB_SDK_KEY` to the provisioned key and run the demo from `platform/es`.
 
 ```sh
-BROWSER_API_KEY="$LOGGER_API_KEY" \
+BROWSER_API_KEY="$WEB_SDK_KEY" \
 BROWSER_BACKEND_WS_URL=ws://127.0.0.1:8001/v1/mux/ws \
 NX_DAEMON=false NX_ISOLATE_PLUGINS=false npx nx run browser-demo:harness
 ```
@@ -43,7 +43,7 @@ Open `http://127.0.0.1:4175` and follow the same two-tab sequence. Query the rep
 ```sh
 just local-dev::bd timeline logs <sessionId> -ojson
 just local-dev::bd workflow captured-sessions <workflowId> --last 2h -ojson
-just local-dev::bd workflow charts <workflowId> --last 30m --platform android --app-id browser-demo -ojson
+just local-dev::bd workflow charts <workflowId> --last 30m --platform web --app-id browser-demo -ojson
 ```
 
 The backend demo's `/__received` only identifies backend mode. For the automated two-tab check, run from `platform/es` with the demo still running:
@@ -55,9 +55,9 @@ NX_DAEMON=false NX_ISOLATE_PLUGINS=false npx nx run browser-demo:backend-two-tab
 
 The probe defaults to the `monorepo` checkout beside the SDK repository. Set `BROWSER_MONOREPO_DIR` for a different checkout and `BROWSER_TEST_EDGE=1` to use installed Microsoft Edge.
 
-Expect distinct session IDs, both retained logs and the trigger in Timeline with original attribution, and the capture and charts under Android. The probe checks Timeline and the captured-session list. When finished, stop and delete the temporary workflow and stop the demo process.
+Expect distinct session IDs, both retained logs and the trigger in Timeline with original attribution, and the capture and charts under Web. The probe checks Timeline and the captured-session list. When finished, stop and delete the temporary workflow and stop the demo process.
 
-Android targeting still honors the app and capability version. Use generic workflows supported by the browser SDK. Workflows requiring a config version above 41 are ineligible, and the SDK can reject delivered configurations with unsupported native features. This PoC inherits upstream ingestion behavior for upload retries and structured fields.
+Web targeting honors the app and capability version. Use generic workflows supported by the browser SDK. Workflows requiring a config version above 41 are ineligible, and the SDK can reject delivered configurations with unsupported native features. This PoC inherits upstream ingestion behavior for upload retries and structured fields.
 
 ## Verified handoff and limits
 

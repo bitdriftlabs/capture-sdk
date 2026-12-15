@@ -42,6 +42,7 @@ sockets.on('connection', (client, request) => {
     .map((protocol) => protocol.trim());
   const upstream = new WebSocket(upstreamUrl, protocols, {
     maxPayload: maxMuxMessageBytes,
+    origin: request.headers.origin,
   });
   const queued = [];
   let queuedBytes = 0;
