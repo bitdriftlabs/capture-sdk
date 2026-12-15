@@ -40,6 +40,7 @@ internal class ReplayParser(
             )
         while (stack.isNotEmpty()) {
             val currentNode = stack.removeLast()
+            val rectsBeforeNode = result.size
             try {
                 viewMapper.updateMetrics(currentNode, replayCaptureMetrics)
                 if (!viewMapper.viewIsVisible(currentNode)) {
@@ -48,6 +49,8 @@ internal class ReplayParser(
                 }
                 viewMapper.mapView(currentNode, result)
             } catch (e: Throwable) {
+                // A view that fails to map contributes nothing, not the rects added before it failed
+                result.subList(rectsBeforeNode, result.size).clear()
                 val errorMsg = "Error parsing view, Skipping $currentNode and children"
                 SessionReplayController.L.e(e, errorMsg)
                 replayCaptureMetrics.exceptionCausingViewCount += 1

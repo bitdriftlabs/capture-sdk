@@ -55,13 +55,18 @@ internal class DeviceStateListenerLogger(
     // start() registered. A function reference would be wrapped in a new listener at each call.
     private var thermalStatusListener: PowerManager.OnThermalStatusChangedListener? = null
 
+    // Whether start() registered anything, which is what stop() has to undo. The runtime flag can
+    // change in between, so stop() cannot go by it.
+    private var isRegistered = false
+
     // keep a snapshot of the current configuration in a new instance since Android updates the same reference
     private var prevConfig: AtomicReference<Configuration> = AtomicReference(Configuration(context.resources.configuration))
 
     override fun start() {
-        if (!runtime.isEnabled(RuntimeFeature.DEVICE_STATE_EVENTS)) {
+        if (isRegistered || !runtime.isEnabled(RuntimeFeature.DEVICE_STATE_EVENTS)) {
             return
         }
+        isRegistered = true
 
         val filter = IntentFilter()
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED)
@@ -79,9 +84,10 @@ internal class DeviceStateListenerLogger(
     }
 
     override fun stop() {
-        if (!runtime.isEnabled(RuntimeFeature.DEVICE_STATE_EVENTS)) {
+        if (!isRegistered) {
             return
         }
+        isRegistered = false
 
         context.unregisterReceiver(this)
         context.unregisterComponentCallbacks(this)

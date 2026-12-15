@@ -15,6 +15,7 @@ import com.nhaarman.mockitokotlin2.doReturn
 import com.nhaarman.mockitokotlin2.mock
 import com.nhaarman.mockitokotlin2.verify
 import com.nhaarman.mockitokotlin2.verifyNoMoreInteractions
+import com.nhaarman.mockitokotlin2.whenever
 import io.bitdrift.capture.common.Runtime
 import io.bitdrift.capture.common.RuntimeFeature
 import io.bitdrift.capture.events.common.PowerMonitor
@@ -65,6 +66,30 @@ class DeviceStateListenerLoggerTest {
     @Config(sdk = [28])
     fun startAndStopLeaveThePowerManagerAloneBeforeAndroidQ() {
         listenerLogger.start()
+        listenerLogger.stop()
+
+        verifyNoMoreInteractions(powerManager)
+    }
+
+    // What stop() undoes is what start() registered, whatever the runtime says by then
+    @Test
+    @Config(sdk = [29])
+    fun stopRemovesTheThermalListenerEvenIfTheFeatureWasSwitchedOffSinceStart() {
+        listenerLogger.start()
+        whenever(runtime.isEnabled(RuntimeFeature.DEVICE_STATE_EVENTS)).thenReturn(false)
+
+        listenerLogger.stop()
+
+        verify(powerManager).removeThermalStatusListener(any())
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun stopDoesNothingWhenStartRegisteredNothing() {
+        whenever(runtime.isEnabled(RuntimeFeature.DEVICE_STATE_EVENTS)).thenReturn(false)
+        listenerLogger.start()
+        whenever(runtime.isEnabled(RuntimeFeature.DEVICE_STATE_EVENTS)).thenReturn(true)
+
         listenerLogger.stop()
 
         verifyNoMoreInteractions(powerManager)

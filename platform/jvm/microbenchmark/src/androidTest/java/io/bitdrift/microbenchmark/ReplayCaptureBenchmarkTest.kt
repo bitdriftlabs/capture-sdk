@@ -34,6 +34,7 @@ import io.bitdrift.capture.common.WindowManager
 import io.bitdrift.capture.events.SessionReplayTarget
 import io.bitdrift.capture.providers.session.SessionStrategy
 import io.bitdrift.capture.replay.IReplayLogger
+import io.bitdrift.capture.threading.CaptureDispatchers
 import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.SessionReplayConfiguration
 import io.bitdrift.capture.replay.SessionReplayController
@@ -104,6 +105,10 @@ class ReplayCaptureBenchmarkTest {
             // The logger's lifecycle callbacks are unregistered on the main thread, and the activity
             // closed by the test still has callbacks in flight. Both settle before the logger goes.
             instrumentation.waitForIdleSync()
+            // Those callbacks hand their logging to the background executor, so that has to drain too
+            CaptureDispatchers.CommonBackground.executorService
+                .submit {}
+                .get()
             CaptureJniLibrary.destroyLogger(it.loggerId)
         }
         Capture.Logger.resetShared()

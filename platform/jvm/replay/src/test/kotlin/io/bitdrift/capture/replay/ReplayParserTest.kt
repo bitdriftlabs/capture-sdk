@@ -12,6 +12,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.View
+import android.widget.Button
 import androidx.test.core.app.ApplicationProvider
 import io.bitdrift.capture.common.ErrorHandler
 import io.bitdrift.capture.common.IWindowManager
@@ -71,5 +72,33 @@ class ReplayParserTest {
             rects,
         )
         Assert.assertTrue(errors.isEmpty())
+    }
+
+    /** Maps to a button rect, then fails once the text mapper reads its text. */
+    private class ButtonWithUnreadableText(
+        context: Context,
+    ) : Button(context) {
+        var isTextUnreadable = false
+
+        override fun getText(): CharSequence {
+            check(!isTextUnreadable) { "text is unreadable" }
+            return super.getText()
+        }
+    }
+
+    // A capture held a list per view before, so a view that failed part way contributed nothing
+    @Test
+    fun aViewThatFailsPartWayThroughMappingContributesNoRects() {
+        val button =
+            ButtonWithUnreadableText(context).apply {
+                text = "label"
+                layout(0, 0, 100, 100)
+                isTextUnreadable = true
+            }
+
+        val rects = parse(opaqueView(100, 100), button)
+
+        Assert.assertEquals(listOf(ReplayRect(ReplayType.View, 0, 0, 100, 100)), rects)
+        Assert.assertEquals(1, errors.size)
     }
 }
