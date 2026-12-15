@@ -2513,8 +2513,7 @@ export class BrowserCapture {
           staticDeviceMetadata: {
             app_id: stringData(this.options.appId),
             app_version: stringData(this.options.appVersion ?? 'unknown'),
-            // The preview uses Android workflow targeting through the upstream mux.
-            platform: stringData('android'),
+            platform: stringData('web'),
             os: stringData(detectBrowserOs(window.navigator)),
             sdk_version: stringData(BROWSER_SDK_VERSION),
             _session_replay_enabled: stringData(

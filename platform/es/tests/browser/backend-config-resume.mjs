@@ -61,7 +61,7 @@ function connection(configurationVersionNonce, observeMs) {
                 staticDeviceMetadata: {
                   app_id: stringData('browser-demo'),
                   app_version: stringData('1.0.0'),
-                  platform: stringData('android'),
+                  platform: stringData('web'),
                   os: stringData(hostOs),
                   sdk_version: stringData('0.0.0-web-preview'),
                   config_version: stringData('41'),

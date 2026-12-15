@@ -152,7 +152,7 @@ function connect() {
               staticDeviceMetadata: {
                 app_id: data('browser-demo'),
                 app_version: data('1.0.0'),
-                platform: data('android'),
+                platform: data('web'),
                 os: data(hostOs),
                 sdk_version: data('0.0.0-web-preview'),
                 config_version: data('41'),

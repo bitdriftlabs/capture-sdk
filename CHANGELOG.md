@@ -20,6 +20,7 @@
 **Changed**
 
 - Direct command handlers can start on dispatch without waiting for a separate server acknowledgement.
+- Web preview: Report the Web platform and connect with origin-bound Web SDK keys.
 - Web preview: Start opted-in session replay automatically and honor the mobile runtime controls for periodic screen capture.
 
 **Fixed**

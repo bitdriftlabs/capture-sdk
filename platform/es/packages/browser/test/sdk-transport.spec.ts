@@ -22,6 +22,7 @@ import {
   WorkflowProto as W,
 } from '../src/index.js';
 import type { LogStore } from '../src/types.js';
+import { Platform } from '../src/generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/platform.js';
 import { Report } from '../src/generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/report.js';
 import { ReportType } from '../src/generated/issue-report/bitdrift-public/fbs/issue-reporting/v1/report-type.js';
 import {
@@ -568,7 +569,7 @@ describe('WF-01/BUF-05/NET-04/ID-02/ID-03/LOG-05 SDK transport integration', () 
     for (const [key, value] of Object.entries({
       app_id: options.appId,
       app_version: '2026.10',
-      platform: 'android',
+      platform: 'web',
       os: 'macos',
       sdk_version: BROWSER_SDK_VERSION,
       _session_replay_enabled: 'false',
@@ -1438,6 +1439,7 @@ it('queues a first-class issue, uploads its original session and stack, and retr
       new ByteBuffer(upload.value.contents),
     );
     expect(report.type()).toBe(ReportType.JavaScriptNonFatalError);
+    expect(report.deviceMetrics()?.platform()).toBe(Platform.Unknown);
     expect(report.appMetrics()?.appId()).toBe(options.appId);
     expect(report.errors(0)?.name()).toBe('TypeError');
     expect(report.errors(0)?.reason()).toBe('Can’t open product');
