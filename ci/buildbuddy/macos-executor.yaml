@@ -1,0 +1,2 @@
+executor:
+  local_cache_use_hardlinks: true
