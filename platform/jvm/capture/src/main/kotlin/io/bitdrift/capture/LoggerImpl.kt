@@ -810,11 +810,13 @@ internal class LoggerImpl(
     }
 
     /**
-     * Shuts down the native logger after stopping the OOTB field providers. Their platform callbacks
-     * pass [loggerId] to JNI, so they must stop before the logger is shut down and destroyed.
+     * Shuts down the native logger after stopping the event listeners and the OOTB field providers.
+     * Their platform callbacks pass [loggerId] to JNI, so they must stop before the logger is shut
+     * down and destroyed.
      */
     internal fun shutdown() {
         try {
+            eventsListenerTarget.stop()
             ootbFieldProviders.forEach { it.stop() }
         } finally {
             CaptureJniLibrary.shutdown(loggerId)

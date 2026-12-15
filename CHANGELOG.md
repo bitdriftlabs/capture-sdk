@@ -31,7 +31,8 @@
 
 **Fixed**
 
-- Nothing yet!
+- Fixed an `IllegalArgumentException` thrown when the SDK stops its platform event listeners on
+  Android 10 and above. It left the thermal status listener registered.
 
 ### iOS
 
