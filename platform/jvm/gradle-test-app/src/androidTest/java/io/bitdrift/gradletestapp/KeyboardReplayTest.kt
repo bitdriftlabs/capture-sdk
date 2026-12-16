@@ -8,6 +8,7 @@
 package io.bitdrift.gradletestapp
 
 import android.os.Build
+import android.view.Gravity
 import android.view.WindowManager
 import android.widget.EditText
 import androidx.activity.ComponentActivity
@@ -132,6 +133,35 @@ class KeyboardReplayTest {
 
             setKeyboardVisible(activity, input, visible = false)
             assertThat(captureFrame()).isEqualTo(withoutKeyboard)
+        }
+    }
+
+    /** Panning moves the window's views up, but the keyboard stays at the bottom of the screen. */
+    @Test
+    fun theKeyboardStaysAtTheBottomWhenTheWindowPans() {
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            lateinit var activity: ComponentActivity
+            lateinit var input: EditText
+            scenario.onActivity {
+                activity = it
+                it.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
+                input = EditText(it).apply { gravity = Gravity.BOTTOM }
+                it.setContentView(input)
+                input.requestFocus()
+            }
+            instrumentation.waitForIdleSync()
+
+            setKeyboardVisible(activity, input, visible = true)
+            waitUntil("the window pans") {
+                val location = IntArray(2)
+                instrumentation.runOnMainSync { activity.window.decorView.getLocationOnScreen(location) }
+                location[1] < 0
+            }
+
+            val frame = captureFrame()
+            val keyboard = frame.last()
+            assertThat(keyboard.type).isEqualTo(ReplayType.Keyboard)
+            assertThat(keyboard.y + keyboard.height).isEqualTo(frame.first().height)
         }
     }
 }
