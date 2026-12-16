@@ -43,11 +43,14 @@ bitdrift_kt_android_local_test(
         ":lib",
     ],
     robolectric_sdks = [24],
-    # Three small test classes: one shard is enough.
+    # A few small test classes: one shard is enough.
     shard_count = 1,
     deps = [
         artifact("junit:junit"),
         artifact("org.robolectric:robolectric"),
         artifact("androidx.test:core"),
+        artifact("org.mockito:mockito-core"),
+        artifact("org.mockito:mockito-inline"),
+        artifact("com.nhaarman.mockitokotlin2:mockito-kotlin"),
     ],
 )

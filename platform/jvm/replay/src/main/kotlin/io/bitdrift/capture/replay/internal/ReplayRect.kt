@@ -29,6 +29,9 @@ data class ReplayRect(
     val width: Int,
     val height: Int,
 ) {
+    /** This rect with its position measured from the top left corner of [origin]. */
+    internal fun relativeTo(origin: ReplayRect): ReplayRect = copy(x = x - origin.x, y = y - origin.y)
+
     /**
      * Encodes this object to an OutputStream while reducing the number of bytes used by each Integer.
      * When the integer is smaller than 255 it is encoded on 1 byte, 2 otherwise.

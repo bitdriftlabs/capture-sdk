@@ -68,11 +68,14 @@ internal class ReplayParser(
         val imeType = WindowInsetsCompat.Type.ime()
         if (!windowInsets.isVisible(imeType)) return
         val insets = windowInsets.getInsets(imeType)
+        // Screen coordinates, like every other rect: the window may not start at the screen's origin
+        val location = IntArray(2)
+        rootView.getLocationOnScreen(location)
         val imeBounds =
             ReplayRect(
                 type = ReplayType.Keyboard,
-                x = rootView.left,
-                y = rootView.bottom - insets.bottom,
+                x = location[0],
+                y = location[1] + rootView.height - insets.bottom,
                 width = rootView.width,
                 height = insets.bottom,
             )
