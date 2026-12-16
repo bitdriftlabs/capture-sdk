@@ -18,7 +18,10 @@ export interface Recording {
   stop(): void;
 }
 
+export type ReplayEmitter = (log: {
+  timestamp: number;
+  fields: Fields;
+}) => void;
+
 /** Recorders can emit their own replay events or supply frames on the SDK timer. */
-export type ReplayRecorder = (
-  emit: (log: { timestamp: number; fields: Fields }) => void,
-) => Recording;
+export type ReplayRecorder = (emit: ReplayEmitter) => Recording;

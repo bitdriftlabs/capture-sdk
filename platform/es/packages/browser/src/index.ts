@@ -69,6 +69,7 @@ import { buildIssueReport, type IssueLocation } from './issue-report.js';
 import {
   REPLAY_FRAME_BUDGET_MS,
   type Recording,
+  type ReplayEmitter,
   type ReplayRecorder,
 } from './session-replay.js';
 import type {
@@ -541,7 +542,7 @@ export class BrowserCapture {
   };
   private replayBackoffUntil = 0;
   private replayRecorder?: ReplayRecorder;
-  private activeRecording?: Recording;
+  private activeRecording?: Recording & { emit: ReplayEmitter };
   private lastLogOrder = 0;
   private generatedSinceYield = 0;
   private hasWorkflowConfiguration = false;
@@ -637,7 +638,9 @@ export class BrowserCapture {
       (current, previous) => {
         if (capture?.closed) return;
         capture?.commands.cancelAll('session_changed');
-        if (capture?.replayRecorder) {
+        // Reading sessionId during recorder startup can itself expire the session.
+        // Only restart an existing recording, or the outer startup would leak one.
+        if (capture?.activeRecording) {
           capture.stopReplay();
           capture.syncReplay();
         }
@@ -2976,8 +2979,8 @@ export class BrowserCapture {
     return () => {
       if (!registered || this.replayRecorder !== start) return;
       registered = false;
-      this.stopReplay();
       this.replayRecorder = undefined;
+      this.stopReplay();
     };
   }
 
@@ -3000,7 +3003,7 @@ export class BrowserCapture {
         this.session;
       let active = true;
       try {
-        const recording = this.replayRecorder(({ timestamp, fields }) => {
+        const emit: ReplayEmitter = ({ timestamp, fields }) => {
           if (!active || !Number.isFinite(timestamp)) return;
           void this.enqueueLog(
             'info',
@@ -3013,8 +3016,10 @@ export class BrowserCapture {
             undefined,
             { sessionId, tabId, parentSessionId, previousSessionId },
           );
-        });
+        };
+        const recording = this.replayRecorder(emit);
         this.activeRecording = {
+          emit,
           captureFrame: recording.captureFrame?.bind(recording),
           flush: recording.flush?.bind(recording),
           takeSnapshot: recording.takeSnapshot?.bind(recording),
@@ -3073,6 +3078,10 @@ export class BrowserCapture {
       timer.initialPending = false;
       if (this.replayTimer !== timer || document.hidden || availableMs <= 0)
         return;
+      // Expiry schedules a fresh initial frame. Rechecking that initial frame
+      // could rotate forever when the idle delay exceeds the session timeout.
+      if (!initial) this.session.rotateIfExpired();
+      if (this.replayTimer !== timer) return;
       this.recordReplayFrame(Math.min(availableMs, REPLAY_FRAME_BUDGET_MS));
     };
     if (
@@ -3104,15 +3113,13 @@ export class BrowserCapture {
       if (duration >= REPLAY_FRAME_BUDGET_MS * 2)
         this.replayBackoffUntil = performance.now() + 10_000;
       if (!frame?.length) return;
-      void this.enqueueLog(
-        'info',
-        'Screen captured',
-        {
+      recording.emit({
+        timestamp: Date.now(),
+        fields: {
           screen: base64Encode(frame),
           _duration_ms: String(Math.round(duration)),
         },
-        LogType.REPLAY,
-      );
+      });
     } catch (error) {
       this.options.onDiagnostic?.(
         'session_replay_capture_failed',

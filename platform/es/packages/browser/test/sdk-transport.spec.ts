@@ -1600,6 +1600,82 @@ it('records an initial wireframe and another every three seconds while the page 
   }
 });
 
+it('starts and stops one replay recorder when registration expires an idle session', async () => {
+  installReplayBrowserGlobals();
+  const sdk = await initialize({
+    appId: crypto.randomUUID(),
+    endpoint: 'https://example.test',
+    apiKey: 'test',
+    sessionReplay: true,
+    inactivityTimeoutMs: 60_000,
+  });
+  const clock = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 90_000);
+  const stop = jest.fn();
+  const start = jest.fn(() => ({ stop }));
+  try {
+    const detach = sdk.registerReplayRecorder(start);
+    detach();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledTimes(1);
+  } finally {
+    clock.mockRestore();
+    await sdk.shutdown();
+  }
+});
+
+it('replaces an expired recorder before requesting its next scheduled frame', async () => {
+  installReplayBrowserGlobals();
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+  const sdk = await initialize({
+    appId: crypto.randomUUID(),
+    endpoint: 'https://example.test',
+    apiKey: 'test',
+    sessionReplay: true,
+    inactivityTimeoutMs: 2_000,
+  });
+  try {
+    const start = jest.fn(() => ({ captureFrame: jest.fn(), stop: jest.fn() }));
+    const detach = sdk.registerReplayRecorder(start);
+    jest.advanceTimersByTime(3_001);
+    expect(start).toHaveBeenCalledTimes(2);
+    const [first, second] = start.mock.results.map(({ value }) => value);
+    expect(first.stop).toHaveBeenCalledTimes(1);
+    expect(first.captureFrame).toHaveBeenCalledTimes(1);
+    expect(second.captureFrame).toHaveBeenCalledTimes(1);
+    detach();
+    expect(second.stop).toHaveBeenCalledTimes(1);
+  } finally {
+    await sdk.shutdown();
+    jest.useRealTimers();
+  }
+});
+
+it('attributes a queued replay frame to the session in which it was captured', async () => {
+  installReplayBrowserGlobals();
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
+  const sdk = await initialize({
+    appId: crypto.randomUUID(),
+    endpoint: 'https://example.test',
+    apiKey: 'test',
+    sessionReplay: true,
+  });
+  try {
+    const original = sdk.sessionId;
+    const detach = sdk.registerReplayRecorder(() => ({
+      stop() {},
+      captureFrame: () => new Uint8Array([42]),
+    }));
+    jest.advanceTimersByTime(0);
+    detach();
+    sdk.startNewSession();
+    const logs = await sdk.readCapture(await sdk.capture());
+    expect(logs.map((log) => log.sessionId)).toEqual([original]);
+  } finally {
+    await sdk.shutdown();
+    jest.useRealTimers();
+  }
+});
+
 it('routes custom replay through REPLAY logs and restarts with a new session or document', async () => {
   const { listeners } = installReplayBrowserGlobals();
   const sdk = await initialize({
