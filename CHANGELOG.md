@@ -35,6 +35,8 @@
 
 - Fixed an `IllegalArgumentException` thrown when the SDK stops its platform event listeners on
   Android 10 and above. It left the thermal status listener registered.
+- Session replay now captures a new frame when the keyboard is shown or hidden and nothing else
+  on screen changes. The keyboard is also read on the main thread, with the rest of the screen.
 
 ### iOS
 

@@ -12,9 +12,12 @@ package io.bitdrift.capture.replay.internal
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.AndroidComposeView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import io.bitdrift.capture.common.ErrorHandler
 import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.replay.ReplayCaptureMetrics
+import io.bitdrift.capture.replay.ReplayType
 import io.bitdrift.capture.replay.SessionReplayConfiguration
 import io.bitdrift.capture.replay.SessionReplayController
 import io.bitdrift.capture.replay.internal.compose.ComposeTreeParser
@@ -44,11 +47,37 @@ internal class ReplayParser(
         skipReplayComposeViews: Boolean,
     ): MutableList<ReplayRect> {
         val result = mutableListOf<ReplayRect>()
-        for (rootView in windowManager.getAllRootViews()) {
+        val rootViews = windowManager.getAllRootViews()
+        for (rootView in rootViews) {
             SessionReplayController.L.d("Root view found and added to list: ${rootView.javaClass.simpleName}")
             walk(rootView, skipReplayComposeViews, replayCaptureMetrics, result)
         }
+        // Keyboards go after every window's views: they draw on top of all of them
+        for (rootView in rootViews) {
+            addKeyboard(rootView, result)
+        }
         return result
+    }
+
+    /** Appends a rect for the keyboard when it is showing over [rootView]'s window. */
+    private fun addKeyboard(
+        rootView: View,
+        result: MutableList<ReplayRect>,
+    ) {
+        val windowInsets = ViewCompat.getRootWindowInsets(rootView) ?: return
+        val imeType = WindowInsetsCompat.Type.ime()
+        if (!windowInsets.isVisible(imeType)) return
+        val insets = windowInsets.getInsets(imeType)
+        val imeBounds =
+            ReplayRect(
+                type = ReplayType.Keyboard,
+                x = rootView.left,
+                y = rootView.bottom - insets.bottom,
+                width = rootView.width,
+                height = insets.bottom,
+            )
+        SessionReplayController.L.d("Keyboard IME size $imeBounds")
+        result.add(imeBounds)
     }
 
     /**
