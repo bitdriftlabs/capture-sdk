@@ -24,22 +24,35 @@ class WindowCoordinatesTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val letterboxed = ReplayRect(ReplayType.View, 704, 0, 1152, 1600)
 
-    /** A root view that is not attached reports 0,0 as its window's origin. */
-    private fun rootAtOrigin(
-        width: Int,
-        height: Int,
-    ) = View(context).apply { layout(0, 0, width, height) }
+    private fun windowAt(
+        x: Int,
+        y: Int,
+    ) = object : View(context) {
+        override fun getLocationOnScreen(outLocation: IntArray) {
+            outLocation[0] = x
+            outLocation[1] = y
+        }
+    }
 
     @Test
-    fun boundsStartAtTheOriginWhenTheWindowThatFillsThemDoes() {
-        val bounds = letterboxed.inViewCoordinates { listOf(rootAtOrigin(1152, 1600)) }
+    fun boundsStartAtTheOriginWhenViewBoundsAreSandboxed() {
+        val bounds = letterboxed.inViewCoordinates { listOf(windowAt(0, 0), windowAt(115, 600)) }
 
         Assert.assertEquals(letterboxed.copy(x = 0), bounds)
     }
 
+    // Two windows of the app in split screen: the other one may be the one at the origin
     @Test
-    fun aSmallerWindowAtTheOriginDoesNotMoveTheBounds() {
-        val bounds = letterboxed.inViewCoordinates { listOf(rootAtOrigin(100, 100)) }
+    fun anotherWindowAtTheOriginDoesNotMoveTheBounds() {
+        val bounds = letterboxed.inViewCoordinates { listOf(windowAt(0, 0), windowAt(704, 0)) }
+
+        Assert.assertEquals(letterboxed, bounds)
+    }
+
+    // Android moves a freeform window up for the keyboard without updating its bounds
+    @Test
+    fun aWindowMovedAwayFromItsBoundsDoesNotMoveTheBounds() {
+        val bounds = letterboxed.inViewCoordinates { listOf(windowAt(704, -73)) }
 
         Assert.assertEquals(letterboxed, bounds)
     }
