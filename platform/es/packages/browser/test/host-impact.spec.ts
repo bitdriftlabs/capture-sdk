@@ -17,7 +17,10 @@ import { BufferRouter } from '../src/buffer-config.js';
 import { RegexWorker, regexTest } from '../src/browser-regex.js';
 import type { ApiRequest } from '../src/generated/bitdrift_public/protobuf/client/v1/api_pb.js';
 import { BufferConfigListSchema } from '../src/generated/bitdrift_public/protobuf/config/v1/config_pb.js';
-import { captureReplayFrame } from '../src/session-replay.js';
+import {
+  captureReplayFrame,
+  startWireframeReplay,
+} from '../../../examples/browser/wireframe.js';
 import { CaptureUploader } from '../src/upload.js';
 import type { BrowserLog, Fields, LogStore } from '../src/types.js';
 import type { TabSession } from '../src/session.js';
@@ -445,6 +448,7 @@ test('defers the initial replay and stops requesting layout when the frame budge
   });
   const sdk = await initialize({ ...options(), sessionReplay: true });
   try {
+    sdk.registerReplayRecorder(startWireframeReplay);
     expect(style).not.toHaveBeenCalled();
     jest.advanceTimersByTime(0);
     expect(style).toHaveBeenCalledTimes(3);
@@ -1092,12 +1096,15 @@ test('measures visible children before spending the replay budget on a wide sibl
     };
   });
   try {
-    const frame = captureReplayFrame({
-      document: { body },
-      getComputedStyle: style,
-      innerWidth: 320,
-      innerHeight: 180,
-    } as unknown as Window);
+    const frame = captureReplayFrame(
+      {
+        document: { body },
+        getComputedStyle: style,
+        innerWidth: 320,
+        innerHeight: 180,
+      } as unknown as Window,
+      8,
+    );
     expect(style).toHaveBeenCalledTimes(4);
     expect(frame?.[18]).toBe(0xf1);
     expect(frame?.[27]).toBe(0xf1);
@@ -1106,53 +1113,65 @@ test('measures visible children before spending the replay budget on a wide sibl
   }
 });
 
-test('backs off periodic replay after a single layout read overruns the frame budget', async () => {
-  const { page, viewport } = installPage();
+test('backs off periodic replay when a recorder overruns its budget', async () => {
+  installPage();
   jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] });
-  const style = jest.fn(() => ({
-    display: 'block',
-    opacity: '1',
-    visibility: 'visible',
-    zIndex: '0',
-    backgroundColor: 'transparent',
-  }));
   let clock = 0;
   const timer = jest.spyOn(performance, 'now').mockImplementation(() => clock);
-  Object.assign(viewport, {
-    body: {
-      tagName: 'DIV',
-      children: [],
-      getAttribute: () => null,
-      hasAttribute: () => false,
-      getBoundingClientRect: () => {
-        clock += 20;
-        return { left: 0, top: 0, right: 10, bottom: 10 };
-      },
-    },
-  });
-  Object.assign(page, {
-    document: viewport,
-    innerWidth: 320,
-    innerHeight: 180,
-    getComputedStyle: style,
+  const captureFrame = jest.fn(() => {
+    clock += 20;
+    return undefined;
   });
   const sdk = await initialize({
     ...options(),
     sessionReplay: { intervalMs: 1000 },
   });
   try {
+    sdk.registerReplayRecorder(() => ({ captureFrame, stop: jest.fn() }));
     jest.advanceTimersByTime(0);
-    expect(style).toHaveBeenCalledTimes(1);
+    expect(captureFrame).toHaveBeenCalledWith(8);
     clock += 1000;
     jest.advanceTimersByTime(1000);
-    expect(style).toHaveBeenCalledTimes(1);
+    expect(captureFrame).toHaveBeenCalledTimes(1);
     clock += 9001;
     jest.advanceTimersByTime(1000);
-    expect(style).toHaveBeenCalledTimes(2);
+    expect(captureFrame).toHaveBeenCalledTimes(2);
+    expect(await sdk.readCapture(await sdk.capture())).toHaveLength(0);
   } finally {
     await sdk.shutdown();
     timer.mockRestore();
     jest.useRealTimers();
+  }
+});
+
+test('only schedules idle work for a registered frame recorder and cancels it on detach', async () => {
+  const { page } = installPage();
+  const request = jest.fn((_callback: IdleRequestCallback) => 42);
+  const cancel = jest.fn();
+  Object.assign(page, {
+    requestIdleCallback: request,
+    cancelIdleCallback: cancel,
+  });
+  const sdk = await initialize({ ...options(), sessionReplay: true });
+  try {
+    expect(request).not.toHaveBeenCalled();
+    const stopStream = sdk.registerReplayRecorder(() => ({ stop: jest.fn() }));
+    expect(request).not.toHaveBeenCalled();
+    stopStream();
+    const captureFrame = jest.fn(() => undefined);
+    const start = () => ({ captureFrame, stop: jest.fn() });
+    const detach = sdk.registerReplayRecorder(start);
+    expect(request).toHaveBeenCalledTimes(1);
+    detach();
+    expect(cancel).toHaveBeenCalledWith(42);
+    const deadline = { didTimeout: false, timeRemaining: () => 3 };
+    sdk.registerReplayRecorder(start);
+    request.mock.calls[0][0](deadline);
+    expect(captureFrame).not.toHaveBeenCalled();
+    request.mock.calls[1][0](deadline);
+    expect(captureFrame).toHaveBeenCalledWith(3);
+  } finally {
+    await sdk.shutdown();
   }
 });
 

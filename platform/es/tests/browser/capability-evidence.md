@@ -519,25 +519,25 @@ SDK Jest verifies intent, ACK, and retry across reload; test-shop staging Issues
 
 [Capability definition](../../../../docs/sdk-coverage.md#replay-01)
 
-Browser `platform/es/packages/browser/src/session-replay.ts`
+[SDK scheduling and replay logging](../../packages/browser/src/index.ts)
 
-SDK Jest verifies exact binary output and recorder suspension on pagehide; staging Timeline returned two binary frames from a Chromium test-shop catalog-to-product capture
+[sdk-transport.spec.ts](../../packages/browser/test/sdk-transport.spec.ts) verifies registration, exact binary output, runtime cadence, page suspension and event-driven recording. [host-impact.spec.ts](../../packages/browser/test/host-impact.spec.ts) checks idle scheduling, cancellation and backoff.
 
 ### REPLAY-02
 
 [Capability definition](../../../../docs/sdk-coverage.md#replay-02)
 
-Browser `session-replay.ts`
+[Example wireframe recorder](../../examples/browser/wireframe.ts)
 
-SDK Jest verifies opted-out elements are omitted
+[sdk-transport.spec.ts](../../packages/browser/test/sdk-transport.spec.ts) checks that the example omits blocked elements. Other recorders must implement their own masking.
 
 ### REPLAY-04
 
 [Capability definition](../../../../docs/sdk-coverage.md#replay-04)
 
-Browser `session-replay.ts`
+[Example wireframe recorder](../../examples/browser/wireframe.ts)
 
-SDK Jest verifies viewport and control encoding; detailed browser rendering is deferred
+[sdk-transport.spec.ts](../../packages/browser/test/sdk-transport.spec.ts) verifies viewport and control encoding for the example recorder.
 
 ### DEV-01
 

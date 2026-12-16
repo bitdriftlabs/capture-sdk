@@ -86,8 +86,8 @@ export interface BrowserOptions {
     buildId?: string;
     captureUnhandledErrors?: boolean;
   };
-  /** Opt in to periodic wireframe snapshots of visible pages. */
-  sessionReplay?: boolean | { intervalMs?: number };
+  /** Enable a registered replay recorder. intervalMs controls SDK-scheduled frames. */
+  sessionReplay?: boolean | 'custom' | { intervalMs?: number };
   endpoint: string;
   /** Override the device-code URL, for example with a same-origin proxy. */
   deviceCodeUrl?: string;

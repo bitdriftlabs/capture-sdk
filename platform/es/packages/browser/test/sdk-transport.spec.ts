@@ -11,9 +11,11 @@
  */
 import 'fake-indexeddb/auto';
 import { ByteBuffer } from 'flatbuffers';
+import { startWireframeReplay } from '../../../examples/browser/wireframe.js';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import {
   BROWSER_SDK_VERSION,
+  type ReplayRecorder,
   ClientApiProto as Api,
   encodeCaptureUpload,
   initialize,
@@ -1498,6 +1500,7 @@ function installReplayBrowserGlobals() {
   };
   const blocked = {
     ...child,
+    getBoundingClientRect: () => ({ left: 1, top: 1, right: 9, bottom: 9 }),
     hasAttribute: (name: string) => name === 'data-bitdrift-replay-block',
   };
   const body = { ...child, tagName: 'BODY', children: [child, blocked] };
@@ -1526,7 +1529,13 @@ it('records an initial wireframe and another every three seconds while the page 
     apiKey: 'test-key',
     sessionReplay: true,
   });
+  const readLayout = jest.spyOn(window, 'getComputedStyle');
   try {
+    jest.advanceTimersByTime(6_000);
+    expect(readLayout).not.toHaveBeenCalled();
+    expect(await sdk.readCapture(await sdk.capture())).toHaveLength(0);
+
+    const unregister = sdk.registerReplayRecorder(startWireframeReplay);
     jest.advanceTimersByTime(0);
     const batch = await sdk.capture();
     const logs = await sdk.readCapture(batch);
@@ -1579,14 +1588,98 @@ it('records an initial wireframe and another every three seconds while the page 
     expect(await countFrames()).toBe(4);
     jest.advanceTimersByTime(3_000);
     expect(await countFrames()).toBe(5);
+    unregister();
+    readLayout.mockClear();
+    jest.advanceTimersByTime(6_000);
+    expect(await countFrames()).toBe(5);
+    expect(readLayout).not.toHaveBeenCalled();
   } finally {
+    readLayout.mockRestore();
     await sdk.shutdown();
     jest.useRealTimers();
   }
 });
 
+it('routes custom replay through REPLAY logs and restarts with a new session or document', async () => {
+  const { listeners } = installReplayBrowserGlobals();
+  const sdk = await initialize({
+    appId: crypto.randomUUID(),
+    endpoint: 'https://example.test',
+    apiKey: 'test-key',
+    sessionReplay: 'custom',
+  });
+  const timestamp = Date.now() - 100;
+  const stop = jest.fn();
+  const snapshot = 'a'.repeat(132 * 1024);
+  const flush = jest.fn();
+  const takeSnapshot = jest.fn(() => {
+    late({ timestamp: Date.now(), fields: { rrweb: snapshot } });
+  });
+  let late: Parameters<ReplayRecorder>[0];
+  const start = jest.fn((emit: Parameters<ReplayRecorder>[0]) => {
+    late = emit;
+    emit({ timestamp, fields: { rrweb: 'W10=' } });
+    return {
+      flush,
+      takeSnapshot,
+      stop: () => {
+        stop();
+        emit({ timestamp, fields: { rrweb: 'final' } });
+      },
+    };
+  });
+  try {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(await sdk.readCapture(await sdk.capture())).toHaveLength(0);
+    const unregister = sdk.registerReplayRecorder(start);
+    const first = sdk.sessionId;
+    const batch = await sdk.capture();
+    expect(takeSnapshot).toHaveBeenCalledTimes(1);
+    expect(flush).toHaveBeenCalledTimes(2);
+    const logs = await sdk.readCapture(batch);
+    expect(logs).toHaveLength(2);
+    expect(logs[1].fields.rrweb).toBe(snapshot);
+    expect(logs[0]).toMatchObject({
+      sessionId: first,
+      timestampMs: timestamp,
+      fields: { rrweb: 'W10=' },
+    });
+    const request = encodeCaptureUpload(batch, logs, 'unit-test').requestType;
+    if (request.case !== 'logUpload') throw new Error('missing replay log');
+    const log = fromBinary(LogSchema, request.value.protoLogs[0]);
+    expect(log.logType).toBe(LogType.REPLAY);
+    expect(log.fields.find((f) => f.key === 'rrweb')?.value?.dataType).toEqual({
+      case: 'stringData',
+      value: 'W10=',
+    });
+    expect(log.fields.some((f) => f.key === 'screen')).toBe(false);
+    const oldEmit = late!;
+    const second = sdk.startNewSession();
+    oldEmit({ timestamp, fields: { rrweb: 'stale' } });
+    const rotated = await sdk.readCapture(await sdk.capture());
+    expect(
+      rotated.filter((l) => l.fields.rrweb === 'final').map((l) => l.sessionId),
+    ).toEqual([first]);
+    expect(rotated.some((l) => l.fields.rrweb === 'stale')).toBe(false);
+    expect(
+      rotated.some((l) => l.sessionId === second && l.fields.rrweb === 'W10='),
+    ).toBe(true);
+    for (const listener of listeners.get('pagehide') ?? [])
+      listener(new Event('pagehide'));
+    expect(stop).toHaveBeenCalledTimes(2);
+    for (const listener of listeners.get('pageshow') ?? [])
+      listener(new Event('pageshow'));
+    expect(start).toHaveBeenCalledTimes(3);
+    unregister();
+    unregister();
+    expect(stop).toHaveBeenCalledTimes(3);
+  } finally {
+    await sdk.shutdown();
+  }
+});
+
 it('changes replay cadence and enablement from runtime snapshots for an opted-in app', async () => {
-  const { sockets } = installReplayBrowserGlobals();
+  const { sockets } = installBrowserGlobals();
   jest.useFakeTimers({
     doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout'],
   });
@@ -1601,6 +1694,12 @@ it('changes replay cadence and enablement from runtime snapshots for an opted-in
     sessionReplay: { intervalMs: 4_000 },
   });
   try {
+    const stopFrames = jest.fn();
+    const startFrames = jest.fn(() => ({
+      captureFrame: () => Uint8Array.of(0xf4, 0, 0, 0, 0, 1, 64, 0, 180),
+      stop: stopFrames,
+    }));
+    const unregister = sdk.registerReplayRecorder(startFrames);
     const socket = sockets[0];
     socket.open();
     const handshake = fromBinary(Api.ApiRequestSchema, socket.sent[0]);
@@ -1666,6 +1765,8 @@ it('changes replay cadence and enablement from runtime snapshots for an opted-in
     expect(await countFrames()).toBe(2);
 
     await update('shorter', true, 2_000);
+    expect(startFrames).toHaveBeenCalledTimes(1);
+    expect(stopFrames).not.toHaveBeenCalled();
     jest.advanceTimersByTime(1_999);
     expect(await countFrames()).toBe(2);
     jest.advanceTimersByTime(1);
@@ -1678,9 +1779,22 @@ it('changes replay cadence and enablement from runtime snapshots for an opted-in
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     jest.advanceTimersByTime(2_000);
     expect(await countFrames()).toBe(5);
+    expect(startFrames).toHaveBeenCalledTimes(2);
+    unregister();
+    expect(stopFrames).toHaveBeenCalledTimes(2);
 
+    const stop = jest.fn();
+    const start = jest.fn(() => ({ stop }));
+    sdk.registerReplayRecorder(start);
+    await update('custom-paused', false, 2_000);
+    expect(stop).toHaveBeenCalledTimes(1);
+    await update('custom-resumed', true, 2_000);
+    expect(start).toHaveBeenCalledTimes(2);
     await sdk.shutdown();
+    expect(stop).toHaveBeenCalledTimes(2);
     const withoutOptIn = await initialize(options);
+    withoutOptIn.registerReplayRecorder(start);
+    expect(start).toHaveBeenCalledTimes(2);
     try {
       expect(
         withoutOptIn.getRuntimeValue('session_replay.screens.enabled'),

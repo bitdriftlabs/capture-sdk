@@ -9,7 +9,8 @@
 
 - Web preview: Stream matching browser logs to `bd tail` using the installation ID.
 - Web preview: Send first-class JavaScript issue reports for handled errors, uncaught exceptions, and unhandled promise rejections.
-- Web preview: Record opt-in DOM wireframes for captured sessions in Timeline.
+- Web preview: Session replay requires a registered recorder. The SDK schedules frame callbacks and
+  logs replay events. The DOM wireframe recorder is available as a standalone example.
 - Web preview: Wait for queued workflow metric uploads with `flushMetrics()` before closing short-lived pages.
 - Web preview: Request temporary device codes and report live workflow debugger step counts.
 - Web preview: Configure an initial tab session ID and opt out of inactivity-based session rotation.

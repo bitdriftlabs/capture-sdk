@@ -12,6 +12,7 @@
  */
 
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
+import { base64Encode } from '@bufbuild/protobuf/wire';
 import { TabSession } from './session.js';
 import { IndexedDbLogStore, MemoryLogStore } from './storage.js';
 import { WebSocketTransport } from './transport.js';
@@ -66,8 +67,9 @@ import { detectBrowserOs } from './operating-system.js';
 import { encodeLiveTailUpload } from './wire.js';
 import { buildIssueReport, type IssueLocation } from './issue-report.js';
 import {
-  captureReplayFrame,
   REPLAY_FRAME_BUDGET_MS,
+  type Recording,
+  type ReplayRecorder,
 } from './session-replay.js';
 import type {
   BrowserLog,
@@ -141,6 +143,7 @@ export {
   encodeWorkflows,
   WorkflowsConfigurationSchema,
 } from './workflow-proto.js';
+export type { ReplayRecorder } from './session-replay.js';
 export type { WorkflowsConfiguration } from './workflow-proto.js';
 export * as WorkflowProto from './generated/bitdrift_public/protobuf/workflow/v1/workflow_pb.js';
 export * as LogMatcherProto from './generated/bitdrift_public/protobuf/matcher/v1/log_matcher_pb.js';
@@ -161,6 +164,7 @@ const DEFAULT_REPLAY_INTERVAL_MS = 3_000;
 const MIN_REPLAY_INTERVAL_MS = 1_000;
 const DEFAULT_INACTIVITY_TIMEOUT_MS = 30 * 60_000;
 const DEFAULT_MAX_LOG_BYTES = 64 * 1024;
+const DEFAULT_MAX_WEB_REPLAY_LOG_BYTES = 512 * 1024;
 const MAX_GENERATED_EVENTS = 64;
 const MAX_GENERATED_BYTES = 512 * 1024;
 const SHUTDOWN_DRAIN_MS = 2_000;
@@ -493,6 +497,7 @@ export class BrowserCapture {
   private readonly navigationTarget?: EventTarget;
   private readonly visibilityListener = () => {
     if (!document.hidden) this.session.activity();
+    if (this.replayRecorder) this.syncReplay();
   };
   private readonly pagehideListener = () => {
     this.pageSuspended = true;
@@ -535,6 +540,8 @@ export class BrowserCapture {
     initialPending: boolean;
   };
   private replayBackoffUntil = 0;
+  private replayRecorder?: ReplayRecorder;
+  private activeRecording?: Recording;
   private lastLogOrder = 0;
   private generatedSinceYield = 0;
   private hasWorkflowConfiguration = false;
@@ -630,6 +637,10 @@ export class BrowserCapture {
       (current, previous) => {
         if (capture?.closed) return;
         capture?.commands.cancelAll('session_changed');
+        if (capture?.replayRecorder) {
+          capture.stopReplay();
+          capture.syncReplay();
+        }
         try {
           onSessionChanged?.(current, previous);
         } catch (error) {
@@ -1291,6 +1302,15 @@ export class BrowserCapture {
     );
   }
 
+  private logBudgetFor(logType: number | undefined, fields: Fields): number {
+    if (logType !== LogType.REPLAY || typeof fields.rrweb !== 'string')
+      return this.logBudget;
+    return Math.min(
+      this.options.maxLogBytes ?? DEFAULT_MAX_WEB_REPLAY_LOG_BYTES,
+      this.options.maxStoredBytes ?? DEFAULT_MAX_WEB_REPLAY_LOG_BYTES,
+    );
+  }
+
   private mergeFields(maxBytes: number, ...sources: Fields[]): Fields {
     const maxFields = this.options.maxFieldsPerLog ?? DEFAULT_MAX_FIELDS;
     const merged: Fields = Object.create(null);
@@ -1371,7 +1391,8 @@ export class BrowserCapture {
       this.options.onDiagnostic?.('invalid_log');
       return Promise.resolve();
     }
-    if (message.length > this.logBudget) {
+    const logBudget = this.logBudgetFor(logType, fields);
+    if (message.length > logBudget) {
       this.options.onDiagnostic?.('log_too_large', String(message.length));
       return Promise.resolve();
     }
@@ -1379,8 +1400,7 @@ export class BrowserCapture {
       this.options.onDiagnostic?.('log_staging_limit', 'bytes');
       return Promise.resolve();
     }
-    const fieldBudget =
-      Math.min(stagingBudget, this.logBudget) - message.length;
+    const fieldBudget = Math.min(stagingBudget, logBudget) - message.length;
     let eventFields: Fields;
     try {
       const provided: Fields = Object.create(null);
@@ -1432,7 +1452,7 @@ export class BrowserCapture {
       );
     } catch (error) {
       if (error instanceof FieldLimit) {
-        if (error.limit === 'bytes' && stagingBudget < this.logBudget)
+        if (error.limit === 'bytes' && stagingBudget < logBudget)
           this.options.onDiagnostic?.('log_staging_limit', 'bytes');
         else
           this.options.onDiagnostic?.(
@@ -1502,7 +1522,7 @@ export class BrowserCapture {
     checkFieldBudget: boolean,
   ): Promise<boolean> {
     const maxFields = this.options.maxFieldsPerLog ?? DEFAULT_MAX_FIELDS;
-    const maxBytes = this.logBudget;
+    const maxBytes = this.logBudgetFor(log.logType, log.fields);
     let limit: 'bytes' | 'fields' | undefined;
     let attempted = 0;
     try {
@@ -2318,7 +2338,29 @@ export class BrowserCapture {
 
   async capture(): Promise<CaptureBatch> {
     this.syncNetworkAvailability();
+    try {
+      this.activeRecording?.flush?.();
+    } catch (error) {
+      this.options.onDiagnostic?.(
+        'session_replay_capture_failed',
+        String(error),
+      );
+    }
     await this.pending;
+    // Manual captures need a baseline even when older replay logs were evicted.
+    // Drain earlier logs first to make room for the snapshot in the staging queue.
+    if (this.activeRecording?.takeSnapshot) {
+      try {
+        this.activeRecording.takeSnapshot();
+        this.activeRecording?.flush?.();
+      } catch (error) {
+        this.options.onDiagnostic?.(
+          'session_replay_capture_failed',
+          String(error),
+        );
+      }
+      await this.pending;
+    }
     const sessionId = this.session.sessionId;
     const nowMs = Date.now();
     const batch = await retryAbortedWrite(() =>
@@ -2924,17 +2966,76 @@ export class BrowserCapture {
     this.workflowDebugger.stop();
   }
 
+  /** Attach a recorder for opted-in sessions. Unregistering stops all replay capture. */
+  registerReplayRecorder(start: ReplayRecorder): () => void {
+    if (this.closed || this.replayRecorder)
+      throw new Error('Cannot register a replay recorder');
+    this.replayRecorder = start;
+    this.syncReplay();
+    let registered = true;
+    return () => {
+      if (!registered || this.replayRecorder !== start) return;
+      registered = false;
+      this.stopReplay();
+      this.replayRecorder = undefined;
+    };
+  }
+
   private syncReplay(): void {
     const replay = this.options.sessionReplay;
     if (
       !replay ||
       this.closed ||
       this.pageSuspended ||
+      !this.replayRecorder ||
+      document.hidden ||
       this.runtimeValues.get(REPLAY_ENABLED_KEY) === false
     ) {
       this.stopReplay();
       return;
     }
+    if (!this.activeRecording) {
+      // stop() may synchronously flush a final batch after the session rotates.
+      const { sessionId, tabId, parentSessionId, previousSessionId } =
+        this.session;
+      let active = true;
+      try {
+        const recording = this.replayRecorder(({ timestamp, fields }) => {
+          if (!active || !Number.isFinite(timestamp)) return;
+          void this.enqueueLog(
+            'info',
+            'Screen captured',
+            fields,
+            LogType.REPLAY,
+            timestamp,
+            false,
+            undefined,
+            undefined,
+            { sessionId, tabId, parentSessionId, previousSessionId },
+          );
+        });
+        this.activeRecording = {
+          captureFrame: recording.captureFrame?.bind(recording),
+          flush: recording.flush?.bind(recording),
+          takeSnapshot: recording.takeSnapshot?.bind(recording),
+          stop: () => {
+            try {
+              recording.stop();
+            } finally {
+              active = false;
+            }
+          },
+        };
+      } catch (error) {
+        active = false;
+        this.options.onDiagnostic?.(
+          'session_replay_capture_failed',
+          String(error),
+        );
+      }
+    }
+    // Event-driven recorders manage their own cadence and never need a frame timer.
+    if (!this.activeRecording?.captureFrame) return;
     const serverInterval = this.runtimeValues.get(REPLAY_INTERVAL_KEY);
     const localInterval =
       typeof replay === 'object' ? replay.intervalMs : undefined;
@@ -2949,7 +3050,7 @@ export class BrowserCapture {
     );
     if (this.replayTimer?.intervalMs === intervalMs) return;
     const needsInitial = !this.replayTimer || this.replayTimer.initialPending;
-    this.stopReplay();
+    this.clearReplayTimer();
     this.replayTimer = {
       handle: setInterval(() => this.scheduleReplayFrame(false), intervalMs),
       intervalMs,
@@ -2992,19 +3093,22 @@ export class BrowserCapture {
 
   private recordReplayFrame(budgetMs: number): void {
     try {
+      const recording = this.activeRecording;
+      if (!recording?.captureFrame) return;
       const start = performance.now();
-      const frame = captureReplayFrame(window, budgetMs);
+      const frame = recording.captureFrame(budgetMs);
+      if (this.activeRecording !== recording) return;
       const duration = performance.now() - start;
       // A browser layout read can outlast a cooperative slice. Back off on
       // expensive pages so the next interval does not repeat the same work.
       if (duration >= REPLAY_FRAME_BUDGET_MS * 2)
         this.replayBackoffUntil = performance.now() + 10_000;
-      if (!frame) return;
+      if (!frame?.length) return;
       void this.enqueueLog(
         'info',
         'Screen captured',
         {
-          screen: btoa(String.fromCharCode(...frame)),
+          screen: base64Encode(frame),
           _duration_ms: String(Math.round(duration)),
         },
         LogType.REPLAY,
@@ -3018,12 +3122,27 @@ export class BrowserCapture {
   }
 
   private stopReplay(): void {
+    this.clearReplayTimer();
+    const recording = this.activeRecording;
+    this.activeRecording = undefined;
+    try {
+      recording?.stop();
+    } catch (error) {
+      this.options.onDiagnostic?.(
+        'session_replay_capture_failed',
+        String(error),
+      );
+    }
+  }
+
+  private clearReplayTimer(): void {
     if (this.replayTimer) {
       clearInterval(this.replayTimer.handle);
       this.replayTimer.cancelFrame?.();
     }
     this.replayTimer = undefined;
   }
+
   private syncNetworkAvailability(): void {
     if (this.closed) return;
     const offline =
@@ -3058,6 +3177,8 @@ export class BrowserCapture {
 
   shutdown(): Promise<void> {
     if (!this.shutdownWork) {
+      this.stopReplay();
+      this.replayRecorder = undefined;
       this.closed = true;
       this.shutdownWork = Promise.resolve().then(() => this.finishShutdown());
     }
@@ -3065,7 +3186,6 @@ export class BrowserCapture {
   }
 
   private async finishShutdown(): Promise<void> {
-    this.stopReplay();
     this.workflowDebugger.stop();
     window.removeEventListener('error', this.onWindowError);
     window.removeEventListener('unhandledrejection', this.onUnhandledRejection);

@@ -52,13 +52,20 @@ Set `issueReporting: { buildId: '2026.11.24', captureUnhandledErrors: true }` in
 
 Regenerate the issue-report bindings from `platform/es` with `npm run generate:browser-issue-reports` using `flatc` 25.9.23.
 
-## Wireframe session replay
+## Session replay
 
-Set `sessionReplay: true` to opt in to wireframes. The SDK schedules an initial frame after startup, then records the visible page every three seconds. Traversal uses up to an 8 ms cooperative budget and may return a partial wireframe. The SDK schedules frames in idle callbacks when available and backs off for ten seconds when a frame takes 16 ms or longer. Use `sessionReplay: { intervalMs: 5000 }` to set a local cadence. For opted-in apps, the mobile runtime keys `session_replay.screens.enabled` and `session_replay.screens.interval_ms` can pause or resume recording and change the interval without a reload. The browser uses a minimum interval of one second.
+Set `sessionReplay: true` and register a recorder with `const unregister = sdk.registerReplayRecorder(startReplay)`. The SDK also accepts `sessionReplay: 'custom'` for existing integrations. Without a recorder, the SDK schedules no frames and emits no replay logs. Calling `unregister()` stops recording.
 
-Wireframes represent text, controls, images, and iframes with coarse placeholders. The recorder does not read text, input values, image contents, or iframe documents. Add `data-bitdrift-replay-block` to omit an element and its descendants.
+The recorder factory receives an emitter and returns a handle with a synchronous `stop()` method. The SDK stops the recorder when the page is hidden or suspended, starts it again when visible, and starts a fresh recording for each session.
 
-Frames enter the SDK's log buffers automatically as binary `screen` fields on `Screen captured` events. Use a Record Session workflow or `sdk.capture()` to upload the session for viewing in Timeline.
+- **SDK-timed frames**. Implement `captureFrame(budgetMs)` on the handle. Return an encoded `Uint8Array` or `undefined` to skip a frame. The SDK requests an initial frame and then one every three seconds by default. Set `sessionReplay: { intervalMs: 5000 }` to change the interval. The minimum is one second. The SDK uses idle callbacks when available, passes a cooperative budget of up to 8 ms, and backs off for ten seconds when a frame takes 16 ms or longer.
+- **Event-driven recording**. Call `emit({ timestamp, fields })` at the recorder's own cadence. Omit `captureFrame` to avoid a frame timer. The handle can also implement `flush()` and `takeSnapshot()` for explicit session captures.
+
+The runtime key `session_replay.screens.enabled` controls recording for opted-in apps. The key `session_replay.screens.interval_ms` overrides the local frame interval.
+
+Both paths send `Screen captured` logs through normal workflow evaluation and storage as REPLAY. For scheduled frames the SDK adds the binary `screen` field and `_duration_ms`. Use a Record Session workflow or `sdk.capture()` to upload the session for viewing in Timeline.
+
+Recorders are responsible for masking sensitive content. To use the previous wireframe format, include the [standalone wireframe example](../../examples/browser/wireframe.ts) in your app and call `sdk.registerReplayRecorder(startWireframeReplay)`. The example records coarse types and rectangles, skips text and input values, and excludes subtrees marked with `data-bitdrift-replay-block`.
 
 ## SDK behavior
 
