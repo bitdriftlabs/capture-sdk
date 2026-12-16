@@ -24,26 +24,28 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.util.fastForEach
+import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.ReplayType
 import io.bitdrift.capture.replay.SessionReplayController
 import io.bitdrift.capture.replay.compose.CaptureModifier
 import io.bitdrift.capture.replay.internal.ReplayRect
-import io.bitdrift.capture.replay.internal.ScannableView
 import io.bitdrift.capture.replay.internal.mappers.BackgroundOpacity
 
 private const val SHAPE_KEY = "Shape"
 
 internal object ComposeTreeParser {
+    /**
+     * Appends the rects of the Compose tree hosted by [androidComposeView] onto [result], parents
+     * before children. An Android view embedded in Compose is handed to [visitInteropView].
+     */
     @OptIn(InternalComposeUiApi::class)
-    internal fun parse(androidComposeView: View): ScannableView {
-        if (androidComposeView !is AndroidComposeView) {
-            SessionReplayController.L.e(
-                null,
-                "View passed to ComposeTreeParser.parse() is not an AndroidComposeView. view=${androidComposeView::class.qualifiedName}",
-            )
-            return ScannableView.IgnoredComposeView
-        }
-
+    internal fun parse(
+        androidComposeView: AndroidComposeView,
+        replayCaptureMetrics: ReplayCaptureMetrics,
+        result: MutableList<ReplayRect>,
+        visitInteropView: (View) -> Unit,
+    ) {
         val semanticsOwner = androidComposeView.semanticsOwner
 
         // Calculate the window's offset on screen to properly translate Compose coordinates
@@ -57,12 +59,15 @@ internal object ComposeTreeParser {
         SessionReplayController.L.d(
             "Found Compose SemanticsNode root. Parsing Compose tree. Window offset: (${windowOffset[0]}, ${windowOffset[1]})",
         )
-        return rootNode.toScannableView(
+        rootNode.visit(
             ComposeWindow(
                 offsetX = windowOffset[0],
                 offsetY = windowOffset[1],
                 layoutNodes = layoutNodeMap,
                 isOverlay = androidComposeView.rootView.isOverlayWindowRoot(),
+                replayCaptureMetrics = replayCaptureMetrics,
+                result = result,
+                visitInteropView = visitInteropView,
             ),
         )
     }
@@ -95,25 +100,25 @@ internal object ComposeTreeParser {
     }
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-    private fun SemanticsNode.toScannableView(window: ComposeWindow): ScannableView {
-        val layoutNode = window.layoutNodes[this.id] ?: return ScannableView.IgnoredComposeView
+    private fun SemanticsNode.visit(window: ComposeWindow) {
+        val layoutNode = window.layoutNodes[this.id]
+        if (layoutNode == null || !layoutNode.isPlaced || !layoutNode.isAttached) {
+            window.replayCaptureMetrics.composeViewCount += 1
+            return
+        }
         // this is a somewhat expensive call, so avoid calling it multiple times
         val config = this.config
         val captureIgnoreSubTree = config.getOrNull(CaptureModifier.CaptureIgnore)
-        val isVisible = !config.contains(SemanticsProperties.InvisibleToUser)
-        val notAttachedOrPlaced = !layoutNode.isPlaced || !layoutNode.isAttached
+        if (captureIgnoreSubTree == true) {
+            // short-circuit the entire sub-tree
+            window.replayCaptureMetrics.composeViewCount += 1
+            return
+        }
         val semanticType =
-            if (notAttachedOrPlaced) {
-                return ScannableView.IgnoredComposeView
-            } else if (captureIgnoreSubTree != null) {
-                if (captureIgnoreSubTree) {
-                    // short-circuit the entire sub-tree
-                    return ScannableView.IgnoredComposeView
-                } else {
-                    // just ignore this one element
-                    ReplayType.Ignore
-                }
-            } else if (!isVisible) {
+            if (captureIgnoreSubTree == false) {
+                // just ignore this one element
+                ReplayType.Ignore
+            } else if (config.contains(SemanticsProperties.InvisibleToUser)) {
                 ReplayType.TransparentView
             } else {
                 config.toReplayType()
@@ -124,29 +129,23 @@ internal object ComposeTreeParser {
         // the embedded view's entire subtree.
         val interopAndroidView = layoutNode.getInteropView()
         if (semanticType == ReplayType.View && interopAndroidView != null) {
-            return ScannableView.AndroidView(
-                view = interopAndroidView,
-                skipReplayComposeViews = false,
-            )
+            window.visitInteropView(interopAndroidView)
+            return
         }
 
-        val type = semanticType.occlusionAdjustedFor(window, config)
+        window.replayCaptureMetrics.composeViewCount += 1
         val nodeBounds = this.unclippedGlobalBounds
-
-        return ScannableView.ComposeView(
-            replayRect =
-                ReplayRect(
-                    type = type,
-                    // Add window offset to translate from window-relative to screen coordinates
-                    x = nodeBounds.left.toInt() + window.offsetX,
-                    y = nodeBounds.top.toInt() + window.offsetY,
-                    width = nodeBounds.width.toInt(),
-                    height = nodeBounds.height.toInt(),
-                ),
-            // The display name is not really used for anything
-            displayName = "ComposeView",
-            children = this.children.asSequence().map { it.toScannableView(window) },
+        window.result.add(
+            ReplayRect(
+                type = semanticType.occlusionAdjustedFor(window, config),
+                // Add window offset to translate from window-relative to screen coordinates
+                x = nodeBounds.left.toInt() + window.offsetX,
+                y = nodeBounds.top.toInt() + window.offsetY,
+                width = nodeBounds.width.toInt(),
+                height = nodeBounds.height.toInt(),
+            ),
         )
+        this.children.fastForEach { it.visit(window) }
     }
 
     private fun SemanticsConfiguration.toReplayType(): ReplayType {
@@ -215,6 +214,9 @@ internal object ComposeTreeParser {
         val offsetY: Int,
         val layoutNodes: MutableIntObjectMap<LayoutNode>,
         val isOverlay: Boolean,
+        val replayCaptureMetrics: ReplayCaptureMetrics,
+        val result: MutableList<ReplayRect>,
+        val visitInteropView: (View) -> Unit,
     )
 
     private val SemanticsNode.unclippedGlobalBounds: Rect

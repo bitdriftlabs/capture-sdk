@@ -9,10 +9,8 @@ package io.bitdrift.capture.replay.internal.mappers
 
 import android.view.View
 import androidx.core.view.isVisible
-import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.SessionReplayConfiguration
 import io.bitdrift.capture.replay.internal.ReplayRect
-import io.bitdrift.capture.replay.internal.ScannableView
 import io.bitdrift.capture.replay.internal.ViewTypeResolver
 
 internal class ViewMapper(
@@ -25,46 +23,16 @@ internal class ViewMapper(
     // Reused across views: mapping only ever runs on the main thread.
     private val location = IntArray(2)
 
-    fun updateMetrics(
-        node: ScannableView,
-        replayCaptureMetrics: ReplayCaptureMetrics,
-    ) = when (node) {
-        is ScannableView.AndroidView -> {
-            replayCaptureMetrics.viewCount += 1
-        }
-        is ScannableView.ComposeView -> {
-            replayCaptureMetrics.composeViewCount += 1
-        }
-    }
-
-    fun viewIsVisible(node: ScannableView): Boolean {
-        return when (node) {
-            is ScannableView.AndroidView -> {
-                (node.view.isVisible) && (node.view.width > 0) && (node.view.height > 0)
-            }
-            is ScannableView.ComposeView -> {
-                return node !is ScannableView.IgnoredComposeView
-            }
-        }
-    }
+    fun viewIsVisible(view: View): Boolean = view.isVisible && view.width > 0 && view.height > 0
 
     /**
-     * Matches Android views and compose views to the corresponding Bitdrift Type and appends the
-     * resulting rects onto [list].
+     * Matches an Android view to the corresponding Bitdrift Type and appends the resulting rects
+     * onto [list].
      */
     fun mapView(
-        node: ScannableView,
+        view: View,
         list: MutableList<ReplayRect>,
-    ) {
-        when (node) {
-            is ScannableView.AndroidView -> {
-                node.view.viewToReplayRect(list)
-            }
-            is ScannableView.ComposeView -> {
-                list.add(node.replayRect)
-            }
-        }
-    }
+    ) = view.viewToReplayRect(list)
 
     private fun View.viewToReplayRect(list: MutableList<ReplayRect>) {
         val type = viewTypeResolver.resolve(this.javaClass.simpleName, this)

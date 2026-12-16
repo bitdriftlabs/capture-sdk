@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.window.Dialog
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.platform.AndroidComposeView
+import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.internal.compose.ComposeTreeParser
 import org.junit.Assert
 import org.junit.Rule
@@ -81,11 +83,14 @@ class ComposeTreeParserBenchmarkTest {
         }
     }
 
+    /** Walks the whole tree the way a capture does, with nowhere for embedded Android views to go. */
+    private fun parse(view: View) = ComposeTreeParser.parse(view as AndroidComposeView, ReplayCaptureMetrics(), ArrayList()) {}
+
     /** No overlay: the pre-pass scans every node and finds nothing. Worst case. */
     @Test
     fun parseTreeWithoutOverlay() {
         withParsedTree({ DeepTree(DEPTH) }) { view ->
-            benchmarkRule.measureRepeated { ComposeTreeParser.parse(view) }
+            benchmarkRule.measureRepeated { parse(view) }
         }
     }
 
@@ -96,7 +101,7 @@ class ComposeTreeParserBenchmarkTest {
             Dialog(onDismissRequest = {}) { Text("overlay") }
             DeepTree(DEPTH)
         }) { view ->
-            benchmarkRule.measureRepeated { ComposeTreeParser.parse(view) }
+            benchmarkRule.measureRepeated { parse(view) }
         }
     }
 }
