@@ -6,9 +6,7 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { create } from '@bufbuild/protobuf';
 /**
  * Runs shared workflow fixtures against the browser engine to check transition
  * and action behavior where Web and native share the same contract.
@@ -16,39 +14,18 @@ import { create } from '@bufbuild/protobuf';
 import {
   compileWorkflows,
   decodeWorkflows,
-  encodeWorkflows,
-  LogMatcherProto as L,
-  ValueMatcherProto as V,
   WorkflowEngine,
-  WorkflowProto as W,
 } from '../src/index.js';
 import type { BrowserLog } from '../src/types.js';
 import { resolveGeneratedFields } from '../src/generated-log.js';
 import { resolveMetricValue } from '../src/metric-value.js';
 import { sankeyPathId } from '../src/sankey.js';
 
-// These hand-ported cases complement the Rust-generated protobuf fixtures
-// below; the latter compare native actions and run states after each event.
-interface ActionCase {
-  type: 'capture' | 'metric';
-  id?: string;
-  value?: number;
-}
-interface TransitionCase {
-  to: string;
-  message: string;
-  count?: number;
-  actions?: ActionCase[];
-}
-interface StateCase {
-  id: string;
-  transitions?: TransitionCase[];
-  timeout?: { to: string; durationMs: number; actions?: ActionCase[] };
-}
 interface EventCase {
   message: string;
   level?: BrowserLog['level'];
   logType?: number;
+  bufferIds?: string[];
   generatedLogId?: string;
   nowMs: number;
   occurredAtMs?: number;
@@ -67,23 +44,6 @@ interface EventCase {
   runs?: string[][];
   savedFields?: Record<string, string>[][];
 }
-interface Case {
-  id: string;
-  source: string;
-  workflow: {
-    id: string;
-    mode: 'exclusive' | 'parallel';
-    maxActiveRuns?: number;
-    states: StateCase[];
-  };
-  events: EventCase[];
-}
-const fixtures = JSON.parse(
-  readFileSync(
-    join(__dirname, 'fixtures/native-workflow-reference.json'),
-    'utf8',
-  ),
-) as { sourceRevision: string; cases: Case[] };
 interface NativeFixture {
   workflowBytesBase64: string;
   events: EventCase[];
@@ -108,103 +68,6 @@ const nativeFixtures: ExportedFixture[] = JSON.parse(
     },
   ),
 );
-
-function action(value: ActionCase): W.Workflow_Action {
-  if (value.type === 'capture')
-    return create(W.Workflow_ActionSchema, {
-      actionType: {
-        case: 'actionFlushBuffers',
-        value: create(W.Workflow_Action_ActionFlushBuffersSchema, {
-          id: value.id ?? 'capture',
-        }),
-      },
-    });
-  return create(W.Workflow_ActionSchema, {
-    actionType: {
-      case: 'actionEmitMetric',
-      value: create(W.Workflow_Action_ActionEmitMetricSchema, {
-        id: value.id ?? '',
-        metricType: {
-          case: 'counter',
-          value: create(W.Workflow_Action_ActionEmitMetric_CounterSchema),
-        },
-        valueExtractorType: { case: 'fixed', value: value.value ?? 0 },
-      }),
-    },
-  });
-}
-
-function transition(value: TransitionCase): W.Workflow_Transition {
-  const predicate = create(V.StringValueMatchSchema, {
-    operator: V.Operator.EQUALS,
-    stringValueMatchType: { case: 'matchValue', value: value.message },
-  });
-  const matcher = create(L.LogMatcherSchema, {
-    matcher: {
-      case: 'baseMatcher',
-      value: create(L.LogMatcher_BaseLogMatcherSchema, {
-        matchType: {
-          case: 'messageMatch',
-          value: create(L.LogMatcher_BaseLogMatcher_MessageMatchSchema, {
-            stringValueMatch: predicate,
-          }),
-        },
-      }),
-    },
-  });
-  return create(W.Workflow_TransitionSchema, {
-    targetStateId: value.to,
-    rule: create(W.Workflow_RuleSchema, {
-      ruleType: {
-        case: 'ruleLogMatch',
-        value: create(W.Workflow_RuleLogMatchSchema, {
-          logMatcher: matcher,
-          count: value.count ?? 1,
-        }),
-      },
-    }),
-    actions: (value.actions ?? []).map(action),
-  });
-}
-
-function definition(value: Case) {
-  const workflow = value.workflow;
-  const configuration = create(W.WorkflowsConfigurationSchema, {
-    workflows: [
-      create(W.WorkflowSchema, {
-        id: workflow.id,
-        execution: create(W.Workflow_ExecutionSchema, {
-          executionType:
-            workflow.mode === 'parallel'
-              ? {
-                  case: 'executionParallel',
-                  value: create(W.Workflow_Execution_ExecutionParallelSchema, {
-                    maxActiveRuns: workflow.maxActiveRuns,
-                  }),
-                }
-              : {
-                  case: 'executionExclusive',
-                  value: create(W.Workflow_Execution_ExecutionExclusiveSchema),
-                },
-        }),
-        states: workflow.states.map((state) =>
-          create(W.Workflow_StateSchema, {
-            id: state.id,
-            transitions: (state.transitions ?? []).map(transition),
-            timeout: state.timeout
-              ? create(W.Workflow_TransitionTimeoutSchema, {
-                  targetStateId: state.timeout.to,
-                  timeoutMs: BigInt(state.timeout.durationMs),
-                  actions: (state.timeout.actions ?? []).map(action),
-                })
-              : undefined,
-          }),
-        ),
-      }),
-    ],
-  });
-  return compileWorkflows(decodeWorkflows(encodeWorkflows(configuration)));
-}
 
 function observed(
   engine: WorkflowEngine,
@@ -268,6 +131,7 @@ function runSequence(
       tabId: 'tab',
       level: step.level ?? 'info',
       logType: step.logType,
+      bufferIds: step.bufferIds,
       message: step.message,
       generatedLogId: step.generatedLogId,
       fields: step.fields ?? {},
@@ -327,12 +191,6 @@ function runSequence(
     }
   });
 }
-
-describe('WF-05/WF-05A/WF-06 native-reference workflow cases', () => {
-  it.each(fixtures.cases)('$id ($source)', (fixture) => {
-    runSequence(fixture.id, definition(fixture), fixture.events);
-  });
-});
 
 describe('Rust-generated workflow fixtures', () => {
   it.each(nativeFixtures)('$kind: $id ($source)', (fixture) => {

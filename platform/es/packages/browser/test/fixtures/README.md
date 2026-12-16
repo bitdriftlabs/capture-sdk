@@ -20,4 +20,4 @@ fixtures=$(mktemp -d)
   (cd capture-sdk/platform/es && CAPTURE_WEB_WORKFLOW_FIXTURE_DIR="$fixtures" npm run test:conformance -w @bitdrift/browser)
 ```
 
-The hand-ported `native-workflow-reference.json` contains additional cases from shared-core revision `04c551cb`. The browser runner converts them to workflow protobufs and checks observable actions and checkpoint recovery. The separate `native-regex-lite-reference.json` comes from `scripts/regex-lite-reference` using Rust `regex-lite` 0.1.9. Neither file is produced by the shared-core workflow exporters.
+The workflow cases come directly from Rust, including buffer IDs for streaming logs. The separate `native-regex-lite-reference.json` comes from `scripts/regex-lite-reference` using Rust `regex-lite` 0.1.9.
