@@ -18,6 +18,16 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.benchmark.junit4.BenchmarkRule
 import androidx.benchmark.junit4.measureRepeatedOnMainThread
 import androidx.test.core.app.ActivityScenario
@@ -154,6 +164,27 @@ class ReplayCaptureBenchmarkTest {
         return screen.getChildAt(0)
     }
 
+    /**
+     * The Compose counterpart of [buildScreen]: about 400 semantics nodes under one Compose view.
+     *
+     * @return the view hosting the composition
+     */
+    private fun buildComposeScreen(activity: ComponentActivity): View {
+        activity.setContent {
+            Column {
+                repeat(ROWS) { index ->
+                    Row(Modifier.testTag("row")) {
+                        Text("Row $index")
+                        Button(onClick = {}) { Text("Go") }
+                        Box(Modifier.size(4.dp).testTag("box"))
+                        Box(Modifier.testTag("detail")) { Text("Detail $index") }
+                    }
+                }
+            }
+        }
+        return activity.findViewById(android.R.id.content)
+    }
+
     /** Captures once with a logger that only looks at the result, to check the screen is really being read. */
     private fun assertScreenIsCaptured(windowManager: WindowManager) {
         var capturedRects = 0
@@ -200,7 +231,10 @@ class ReplayCaptureBenchmarkTest {
         return { engine.captureScreen(skipReplayComposeViews = false) }
     }
 
-    private fun benchmarkCapture(changeScreenBetweenCaptures: Boolean) {
+    private fun benchmarkCapture(
+        changeScreenBetweenCaptures: Boolean,
+        buildScreen: (ComponentActivity) -> View = ::buildScreen,
+    ) {
         CaptureJniLibrary.load()
         Capture.Logger.start(
             apiKey = "[test_api_key]",
@@ -256,6 +290,12 @@ class ReplayCaptureBenchmarkTest {
     @Test
     fun captureUnchangedScreen() {
         benchmarkCapture(changeScreenBetweenCaptures = false)
+    }
+
+    /** The unchanged capture again, on a screen built with Compose instead of Android views. */
+    @Test
+    fun captureUnchangedComposeScreen() {
+        benchmarkCapture(changeScreenBetweenCaptures = false, ::buildComposeScreen)
     }
 
     /** Something moved, so the frame is also encoded and written to the logger. */

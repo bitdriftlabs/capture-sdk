@@ -9,6 +9,7 @@ package io.bitdrift.gradletestapp
 
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -408,6 +409,38 @@ class ComposeReplayTest {
         assertThat(capture).contains(ReplayRect(ReplayType.Label, 3, 84, 33, 37))
         // AndroidView w/Button Bottom
         assertThat(capture).contains(ReplayRect(ReplayType.Button, 0, 164, 200, 80))
+    }
+
+    /**
+     * Rect order is drawing order, so an embedded Android view and everything beneath it must land
+     * between the Compose siblings that surround it.
+     */
+    @Test
+    fun embeddedAndroidViewGroupKeepsItsPlaceAmongComposeSiblings() {
+        composeRule.setContentWithExplicitRoot {
+            Column {
+                Text("before")
+                AndroidView({ context ->
+                    LinearLayout(context).apply {
+                        // No text, so each button maps to a single Button rect
+                        addView(Button(context), ViewGroup.LayoutParams(200, 80))
+                        addView(Button(context), ViewGroup.LayoutParams(200, 80))
+                    }
+                })
+                Text("after")
+            }
+        }
+
+        val capture = verifyReplayScreen()
+        val ordered = capture.filter { it.type == ReplayType.Label || it.type == ReplayType.Button }
+        assertThat(ordered.map { it.type })
+            .containsExactly(ReplayType.Label, ReplayType.Button, ReplayType.Button, ReplayType.Label)
+            .inOrder()
+        // The embedded group's own children stay left to right
+        assertThat(ordered[1].x).isLessThan(ordered[2].x)
+        // The labels are the Compose texts above and below the embedded group
+        assertThat(ordered[0].y).isLessThan(ordered[1].y)
+        assertThat(ordered[3].y).isGreaterThan(ordered[2].y)
     }
 
     @Test

@@ -13,7 +13,6 @@ import android.graphics.drawable.ColorDrawable
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import io.bitdrift.capture.replay.internal.ReplayRect
-import io.bitdrift.capture.replay.internal.ScannableView
 import io.bitdrift.capture.replay.internal.mappers.ViewMapper
 import org.junit.Assert
 import org.junit.Test
@@ -39,7 +38,7 @@ class ViewMapperTest {
     ): List<ReplayRect> {
         val rects = mutableListOf<ReplayRect>()
         ViewMapper(SessionReplayConfiguration(categorizers))
-            .mapView(ScannableView.AndroidView(view, skipReplayComposeViews = true), rects)
+            .mapView(view, rects)
         return rects
     }
 
