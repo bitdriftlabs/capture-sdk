@@ -7,9 +7,6 @@
 
 package io.bitdrift.capture.replay
 
-import com.nhaarman.mockitokotlin2.doReturn
-import com.nhaarman.mockitokotlin2.mock
-import io.bitdrift.capture.replay.internal.DisplayManagers
 import io.bitdrift.capture.replay.internal.ReplayDecorations
 import io.bitdrift.capture.replay.internal.ReplayRect
 import org.junit.Assert
@@ -26,7 +23,7 @@ class ReplayDecorationsTest {
     fun addDecorations_prependsBoundsAtScreenOrigin() {
         val bounds = ReplayRect(ReplayType.View, 0, 0, 1080, 2400)
 
-        val screen = decorationsFor(bounds).addDecorations(capture)
+        val screen = ReplayDecorations().addDecorations(bounds, capture)
 
         Assert.assertEquals(listOf(bounds) + capture, screen)
     }
@@ -36,7 +33,7 @@ class ReplayDecorationsTest {
     fun addDecorations_movesOffsetWindowToOrigin() {
         val bounds = ReplayRect(ReplayType.View, 585, 48, 366, 708)
 
-        val screen = decorationsFor(bounds).addDecorations(capture)
+        val screen = ReplayDecorations().addDecorations(bounds, capture)
 
         Assert.assertEquals(
             listOf(
@@ -46,10 +43,5 @@ class ReplayDecorationsTest {
             ),
             screen,
         )
-    }
-
-    private fun decorationsFor(bounds: ReplayRect): ReplayDecorations {
-        val displayManager: DisplayManagers = mock { on { computeDisplayRect() } doReturn bounds }
-        return ReplayDecorations(displayManager)
     }
 }

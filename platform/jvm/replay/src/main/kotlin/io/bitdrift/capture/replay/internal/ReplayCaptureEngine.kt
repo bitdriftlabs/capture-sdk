@@ -26,11 +26,11 @@ internal class ReplayCaptureEngine(
     private val logger: IReplayLogger,
     private val mainThreadHandler: MainThreadHandler,
     windowManager: IWindowManager,
-    displayManager: DisplayManagers,
+    private val displayManager: DisplayManagers,
     private val executor: ExecutorService,
     private val captureParser: ReplayParser = ReplayParser(sessionReplayConfiguration, errorHandler, windowManager),
     private val captureFilter: ReplayFilter = ReplayFilter(),
-    private val captureDecorations: ReplayDecorations = ReplayDecorations(displayManager),
+    private val captureDecorations: ReplayDecorations = ReplayDecorations(),
     private val replayEncoder: ReplayEncoder = ReplayEncoder(),
     private val clock: IClock = DefaultClock.getInstance(),
 ) {
@@ -48,6 +48,7 @@ internal class ReplayCaptureEngine(
     ) {
         val startTime = clock.elapsedRealtime()
 
+        val bounds = displayManager.computeDisplayRect()
         val replayCaptureMetrics = ReplayCaptureMetrics()
         val timedValue =
             measureTimedValue {
@@ -58,7 +59,7 @@ internal class ReplayCaptureEngine(
             captureFilter.filter(timedValue.value)?.let { filteredCapture ->
                 replayCaptureMetrics.parseDuration = timedValue.duration
                 replayCaptureMetrics.viewCountAfterFilter = filteredCapture.size
-                val screen = captureDecorations.addDecorations(filteredCapture)
+                val screen = captureDecorations.addDecorations(bounds, filteredCapture)
                 val encodedScreen = replayEncoder.encode(screen)
                 replayCaptureMetrics.encodingTimeMs =
                     clock.elapsedRealtime() - startTime - replayCaptureMetrics.parseDuration.inWholeMilliseconds
