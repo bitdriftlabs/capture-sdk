@@ -9,24 +9,16 @@ package io.bitdrift.capture.replay.internal
 
 import io.bitdrift.capture.replay.ReplayType
 
-/**
- * The list of captured elements after filtering
- */
-typealias FilteredCapture = List<ReplayRect>
-
 internal class ReplayFilter {
-    private var previousCapture: FilteredCapture? = null
+    private var previousCapture: List<ReplayRect>? = null
 
-    fun filter(capture: Capture): FilteredCapture? {
-        val filteredCapture = mutableListOf<ReplayRect>()
-        for (window in capture) {
-            for (view in window) {
-                if (view.type != ReplayType.Ignore) {
-                    // TODO(murki): Collapse this redundant functionality with ViewMapper
-                    filteredCapture.add(view)
-                }
-            }
-        }
+    /**
+     * Removes the ignored rects from [capture] in place.
+     * @return the filtered capture, or null when it should not be emitted
+     */
+    fun filter(capture: MutableList<ReplayRect>): List<ReplayRect>? {
+        capture.removeAll { it.type == ReplayType.Ignore }
+        val filteredCapture: List<ReplayRect> = capture
 
         // This capture is identical to the previous one, or is empty, filter it out
         // One interesting case when capture is empty is when the application is backgrounded.

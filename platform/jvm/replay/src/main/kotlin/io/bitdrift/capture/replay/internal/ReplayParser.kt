@@ -14,8 +14,6 @@ import io.bitdrift.capture.replay.SessionReplayConfiguration
 import io.bitdrift.capture.replay.SessionReplayController
 import io.bitdrift.capture.replay.internal.mappers.ViewMapper
 
-internal typealias Capture = List<List<ReplayRect>>
-
 internal class ReplayParser(
     sessionReplayConfiguration: SessionReplayConfiguration,
     private val errorHandler: ErrorHandler,
@@ -28,8 +26,8 @@ internal class ReplayParser(
     fun parse(
         replayCaptureMetrics: ReplayCaptureMetrics,
         skipReplayComposeViews: Boolean,
-    ): Capture {
-        val result = mutableListOf<List<ReplayRect>>()
+    ): MutableList<ReplayRect> {
+        val result = mutableListOf<ReplayRect>()
 
         // Use a stack to perform a DFS traversal of the tree and avoid recursion
         val stack: ArrayDeque<ScannableView> =
@@ -42,14 +40,16 @@ internal class ReplayParser(
             )
         while (stack.isNotEmpty()) {
             val currentNode = stack.removeLast()
+            val rectsBeforeNode = result.size
             try {
                 viewMapper.updateMetrics(currentNode, replayCaptureMetrics)
                 if (!viewMapper.viewIsVisible(currentNode)) {
-                    SessionReplayController.L.v("Ignoring not visible view: ${currentNode.displayName}")
                     continue
                 }
-                result.add(viewMapper.mapView(currentNode))
+                viewMapper.mapView(currentNode, result)
             } catch (e: Throwable) {
+                // A view that fails to map contributes nothing, not the rects added before it failed
+                result.subList(rectsBeforeNode, result.size).clear()
                 val errorMsg = "Error parsing view, Skipping $currentNode and children"
                 SessionReplayController.L.e(e, errorMsg)
                 replayCaptureMetrics.exceptionCausingViewCount += 1

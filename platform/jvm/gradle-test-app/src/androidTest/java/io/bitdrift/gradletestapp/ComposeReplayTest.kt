@@ -49,7 +49,6 @@ import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.ReplayPreviewClient
 import io.bitdrift.capture.replay.ReplayType
 import io.bitdrift.capture.replay.compose.CaptureModifier.captureIgnore
-import io.bitdrift.capture.replay.internal.FilteredCapture
 import io.bitdrift.capture.replay.internal.ReplayRect
 import org.junit.Assume
 import org.junit.Before
@@ -74,7 +73,7 @@ class ComposeReplayTest {
     @get:Rule
     val composeRule = createComposeRule()
     private lateinit var replayClient: ReplayPreviewClient
-    private val replay: AtomicReference<Pair<FilteredCapture, ReplayCaptureMetrics>?> = AtomicReference(null)
+    private val replay: AtomicReference<Pair<List<ReplayRect>, ReplayCaptureMetrics>?> = AtomicReference(null)
     private lateinit var latch: CountDownLatch
 
     @Before
@@ -94,7 +93,7 @@ class ComposeReplayTest {
         )
     }
 
-    private fun verifyReplayScreen(viewCount: Int = 3): FilteredCapture {
+    private fun verifyReplayScreen(viewCount: Int = 3): List<ReplayRect> {
         replayClient.captureScreen()
 
         // If we do an unconditional wait on the latch we may end up preventing the replay invocation

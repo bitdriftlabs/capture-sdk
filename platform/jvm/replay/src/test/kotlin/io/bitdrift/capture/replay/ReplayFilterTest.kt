@@ -13,7 +13,7 @@ import org.junit.Assert
 import org.junit.Test
 
 class ReplayFilterTest {
-    // Filter will aggregate the different window roots
+    // Filter keeps every rect of a capture that has nothing to ignore
     @Test
     fun testFilter_mergeList() {
         val listOfRects =
@@ -30,10 +30,11 @@ class ReplayFilterTest {
                 ReplayRect(ReplayType.View, 0, 20, 30, 40),
             )
 
-        val capture = listOf(listOfRects, listOfRects2)
+        // The filter works in place, so every call gets its own copy of the capture
+        fun capture() = (listOfRects + listOfRects2).toMutableList()
         val replayFilter = ReplayFilter()
 
-        val filteredCapture = replayFilter.filter(capture)
+        val filteredCapture = replayFilter.filter(capture())
         Assert.assertNotNull(filteredCapture)
         Assert.assertEquals(filteredCapture!!.size, 6)
     }
@@ -56,12 +57,14 @@ class ReplayFilterTest {
                 ReplayRect(ReplayType.View, 0, 20, 30, 40),
             )
 
-        val capture = listOf(listOfRects, listOfRects2)
+        // The filter works in place, so every call gets its own copy of the capture
+        fun capture() = (listOfRects + listOfRects2).toMutableList()
         val replayFilter = ReplayFilter()
 
-        val filteredCapture = replayFilter.filter(capture)
+        val filteredCapture = replayFilter.filter(capture())
         Assert.assertNotNull(filteredCapture)
         Assert.assertEquals(filteredCapture!!.size, 6)
+        Assert.assertEquals(listOfRects.filter { it.type != ReplayType.Ignore } + listOfRects2, filteredCapture)
     }
 
     // Sending twice the same list of replay rect through the filter will filter the last one
@@ -81,14 +84,15 @@ class ReplayFilterTest {
                 ReplayRect(ReplayType.View, 0, 20, 30, 40),
             )
 
-        val capture = listOf(listOfRects, listOfRects2)
+        // The filter works in place, so every call gets its own copy of the capture
+        fun capture() = (listOfRects + listOfRects2).toMutableList()
         val replayFilter = ReplayFilter()
 
-        val filteredCapture = replayFilter.filter(capture)
+        val filteredCapture = replayFilter.filter(capture())
         Assert.assertNotNull(filteredCapture)
         Assert.assertEquals(filteredCapture!!.size, 6)
 
-        val nextCapture = replayFilter.filter(capture)
+        val nextCapture = replayFilter.filter(capture())
         Assert.assertNull(nextCapture)
     }
 
@@ -111,14 +115,15 @@ class ReplayFilterTest {
                 ReplayRect(ReplayType.Ignore, 0, 20, 30, 40), // Filtered out
             )
 
-        val capture = listOf(listOfRects, listOfRects2)
+        // The filter works in place, so every call gets its own copy of the capture
+        fun capture() = (listOfRects + listOfRects2).toMutableList()
         val replayFilter = ReplayFilter()
 
-        val filteredCapture = replayFilter.filter(capture)
+        val filteredCapture = replayFilter.filter(capture())
         Assert.assertNotNull(filteredCapture)
         Assert.assertEquals(filteredCapture!!.size, 6)
 
-        val nextCapture = replayFilter.filter(capture)
+        val nextCapture = replayFilter.filter(capture())
         Assert.assertNull(nextCapture)
     }
 }

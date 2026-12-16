@@ -33,8 +33,13 @@ internal class ButtonMapper(
     private val buttonMapperConfig: ButtonMapperConfig = ButtonMapperConfig(8, 8, 8, 8),
     private val switchConfig: SwitchConfig = SwitchConfig(paddingStart = 5, widthRatio = 2, heightRatio = 1),
 ) : Mapper() {
-    override fun map(view: View): MutableList<ReplayRect> {
-        val list = super.map(view)
+    override fun map(
+        view: View,
+        originX: Int,
+        originY: Int,
+        list: MutableList<ReplayRect>,
+    ) {
+        super.map(view, originX, originY, list)
         when (view) {
             is SwitchCompat -> {
                 // SwitchCompat is a CompoundButton but uses thumbDrawable instead of ButtonDrawable
@@ -83,7 +88,6 @@ internal class ButtonMapper(
                 addButton(ReplayType.Button, viewOriginX, viewOriginY, view.width, view.height, list)
             }
         }
-        return list
     }
 
     private fun addButton(

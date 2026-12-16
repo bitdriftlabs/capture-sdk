@@ -18,13 +18,17 @@ internal open class Mapper {
     var viewOriginY = 0
         private set
 
-    open fun map(view: View): MutableList<ReplayRect> {
-        val list = mutableListOf<ReplayRect>()
-        val out = IntArray(2)
-        view.getLocationOnScreen(out)
-        viewOriginX = out[0]
-        viewOriginY = out[1]
-        return list
+    /**
+     * Appends the rects [view] maps to onto [list]. [originX] and [originY] are its location on screen.
+     */
+    open fun map(
+        view: View,
+        originX: Int,
+        originY: Int,
+        list: MutableList<ReplayRect>,
+    ) {
+        viewOriginX = originX
+        viewOriginY = originY
     }
 
     fun addView(

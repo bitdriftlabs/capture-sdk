@@ -18,11 +18,13 @@ internal class ReplayDecorations(
     private val displayManager: DisplayManagers,
     private val windowManager: IWindowManager,
 ) {
-    fun addDecorations(filteredCapture: FilteredCapture): FilteredCapture {
+    fun addDecorations(filteredCapture: List<ReplayRect>): List<ReplayRect> {
         // Add screen size as the first element
         val bounds = displayManager.computeDisplayRect()
         SessionReplayController.L.d("Display Screen size $bounds")
-        val screen: MutableList<ReplayRect> = mutableListOf(bounds)
+        // Room for the screen size, every view and a keyboard
+        val screen = ArrayList<ReplayRect>(filteredCapture.size + 2)
+        screen.add(bounds)
         screen.addAll(filteredCapture)
 
         var imeBounds: ReplayRect
@@ -47,6 +49,6 @@ internal class ReplayDecorations(
             }
         }
 
-        return screen.toList()
+        return screen
     }
 }

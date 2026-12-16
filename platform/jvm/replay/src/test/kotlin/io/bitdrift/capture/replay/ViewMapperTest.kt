@@ -36,9 +36,12 @@ class ViewMapperTest {
     private fun map(
         view: View,
         categorizers: Map<ReplayType, List<String>>? = null,
-    ): List<ReplayRect> =
+    ): List<ReplayRect> {
+        val rects = mutableListOf<ReplayRect>()
         ViewMapper(SessionReplayConfiguration(categorizers))
-            .mapView(ScannableView.AndroidView(view, skipReplayComposeViews = true))
+            .mapView(ScannableView.AndroidView(view, skipReplayComposeViews = true), rects)
+        return rects
+    }
 
     /** A class the default mapper table resolves to [ReplayType.View]. */
     private fun builtInGenericView(background: ColorDrawable? = null): View =
