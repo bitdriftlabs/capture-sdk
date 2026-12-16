@@ -12,12 +12,10 @@ mod tests;
 mod builtin_attachments;
 
 use bd_proto::protos::logging::payload::data::Data_type;
+use bd_proto::protos::platform::platform::Platform;
 use bd_proto::protos::workflow::workflow_command::WellKnownCommandType;
 use bd_proto::protos::workflow::workflow_command::device_command_argument_definition::Type;
-use bd_proto::protos::workflow::workflow_command::device_command_availability::{
-  Platform,
-  PlatformSupport,
-};
+use bd_proto::protos::workflow::workflow_command::device_command_availability::PlatformSupport;
 use bd_proto::protos::workflow::workflow_command::exts::well_known_command_options;
 use protobuf::EnumFull;
 use serde::Deserialize;
