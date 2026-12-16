@@ -1,15 +1,37 @@
 # Browser SDK size baseline
 
-Measured 2026-10-31 after adding native-compatible `log_level` and `log_type` workflow matching with `node scripts/browser-size.mjs` (the `browser-demo:size` Nx target uses the same script). The target bundles `packages/browser/src/index.ts` as one minified ESM file for current browsers. It does not include the demo page or source maps.
+The December 16, 2026 build measures both delivery formats with Node 24.12.0 and esbuild targeting ES2022. Each row covers one SDK bundle. The optional regex worker, external replay recorders, demo and source maps are excluded.
 
-The package exports its ES module from `dist/browser.js` and includes the optional `@bitdrift/browser/regex-worker.js` asset for same-origin hosting. The consumer smoke test checks the package contents and server-rendering import. The package remains a private preview pending release acceptance.
+| Bundle | Minified | gzip -9 | Brotli -11 |
+| --- | ---: | ---: | ---: |
+| ES module (`browser.js`) | 353,858 B | 95,047 B | 80,525 B |
+| Script tag (`browser.global.js`) | 354,279 B | 95,217 B | 80,707 B |
 
-| Bundle   |  Minified |  gzip -9 | Brotli -11 |
-| -------- | --------: | -------: | ---------: |
-| Full SDK | 283,529 B | 77,633 B |   67,217 B |
+Compared with the previous October 31 ES module baseline (283,529 B minified, 77,633 B gzip), this build adds 17,414 B gzip. The script tag costs another 170 B gzip over the current ES module.
 
-The [current raw size output](evidence/size-current.json) preserves the minified, gzip, Brotli, and standalone subsystem measurements. Relative to the preceding `capture-es` `445f56d` baseline, special-tag workflow matching adds 403 B minified and 44 B gzip; the Brotli result is 116 B smaller.
+## ES module composition
 
-Esbuild's `bytesInOutput` attribution for the minified bundle gives a useful, approximate split: generated protobuf modules 70,095 B; protobuf runtime 69,429 B; workflow modules 53,317 B; core 46,709 B; transport/upload/wire 16,197 B; storage 17,943 B; sessions 3,998 B; buffer routing 2,636 B; and supported configured filters 2,675 B. The 530 B difference from the full output is bundle glue. This measurement includes bounded tab-scoped state snapshots before workflow configuration and bounded workflow checkpoints, the JSON fallback for null-containing fields, same-document navigation activity, native saved-run ordering, and the Sankey implementation, direct-command protocol and same-tab recovery outbox, server-pushed state updates, single live SDK connection across namespaces, bounded saved-field regex extraction, distinct workflow clocks, matching-only generated-log identity, diagnostic counts, exclusive branch/loop parity, app/endpoint/origin storage namespace, lifecycle activity reconciliation, field removal/setting/capture/regex transforms with up to 32 replacement capture groups, generated-log size/field limits, Rust-compatible named regex groups and replacement references, transactional retained-byte accounting, prompt bounded-memory fallback on a blocked IndexedDB upgrade, nonvolatile per-buffer byte limits during historical capture selection, validation of numeric startup limits, durable configuration version nonces, serial application and acknowledgement of server configuration updates, validation of workflow graphs before cache replacement, shutdown draining of configuration updates, Rust-compatible lazy regex captures and substitutions, capture-time retention pruning that preserves pending uploads, bounded retryable capture-upload chunks, ordered and bounded inbound WebSocket responses, outbound message-count limits, browser network-availability reconciliation during both log writes and an idle uploader tick, legacy exclusive execution defaults, duplicate timestamp extraction rejection, immediate zero-millisecond state timeouts, and native-compatible special log-level and log-type matchers. The server-command outbox reuses transport's protobuf binary encoding, while the workflow action-command outbox adds transactional pending tokens and same-tab recovery cancellation.
+The [raw size report](evidence/size-current.json) uses esbuild's `bytesInOutput` for approximate contributions to the minified ES module. Protobuf code accounts for about 40% of the bundle. The report now counts the FlatBuffers issue-report bindings and runtime separately.
 
-The size target also prints separately bundled minified/gzip/Brotli sizes for workflow evaluation, workflow protobuf decoding, storage, transport, uploader, wire encoding, sessions, buffer routing, and configured filtering. Those numbers include shared dependencies in each bundle and cannot be added together. This establishes a reproducible size baseline. The companion [performance report](performance-report.md) measures startup, sequential throughput, main-thread delay, storage estimates, and IndexedDB API write volume in three browser engines, including one 10,000-log run; peak memory and sustained long-running stress remain open.
+| Code | Minified contribution |
+| --- | ---: |
+| Generated protobufs and protobuf runtime | 139,903 B |
+| SDK core and other modules | 67,676 B |
+| Workflow evaluation and matching | 44,754 B |
+| Generated issue-report bindings and FlatBuffers runtime | 41,610 B |
+| Storage | 27,322 B |
+| Transport, uploader and wire encoding | 21,995 B |
+| Sessions, buffer routing and filtering | 10,068 B |
+
+Bundle glue accounts for the remaining bytes. The raw report also measures standalone subsystems. They share dependencies, so their sizes cannot be added together.
+
+## Reproduce
+
+Run from `platform/es` after `npm ci`.
+
+```sh
+npm run build -w @bitdrift/browser
+node scripts/browser-size.mjs > tests/browser/evidence/size-current.json
+```
+
+The [performance report](performance-report.md) covers earlier builds. These bundle measurements do not update the browser stress results.

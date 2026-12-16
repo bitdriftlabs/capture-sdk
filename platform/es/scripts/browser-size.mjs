@@ -11,12 +11,13 @@ function sizes(bytes) {
   };
 }
 
-async function bundle(entry) {
+async function bundle(entry, format = 'esm') {
   const result = await build({
     entryPoints: [entry],
     bundle: true,
     minify: true,
-    format: 'esm',
+    format,
+    globalName: format === 'iife' ? 'BitdriftCapture' : undefined,
     platform: 'browser',
     target: 'es2022',
     write: false,
@@ -30,8 +31,12 @@ async function bundle(entry) {
 }
 
 function group(path) {
+  if (path.includes('/generated/issue-report/')) return 'generatedIssueReports';
   if (path.includes('/generated/')) return 'generatedProtos';
-  if (path.startsWith('node_modules/')) return 'protobufRuntime';
+  if (path.startsWith('node_modules/@bufbuild/protobuf/'))
+    return 'protobufRuntime';
+  if (path.startsWith('node_modules/flatbuffers/')) return 'flatbuffersRuntime';
+  if (path.startsWith('node_modules/')) return 'otherDependencies';
   if (
     /\/src\/(workflow|browser-regex|version|json-path|metric-value|generated-log)/.test(
       path,
@@ -47,6 +52,7 @@ function group(path) {
 }
 
 const full = await bundle('packages/browser/src/index.ts');
+const script = await bundle('packages/browser/src/index.ts', 'iife');
 const minifiedContributionBytes = {};
 for (const [path, input] of Object.entries(full.inputs)) {
   const name = group(path);
@@ -78,6 +84,11 @@ console.log(
         minifiedBytes: full.minifiedBytes,
         gzipBytes: full.gzipBytes,
         brotliBytes: full.brotliBytes,
+      },
+      scriptBundle: {
+        minifiedBytes: script.minifiedBytes,
+        gzipBytes: script.gzipBytes,
+        brotliBytes: script.brotliBytes,
       },
       minifiedContributionBytes,
       standaloneSubsystems,
