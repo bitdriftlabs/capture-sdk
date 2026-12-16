@@ -9,44 +9,79 @@ import { execFileSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const manifest = JSON.parse(
+const { revision } = JSON.parse(
   readFileSync(
     new URL('../fixtures/shared-core-exports.json', import.meta.url),
     'utf8',
   ),
 );
-const { revision, exports: fixtureExports } = manifest;
 if (!/^[a-f0-9]{40}$/.test(revision)) {
   throw new Error('The shared-core fixture revision must be a full commit SHA');
 }
-const filenames = Object.keys(fixtureExports);
 const cacheRoot = fileURLToPath(
   new URL('../../../../cache/browser-workflow-fixtures/', import.meta.url),
 );
 const fixtureDir = join(cacheRoot, revision);
 const remote = 'https://github.com/bitdriftlabs/shared-core.git';
 
-function invalidFixtures(directory) {
-  return filenames.filter((name) => {
-    try {
-      const data = JSON.parse(readFileSync(join(directory, name), 'utf8'));
-      return typeof data?.source !== 'string';
-    } catch {
-      return true;
-    }
-  });
+const cacheFile = join(fixtureDir, 'fixtures.json');
+
+function validate(fixtures) {
+  if (!Array.isArray(fixtures) || fixtures.length === 0)
+    throw new Error('No workflow fixtures were exported');
+  const ids = new Set();
+  for (const fixture of fixtures) {
+    const { id, kind, source } = fixture;
+    const sequence = kind === 'workflow' || kind === 'inline-regex-flags';
+    const steps = sequence ? fixture.events : fixture.steps;
+    const configs =
+      kind === 'config-replacement' || kind === 'sibling-replacement'
+        ? [
+            fixture.originalWorkflowBytesBase64,
+            fixture.changedWorkflowBytesBase64,
+          ]
+        : [fixture.workflowBytesBase64];
+    if (
+      typeof id !== 'string' ||
+      !id ||
+      typeof kind !== 'string' ||
+      !kind ||
+      typeof source !== 'string' ||
+      !source ||
+      configs.some((bytes) => typeof bytes !== 'string' || !bytes) ||
+      !Array.isArray(steps) ||
+      !steps.length
+    )
+      throw new Error(`Invalid workflow fixture: ${id ?? source ?? 'unknown'}`);
+    if (ids.has(id)) throw new Error(`Duplicate workflow fixture: ${id}`);
+    ids.add(id);
+  }
+  return fixtures;
+}
+
+function discover(directory) {
+  const files = readdirSync(directory)
+    .filter((name) => name.endsWith('.json'))
+    .sort();
+  return validate(
+    files.map((name) =>
+      JSON.parse(readFileSync(join(directory, name), 'utf8')),
+    ),
+  );
 }
 
 function run(command, args, cwd, env = process.env) {
-  // Only the cache directory goes to stdout for the Jest caller.
+  // Reserve stdout for the JSON read by Jest.
   execFileSync(command, args, { cwd, env, stdio: ['ignore', 2, 2] });
 }
 
@@ -104,32 +139,29 @@ function generate() {
       );
     }
     verifyCheckout(checkout);
-    const env = { ...process.env, SKIP_PROTO_GEN: '1', SKIP_FILE_GEN: '1' };
-    for (const [name, variable] of Object.entries(fixtureExports)) {
-      env[variable] = join(output, name);
-    }
+    const env = {
+      ...process.env,
+      SKIP_PROTO_GEN: '1',
+      SKIP_FILE_GEN: '1',
+      WORKFLOW_FIXTURE_DIR: output,
+    };
     console.error(
       `Generating browser workflow fixtures from shared-core ${revision}`,
     );
+    // Any native test can contribute a case, regardless of the test's name.
     run(
       'cargo',
-      ['test', '--locked', '-p', 'bd-workflows', '--lib', 'export_browser_'],
+      ['test', '--locked', '-p', 'bd-workflows', '--lib'],
       checkout,
       env,
     );
-    const invalid = invalidFixtures(output);
-    if (invalid.length) {
-      throw new Error(
-        `Shared-core ${revision} did not export valid fixtures: ${invalid.join(', ')}`,
-      );
-    }
-
+    const fixtures = discover(output);
+    // Publish the complete set at once, even when two Jest runs miss the cache.
     mkdirSync(fixtureDir, { recursive: true });
-    // Readers check the whole set. Atomic file replacement also lets two
-    // callers safely populate the same revision concurrently.
-    for (const name of filenames) {
-      renameSync(join(output, name), join(fixtureDir, name));
-    }
+    const bundle = join(output, 'bundle.tmp');
+    writeFileSync(bundle, JSON.stringify({ revision, fixtures }));
+    renameSync(bundle, cacheFile);
+    return fixtures;
   } finally {
     rmSync(output, { recursive: true, force: true });
     if (fetchedCheckout)
@@ -137,5 +169,29 @@ function generate() {
   }
 }
 
-if (invalidFixtures(fixtureDir).length) generate();
-console.log(fixtureDir);
+export function workflowFixtures() {
+  // Allow comparing a local Rust change before it has a SHA. Never mix these
+  // files with the pinned cache.
+  const local = process.env.CAPTURE_WEB_WORKFLOW_FIXTURE_DIR;
+  if (local) return discover(local);
+  try {
+    const cached = JSON.parse(readFileSync(cacheFile, 'utf8'));
+    if (cached.revision === revision) return validate(cached.fixtures);
+  } catch {
+    // A cold or damaged cache is rebuilt from the verified checkout.
+  }
+  return generate();
+}
+
+export function generatedChainBytes() {
+  const fixture = workflowFixtures().find(
+    ({ id }) => id === 'native-generated-chain',
+  );
+  if (!fixture?.workflowBytesBase64)
+    throw new Error('Missing generated-log chain workflow');
+  return fixture.workflowBytesBase64;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.stdout.write(JSON.stringify(workflowFixtures()));
+}

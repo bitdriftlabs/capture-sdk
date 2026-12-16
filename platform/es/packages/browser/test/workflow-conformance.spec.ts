@@ -85,52 +85,28 @@ const fixtures = JSON.parse(
   ),
 ) as { sourceRevision: string; cases: Case[] };
 interface NativeFixture {
-  id: string;
-  source: string;
   workflowBytesBase64: string;
   events: EventCase[];
 }
-const nativeFixtureDir = execFileSync(
-  process.execPath,
-  [join(__dirname, 'support/generate-workflow-fixtures.mjs')],
-  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
-).trim();
+type ExportedFixture = { id: string; source: string } & (
+  | ({ kind: 'workflow' | 'inline-regex-flags' } & NativeFixture)
+  | ({ kind: 'command-chain' } & NativeCommandFixture)
+  | ({ kind: 'sankey' } & NativeSankeyFixture)
+  | ({ kind: 'histogram' } & NativeHistogramFixture)
+  | ({ kind: 'config-replacement' } & ConfigReplacementFixture)
+  | ({ kind: 'sibling-replacement' } & SiblingReplacementFixture)
+);
 
-const nativeFixtures = [
-  'native-generated-counted.json',
-  'native-generated-boolean-log.json',
-  'native-generated-timeout.json',
-  'native-generated-zero-timeout.json',
-  'native-generated-duration-limit.json',
-  'native-generated-matched-log-limit.json',
-  'native-generated-parallel.json',
-  'native-generated-long-parallel-count.json',
-  'native-generated-separate-clock.json',
-  'native-generated-branch-loop.json',
-  'native-generated-long-branch-loop.json',
-  'native-generated-exclusive-reset.json',
-  'native-generated-saved-signature.json',
-  'native-generated-saved-value-match.json',
-  'native-generated-saved-int.json',
-  'native-generated-saved-double.json',
-  'native-generated-sampled.json',
-  'native-generated-numeric-field.json',
-  'native-generated-int-zero.json',
-  'native-generated-int-max.json',
-  'native-generated-version-field.json',
-  'native-generated-json-path.json',
-  'native-generated-special-log-tags.json',
-  'native-generated-default-string-value.json',
-  'native-generated-new-session.json',
-  'native-generated-state-change.json',
-  'native-generated-generated-log.json',
-  'native-generated-log-chain.json',
-  'native-generated-tracing.json',
-].map(
-  (name) =>
-    JSON.parse(
-      readFileSync(join(nativeFixtureDir, name), 'utf8'),
-    ) as NativeFixture,
+const nativeFixtures: ExportedFixture[] = JSON.parse(
+  execFileSync(
+    process.execPath,
+    [join(__dirname, 'support/generate-workflow-fixtures.mjs')],
+    {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'inherit'],
+      maxBuffer: 32 * 1024 * 1024,
+    },
+  ),
 );
 
 function action(value: ActionCase): W.Workflow_Action {
@@ -358,19 +334,42 @@ describe('WF-05/WF-05A/WF-06 native-reference workflow cases', () => {
   });
 });
 
-describe('WF-05/WF-05A/WF-06/WF-07 Rust-generated workflow fixtures', () => {
-  it.each(nativeFixtures)('$id ($source)', (fixture) => {
-    const bytes = Buffer.from(fixture.workflowBytesBase64, 'base64');
-    runSequence(
-      fixture.id,
-      compileWorkflows(decodeWorkflows(bytes)),
-      fixture.events,
-    );
+describe('Rust-generated workflow fixtures', () => {
+  it.each(nativeFixtures)('$kind: $id ($source)', (fixture) => {
+    const { kind } = fixture;
+    switch (kind) {
+      case 'inline-regex-flags': {
+        const config = decodeWorkflows(
+          Buffer.from(fixture.workflowBytesBase64, 'base64'),
+        );
+        expect(() => compileWorkflows(config)).toThrow(SyntaxError);
+        return;
+      }
+      case 'workflow':
+        return runSequence(
+          fixture.id,
+          compileWorkflows(
+            decodeWorkflows(Buffer.from(fixture.workflowBytesBase64, 'base64')),
+          ),
+          fixture.events,
+        );
+      case 'command-chain':
+        return checkCommandChain(fixture);
+      case 'sankey':
+        return checkSankey(fixture);
+      case 'histogram':
+        return checkHistogram(fixture);
+      case 'config-replacement':
+        return checkConfigReplacement(fixture);
+      case 'sibling-replacement':
+        return checkSiblingReplacement(fixture);
+      default:
+        throw new Error(`Unsupported workflow fixture kind: ${kind}`);
+    }
   });
 });
 
 interface NativeCommandFixture {
-  source: string;
   startTimeMs: number;
   workflowBytesBase64: string;
   steps: Array<{
@@ -382,14 +381,7 @@ interface NativeCommandFixture {
   }>;
 }
 
-const nativeCommandFixture = JSON.parse(
-  readFileSync(
-    join(nativeFixtureDir, 'native-generated-command-chain.json'),
-    'utf8',
-  ),
-) as NativeCommandFixture;
-
-it(`CMD-02 matches Rust command completion, cooldown, cancellation, and later actions (${nativeCommandFixture.source})`, () => {
+function checkCommandChain(nativeCommandFixture: NativeCommandFixture) {
   const [definition] = compileWorkflows(
     decodeWorkflows(
       Buffer.from(nativeCommandFixture.workflowBytesBase64, 'base64'),
@@ -419,7 +411,11 @@ it(`CMD-02 matches Rust command completion, cooldown, cancellation, and later ac
     const command = effects.find(
       (effect) => effect.action.type === 'runCommand',
     );
-    if (command?.action.type === 'runCommand') token = command.action.token;
+    if (command?.action.type === 'runCommand') {
+      if (!command.action.token)
+        throw new Error('Command has no completion token');
+      token = command.action.token;
+    }
     expect(
       effects.map(({ action }) =>
         action.type === 'metric'
@@ -450,8 +446,11 @@ it(`CMD-02 matches Rust command completion, cooldown, cancellation, and later ac
       const recoveredCommand = recoveredEffects.find(
         (effect) => effect.action.type === 'runCommand',
       );
-      if (recoveredCommand?.action.type === 'runCommand')
+      if (recoveredCommand?.action.type === 'runCommand') {
+        if (!recoveredCommand.action.token)
+          throw new Error('Restored command has no completion token');
         recoveredToken = recoveredCommand.action.token;
+      }
       expect(
         recoveredEffects.map(({ action }) =>
           action.type === 'metric'
@@ -467,20 +466,15 @@ it(`CMD-02 matches Rust command completion, cooldown, cancellation, and later ac
       ).toEqual(step.runs);
     }
   }
-});
+}
 
 interface NativeSankeyFixture {
-  source: string;
   workflowBytesBase64: string;
   steps: Array<{ message: string; fields: Record<string, string> }>;
   sankey: { id: string; pathId: string; nodes: string[] };
 }
 
-const nativeSankeyFixture = JSON.parse(
-  readFileSync(join(nativeFixtureDir, 'native-generated-sankey.json'), 'utf8'),
-) as NativeSankeyFixture;
-
-it(`OUT-02 matches Rust Sankey extraction and path identity (${nativeSankeyFixture.source})`, async () => {
+async function checkSankey(nativeSankeyFixture: NativeSankeyFixture) {
   const [definition] = compileWorkflows(
     decodeWorkflows(
       Buffer.from(nativeSankeyFixture.workflowBytesBase64, 'base64'),
@@ -521,10 +515,9 @@ it(`OUT-02 matches Rust Sankey extraction and path identity (${nativeSankeyFixtu
       nativeSankeyFixture.sankey.pathId,
     );
   }
-});
+}
 
 interface NativeHistogramFixture {
-  source: string;
   workflowBytesBase64: string;
   steps: Array<{
     message: string;
@@ -533,14 +526,7 @@ interface NativeHistogramFixture {
   }>;
 }
 
-const nativeHistogramFixture = JSON.parse(
-  readFileSync(
-    join(nativeFixtureDir, 'native-generated-histogram.json'),
-    'utf8',
-  ),
-) as NativeHistogramFixture;
-
-it(`OUT-01 matches Rust histogram extraction (${nativeHistogramFixture.source})`, () => {
+function checkHistogram(nativeHistogramFixture: NativeHistogramFixture) {
   const [definition] = compileWorkflows(
     decodeWorkflows(
       Buffer.from(nativeHistogramFixture.workflowBytesBase64, 'base64'),
@@ -571,10 +557,9 @@ it(`OUT-01 matches Rust histogram extraction (${nativeHistogramFixture.source})`
       ),
     ).toEqual(step.actions);
   }
-});
+}
 
 interface ConfigReplacementFixture {
-  source: string;
   originalWorkflowBytesBase64: string;
   changedWorkflowBytesBase64: string;
   steps: Array<{
@@ -583,14 +568,7 @@ interface ConfigReplacementFixture {
   }>;
 }
 
-const configReplacement = JSON.parse(
-  readFileSync(
-    join(nativeFixtureDir, 'native-generated-config-replacement.json'),
-    'utf8',
-  ),
-) as ConfigReplacementFixture;
-
-it(`WF-09 matches Rust configuration replacement (${configReplacement.source})`, () => {
+function checkConfigReplacement(configReplacement: ConfigReplacementFixture) {
   const original = compileWorkflows(
     decodeWorkflows(
       Buffer.from(configReplacement.originalWorkflowBytesBase64, 'base64'),
@@ -633,7 +611,7 @@ it(`WF-09 matches Rust configuration replacement (${configReplacement.source})`,
       );
     }
     const runs =
-      engine.snapshot().runs.find(([id]) => id === 'replacement')?.[1] ?? [];
+      engine.snapshot().runs.find(([id]) => id === original[0].id)?.[1] ?? [];
     const actual = runs.map((run) =>
       run.states.map((state, stateIndex) => ({
         state,
@@ -645,7 +623,8 @@ it(`WF-09 matches Rust configuration replacement (${configReplacement.source})`,
     recovered.configure(current);
     expect(recovered.restore(engine.snapshot(), 'conformance')).toBe(true);
     const restored =
-      recovered.snapshot().runs.find(([id]) => id === 'replacement')?.[1] ?? [];
+      recovered.snapshot().runs.find(([id]) => id === original[0].id)?.[1] ??
+      [];
     expect(
       restored.map((run) =>
         run.states.map((state, stateIndex) => ({
@@ -655,10 +634,9 @@ it(`WF-09 matches Rust configuration replacement (${configReplacement.source})`,
       ),
     ).toEqual(step.runs);
   }
-});
+}
 
 interface SiblingReplacementFixture {
-  source: string;
   originalWorkflowBytesBase64: string;
   changedWorkflowBytesBase64: string;
   steps: Array<{
@@ -670,14 +648,9 @@ interface SiblingReplacementFixture {
   }>;
 }
 
-const siblingReplacement = JSON.parse(
-  readFileSync(
-    join(nativeFixtureDir, 'native-generated-sibling-replacement.json'),
-    'utf8',
-  ),
-) as SiblingReplacementFixture;
-
-it(`WF-09 preserves unchanged sibling runs against Rust (${siblingReplacement.source})`, () => {
+function checkSiblingReplacement(
+  siblingReplacement: SiblingReplacementFixture,
+) {
   const original = compileWorkflows(
     decodeWorkflows(
       Buffer.from(siblingReplacement.originalWorkflowBytesBase64, 'base64'),
@@ -731,4 +704,4 @@ it(`WF-09 preserves unchanged sibling runs against Rust (${siblingReplacement.so
     recovered.configure(current);
     expect(recovered.restore(engine.snapshot(), 'conformance')).toBe(true);
   }
-});
+}

@@ -8,7 +8,6 @@
 import { fromBinary } from '@bufbuild/protobuf';
 import { initialize } from '../../packages/browser/src/index.js';
 import { WorkflowsConfigurationSchema } from '../../packages/browser/src/generated/bitdrift_public/protobuf/workflow/v1/workflow_pb.js';
-import fixture from '../../packages/browser/test/fixtures/native-generated-log-chain.json';
 
 type ProbeResult = {
   sessionId: string;
@@ -30,7 +29,11 @@ async function until(
   throw new Error('generated-chain backend probe timed out');
 }
 
-async function run(apiKey: string, webSocketUrl: string): Promise<ProbeResult> {
+async function run(
+  apiKey: string,
+  webSocketUrl: string,
+  workflowBytesBase64: string,
+): Promise<ProbeResult> {
   const metrics: string[] = [];
   const diagnostics: string[] = [];
   const sdk = await initialize({
@@ -49,7 +52,7 @@ async function run(apiKey: string, webSocketUrl: string): Promise<ProbeResult> {
         (sdk as unknown as { hasWorkflowConfiguration: boolean })
           .hasWorkflowConfiguration,
     );
-    const bytes = Uint8Array.from(atob(fixture.workflowBytesBase64), (char) =>
+    const bytes = Uint8Array.from(atob(workflowBytesBase64), (char) =>
       char.charCodeAt(0),
     );
     await sdk.configureWorkflows(
