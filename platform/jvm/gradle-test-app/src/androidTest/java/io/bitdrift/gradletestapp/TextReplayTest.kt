@@ -60,8 +60,8 @@ class TextReplayTest {
         )
 
     /**
-     * Text is measured per line: one label for a single line, one per wrapped line, and none for
-     * a blank line. The rects were recorded on the reference emulator.
+     * Text is measured per line as it is laid out: one label for a single line, one per wrapped
+     * line, and none for a blank line. The rects were recorded on the reference emulator.
      */
     @Test
     fun textViewsMapToOneLabelPerVisibleLine() {
@@ -76,6 +76,13 @@ class TextReplayTest {
                     "first\n\nthird after a blank line",
                     "The quick brown fox jumps over the lazy dog and keeps running across several lines of wrapped text. ".repeat(2),
                 ).forEach { text -> column.addView(TextView(activity).apply { this.text = text }) }
+                // Shown in capitals, so the text laid out differs from the text set, at the same length
+                column.addView(
+                    TextView(activity).apply {
+                        text = "all caps transformed"
+                        isAllCaps = true
+                    },
+                )
                 activity.setContentView(column)
             }
             instrumentation.waitForIdleSync()
@@ -95,6 +102,8 @@ class TextReplayTest {
                     ReplayRect(ReplayType.Label, 2, 394, 1389, 49),
                     ReplayRect(ReplayType.Label, 2, 447, 1278, 49),
                     ReplayRect(ReplayType.Label, 1, 499, 290, 47),
+                    // "ALL CAPS TRANSFORMED"
+                    ReplayRect(ReplayType.Label, 0, 568, 579, 37),
                 ).inOrder()
         }
     }
