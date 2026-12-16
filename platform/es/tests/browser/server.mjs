@@ -1,7 +1,7 @@
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { generatedChainBytes } from '../../packages/browser/test/support/generate-workflow-fixtures.mjs';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
@@ -79,15 +79,6 @@ let bufferLimitMode = false;
 let multiBufferMode = false;
 let timeoutWorkflowMode = false;
 let generatedChainMode = false;
-const generatedChainFixture = JSON.parse(
-  readFileSync(
-    new URL(
-      '../../packages/browser/test/fixtures/native-generated-log-chain.json',
-      import.meta.url,
-    ),
-    'utf8',
-  ),
-);
 const backendWebSocketUrl = process.env.BROWSER_BACKEND_WS_URL;
 const backendApiKey = process.env.BROWSER_API_KEY;
 const tlsCertPath = process.env.BROWSER_TLS_CERT_PATH;
@@ -548,7 +539,7 @@ function workflowConfiguration() {
   if (generatedChainMode) {
     const native = fromBinary(
       W.WorkflowsConfigurationSchema,
-      Buffer.from(generatedChainFixture.workflowBytesBase64, 'base64'),
+      Buffer.from(generatedChainBytes(), 'base64'),
     );
     const chain = native.workflows[0];
     const finalTransition = chain?.states.find((state) => state.id === 'C')

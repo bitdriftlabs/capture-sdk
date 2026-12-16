@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { generatedChainBytes } from '../../packages/browser/test/support/generate-workflow-fixtures.mjs';
 import { chromium } from '@playwright/test';
 
 const apiKey = process.env.BROWSER_API_KEY;
@@ -6,6 +7,7 @@ const webSocketUrl = process.env.BROWSER_BACKEND_WS_URL;
 if (!apiKey || !webSocketUrl)
   throw new Error('BROWSER_API_KEY and BROWSER_BACKEND_WS_URL are required');
 
+const workflowBytesBase64 = generatedChainBytes();
 const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
@@ -22,9 +24,13 @@ try {
     path: resolve('tests/browser/public/backend-generated-chain.js'),
   });
   const result = await page.evaluate(
-    async ({ apiKey, webSocketUrl }) =>
-      await window.runBrowserGeneratedChainProbe(apiKey, webSocketUrl),
-    { apiKey, webSocketUrl },
+    async ({ apiKey, webSocketUrl, workflowBytesBase64 }) =>
+      await window.runBrowserGeneratedChainProbe(
+        apiKey,
+        webSocketUrl,
+        workflowBytesBase64,
+      ),
+    { apiKey, webSocketUrl, workflowBytesBase64 },
   );
   process.stdout.write(`${JSON.stringify(result)}\n`);
   await context.close();
