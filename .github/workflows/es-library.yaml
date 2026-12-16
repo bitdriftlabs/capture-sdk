@@ -27,6 +27,21 @@ jobs:
       - name: Setup Javascript
         uses: ./.github/actions/javascript-setup
 
+      - name: Cache native browser workflow fixtures
+        id: browser-workflow-fixtures
+        uses: actions/cache@v4
+        with:
+          path: platform/es/cache/browser-workflow-fixtures
+          key: browser-workflow-fixtures-${{ hashFiles('platform/es/packages/browser/test/fixtures/shared-core-exports.json', 'platform/es/packages/browser/test/support/generate-workflow-fixtures.mjs') }}
+
+      - name: Install native workflow fixture build dependencies
+        if: steps.browser-workflow-fixtures.outputs.cache-hit != 'true'
+        run: |
+          if ! command -v ld.lld >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes lld
+          fi
+
       - name: Test
         run: npm run test
 

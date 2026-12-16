@@ -5,6 +5,7 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { create } from '@bufbuild/protobuf';
@@ -89,6 +90,12 @@ interface NativeFixture {
   workflowBytesBase64: string;
   events: EventCase[];
 }
+const nativeFixtureDir = execFileSync(
+  process.execPath,
+  [join(__dirname, 'support/generate-workflow-fixtures.mjs')],
+  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
+).trim();
+
 const nativeFixtures = [
   'native-generated-counted.json',
   'native-generated-boolean-log.json',
@@ -122,7 +129,7 @@ const nativeFixtures = [
 ].map(
   (name) =>
     JSON.parse(
-      readFileSync(join(__dirname, 'fixtures', name), 'utf8'),
+      readFileSync(join(nativeFixtureDir, name), 'utf8'),
     ) as NativeFixture,
 );
 
@@ -377,7 +384,7 @@ interface NativeCommandFixture {
 
 const nativeCommandFixture = JSON.parse(
   readFileSync(
-    join(__dirname, 'fixtures/native-generated-command-chain.json'),
+    join(nativeFixtureDir, 'native-generated-command-chain.json'),
     'utf8',
   ),
 ) as NativeCommandFixture;
@@ -470,10 +477,7 @@ interface NativeSankeyFixture {
 }
 
 const nativeSankeyFixture = JSON.parse(
-  readFileSync(
-    join(__dirname, 'fixtures/native-generated-sankey.json'),
-    'utf8',
-  ),
+  readFileSync(join(nativeFixtureDir, 'native-generated-sankey.json'), 'utf8'),
 ) as NativeSankeyFixture;
 
 it(`OUT-02 matches Rust Sankey extraction and path identity (${nativeSankeyFixture.source})`, async () => {
@@ -531,7 +535,7 @@ interface NativeHistogramFixture {
 
 const nativeHistogramFixture = JSON.parse(
   readFileSync(
-    join(__dirname, 'fixtures/native-generated-histogram.json'),
+    join(nativeFixtureDir, 'native-generated-histogram.json'),
     'utf8',
   ),
 ) as NativeHistogramFixture;
@@ -581,7 +585,7 @@ interface ConfigReplacementFixture {
 
 const configReplacement = JSON.parse(
   readFileSync(
-    join(__dirname, 'fixtures/native-generated-config-replacement.json'),
+    join(nativeFixtureDir, 'native-generated-config-replacement.json'),
     'utf8',
   ),
 ) as ConfigReplacementFixture;
@@ -668,7 +672,7 @@ interface SiblingReplacementFixture {
 
 const siblingReplacement = JSON.parse(
   readFileSync(
-    join(__dirname, 'fixtures/native-generated-sibling-replacement.json'),
+    join(nativeFixtureDir, 'native-generated-sibling-replacement.json'),
     'utf8',
   ),
 ) as SiblingReplacementFixture;
