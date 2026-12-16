@@ -74,6 +74,13 @@ class WindowCoordinatesTest {
     }
 
     @Test
+    fun aWindowShrunkByTheKeyboardDoesNotMoveTheBounds() {
+        val bounds = letterboxed.inViewCoordinates { listOf(window(0, 0), window(704, 0, height = 900)) }
+
+        Assert.assertEquals(letterboxed, bounds)
+    }
+
+    @Test
     fun boundsAtTheOriginDoNotReadTheWindows() {
         val fullScreen = ReplayRect(ReplayType.View, 0, 0, 1080, 2400)
 
