@@ -101,11 +101,13 @@ internal object ComposeTreeParser {
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     private fun SemanticsNode.visit(window: ComposeWindow) {
-        val layoutNode = window.layoutNodes[this.id]
-        if (layoutNode == null || !layoutNode.isPlaced || !layoutNode.isAttached) {
-            window.replayCaptureMetrics.composeViewCount += 1
-            return
-        }
+        // Filtered with takeIf rather than compared with null: LayoutNode is internal to Compose, and
+        // the Bazel build cannot resolve `equals` on it
+        val layoutNode =
+            window.layoutNodes[this.id]?.takeIf { it.isPlaced && it.isAttached } ?: run {
+                window.replayCaptureMetrics.composeViewCount += 1
+                return
+            }
         // this is a somewhat expensive call, so avoid calling it multiple times
         val config = this.config
         val captureIgnoreSubTree = config.getOrNull(CaptureModifier.CaptureIgnore)
