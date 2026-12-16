@@ -38,7 +38,8 @@
 - Session replay now captures a new frame when the keyboard is shown or hidden and nothing else
   on screen changes. The keyboard is also read on the main thread, with the rest of the screen.
 - Session replay frames captured while the app's window is away from the screen's origin, as in
-  freeform, desktop and split-screen windows, no longer show blank in the 2D view.
+  freeform, desktop, split-screen and letterboxed windows, no longer show blank or cut off in the
+  2D view.
 
 ### iOS
 
