@@ -12,6 +12,7 @@ import {
   MemoryLogStore,
   WorkflowEngine,
 } from '../src/index.js';
+import { LogType } from '../src/generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 import { TabSession } from '../src/session.js';
 import type {
   BrowserLog,
@@ -279,6 +280,59 @@ describe('BUF-04 triggering-tab stream output', () => {
 });
 
 describe('BUF-01 and BUF-06 IndexedDB persistence', () => {
+  it.each(['memory', 'indexeddb'])(
+    'keeps a complete recent web snapshot under ordinary log pressure in %s',
+    async (kind) => {
+      const limit = 1024 * 1024;
+      const store =
+        kind === 'memory'
+          ? new MemoryLogStore(100, 1000, 1000, 1000, 10, limit)
+          : await IndexedDbLogStore.open(crypto.randomUUID(), limit, 1000);
+      try {
+        const payload = 'a'.repeat(132 * 1024);
+        const snapshot = {
+          ...log('session-a', 'snapshot', 'Screen captured'),
+          logType: LogType.REPLAY,
+          fields: {
+            rrweb: payload,
+            rrweb_recording_id: 'web-replay',
+            rrweb_sequence: '0',
+            rrweb_parts: '1',
+            rrweb_part: '0',
+          },
+          bytes: payload.length + 200,
+        };
+        // Two snapshots exceed the preference budget. Only the newer one
+        // should outlive the following ordinary events under pressure.
+        await store.append({ ...snapshot, id: 'older', timestampMs: 99 });
+        await store.append(snapshot);
+        for (let i = 0; i < 24; i++) {
+          await store.append({
+            ...log('session-a', 'event-' + i),
+            timestampMs: 101 + i,
+            bytes: 48 * 1024,
+          });
+        }
+
+        const batch = await store.capture('session-a', 150);
+        const retained = await store.readBatch(batch);
+        expect(
+          retained.find((row) => row.id === 'snapshot')?.fields.rrweb,
+        ).toBe(payload);
+        expect(batch.eventIds).not.toContain('older');
+        expect(batch.eventIds).not.toContain('event-0');
+        expect(
+          retained.reduce((sum, row) => sum + row.bytes, 0),
+        ).toBeLessThanOrEqual(limit);
+        await store.acknowledge(batch.id);
+        const expired = await store.capture('session-a', 1101);
+        expect(expired.eventIds).not.toContain('snapshot');
+      } finally {
+        if (store instanceof IndexedDbLogStore) store.close();
+      }
+    },
+  );
+
   it.each(['memory', 'indexeddb'])(
     'prunes unclaimed expired history on capture in %s',
     async (kind) => {

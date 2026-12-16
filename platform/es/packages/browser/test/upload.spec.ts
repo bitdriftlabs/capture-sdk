@@ -141,6 +141,38 @@ describe('BUF-05/NET-02 recoverable capture delivery', () => {
     uploader.stop();
   });
 
+  it('reports server-side log drops in an acknowledged capture', async () => {
+    const store = new MemoryLogStore(10, 1000);
+    await store.append(log('log-a', 'session'));
+    const batch = await store.capture('session', 100);
+    const diagnostic = jest.fn();
+    const uploader = new CaptureUploader({
+      store: () => store,
+      owner: 'tab',
+      bufferUuid: 'buffer',
+      send: () => true,
+      onDiagnostic: diagnostic,
+    });
+    await uploader.flush();
+    await uploader.onResponse(
+      create(Api.ApiResponseSchema, {
+        responseType: {
+          case: 'logUpload',
+          value: create(Api.LogUploadResponseSchema, {
+            uploadUuid: batch.id,
+            logsDropped: 1,
+          }),
+        },
+      }),
+    );
+    expect(diagnostic).toHaveBeenCalledWith(
+      'capture_upload_logs_dropped',
+      JSON.stringify({ uploadId: batch.id, count: 1 }),
+    );
+    expect(await store.claim('other', 100, 30)).toBeUndefined();
+    uploader.stop();
+  });
+
   it('retries one cross-tab capture with the same ID after a lost acknowledgement', async () => {
     const store = new MemoryLogStore(10, 1000);
     await store.append(log('a', 'session-a'));

@@ -28,6 +28,7 @@ import type {
 import type { WorkflowSnapshot } from './workflow.js';
 import { fromBinary } from '@bufbuild/protobuf';
 import { BufferConfigListSchema } from './generated/bitdrift_public/protobuf/config/v1/config_pb.js';
+import { LogType } from './generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -360,6 +361,20 @@ function claimMetricBatch(
   return batch;
 }
 
+// During size-based eviction, keep recent replay data within a bounded share
+// of the existing store. Replay uses the same age limit as all other logs.
+const WEB_REPLAY_RETENTION_SHARE = 0.25;
+
+function isSingleRecordWebReplay(log: BrowserLog): boolean {
+  return (
+    log.logType === LogType.REPLAY &&
+    typeof log.fields.rrweb_recording_id === 'string' &&
+    typeof log.fields.rrweb === 'string' &&
+    log.fields.rrweb_part === '0' &&
+    log.fields.rrweb_parts === '1'
+  );
+}
+
 function matchesLease(
   row:
     | CaptureBatch
@@ -444,12 +459,34 @@ export class MemoryLogStore implements LogStore {
       )
         this.evict(id);
     }
-    while (this.logs.size > this.maxLogs || this.logBytes > this.maxBytes) {
-      const oldestUnprotected = [...this.logs.keys()].find(
-        (id) => !protectedIds.has(id),
-      );
-      if (oldestUnprotected !== undefined) {
-        this.evict(oldestUnprotected);
+    const overLimit = () =>
+      this.logs.size > this.maxLogs || this.logBytes > this.maxBytes;
+    if (!overLimit()) return;
+    const preferredReplayIds = new Set<string>();
+    let preferredBytes = 0;
+    const replayBytes = this.maxBytes * WEB_REPLAY_RETENTION_SHARE;
+    const replayLogs = Math.floor(this.maxLogs * WEB_REPLAY_RETENTION_SHARE);
+    for (const [id, log] of [...this.logs].reverse()) {
+      if (preferredReplayIds.size >= replayLogs) break;
+      if (
+        !isSingleRecordWebReplay(log) ||
+        protectedIds.has(id) ||
+        log.bytes > replayBytes
+      )
+        continue;
+      if (preferredBytes + log.bytes > replayBytes) break;
+      preferredReplayIds.add(id);
+      preferredBytes += log.bytes;
+    }
+    while (overLimit()) {
+      for (const id of this.logs.keys()) {
+        if (protectedIds.has(id) || preferredReplayIds.has(id)) continue;
+        this.evict(id);
+        if (!overLimit()) return;
+      }
+      // Release the replay preference before evicting any pending capture.
+      if (preferredReplayIds.size) {
+        preferredReplayIds.clear();
         continue;
       }
       const oldestBatch = this.batches.keys().next().value;
@@ -1523,19 +1560,44 @@ export class IndexedDbLogStore implements LogStore {
             Math.max(byteDelta, Math.floor(this.maxStoredBytes * 0.9)),
           )
         : this.maxStoredBytes;
+    const replayBytes = this.maxStoredBytes * WEB_REPLAY_RETENTION_SHARE;
+    const deferredReplay: { id: string; bytes: number }[] = [];
+    let deferredBytes = 0;
+    let firstDeferred = 0;
+    const evict = (id: string, bytes: number) => {
+      logs.delete(id);
+      processed.delete(id);
+      total -= bytes;
+    };
+    const evictDeferredReplay = () => {
+      const { id, bytes } = deferredReplay[firstDeferred++];
+      deferredBytes -= bytes;
+      evict(id, bytes);
+    };
     const request = logs.index('time').openKeyCursor();
     let cursor = await requestResult(request);
     for (; cursor; cursor = await requestResult(request)) {
-      if (total <= target && Number(cursor.key) >= cutoff) break;
+      const expired = Number(cursor.key) < cutoff;
+      if (total <= target && !expired) break;
       const id = String(cursor.primaryKey);
       if (!references.has(id)) {
         const log = (await requestResult(logs.get(id))) as BrowserLog;
-        logs.delete(id);
-        processed.delete(id);
-        total -= log.bytes;
+        if (
+          !expired &&
+          log.bytes <= replayBytes &&
+          isSingleRecordWebReplay(log)
+        ) {
+          deferredReplay.push({ id, bytes: log.bytes });
+          deferredBytes += log.bytes;
+          while (deferredBytes > replayBytes) evictDeferredReplay();
+        } else {
+          evict(id, log.bytes);
+        }
       }
       cursor.continue();
     }
+    while (total > target && firstDeferred < deferredReplay.length)
+      evictDeferredReplay();
     // Headroom is optional. Preserve pending captures below the hard limit.
     let removedBytes = 0;
     for (const batch of captures) {
@@ -1560,7 +1622,10 @@ export class IndexedDbLogStore implements LogStore {
       this.saveManifestTotal(tx, (await this.manifestTotal(tx)) - removedBytes);
     return {
       total,
-      allProtected: !cursor && !removedBytes ? references : undefined,
+      allProtected:
+        !cursor && !removedBytes && firstDeferred === deferredReplay.length
+          ? references
+          : undefined,
     };
   }
 

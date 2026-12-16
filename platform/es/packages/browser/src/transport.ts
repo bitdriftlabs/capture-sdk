@@ -64,6 +64,7 @@ export class WebSocketTransport {
   private connected = false;
   private closed = false;
   private suspended = false;
+  private connectionWarning?: 'general' | 'authentication';
   private attempts = 0;
   private retryAfterUntilMs = 0;
   private minimumReconnectIntervalMs = 0;
@@ -134,6 +135,23 @@ export class WebSocketTransport {
       this.options.onDiagnostic?.(code, detail);
     } catch {
       /* Host callbacks cannot break the transport. */
+    }
+  }
+
+  private warnConnectionFailure(
+    reason: string,
+    kind: 'general' | 'authentication' = 'general',
+  ): void {
+    if (
+      this.connectionWarning &&
+      (kind === 'general' || this.connectionWarning === 'authentication')
+    )
+      return;
+    this.connectionWarning = kind;
+    try {
+      console.warn(`[Capture Web] WebSocket connection failed. ${reason}`);
+    } catch {
+      // An application-provided console method must not interrupt reconnects.
     }
   }
 
@@ -234,6 +252,9 @@ export class WebSocketTransport {
       )(this.options.url, muxProtocols(this.options.apiKey));
     } catch (error) {
       this.diagnostic('websocket_open_failed', String(error));
+      this.warnConnectionFailure(
+        'The browser could not create the WebSocket. Check the endpoint and browser security policy.',
+      );
       this.scheduleReconnect();
       return;
     }
@@ -245,6 +266,9 @@ export class WebSocketTransport {
       try {
         if (socket.protocol !== MUX_PROTOCOL) {
           this.diagnostic('websocket_protocol_rejected');
+          this.warnConnectionFailure(
+            'The endpoint did not negotiate the bitdrift WebSocket protocol.',
+          );
           socket.close();
           return;
         }
@@ -256,19 +280,30 @@ export class WebSocketTransport {
         );
         if (handshake.byteLength > this.maxMessageBytes) {
           this.diagnostic('websocket_handshake_too_large');
+          this.warnConnectionFailure(
+            'The SDK handshake exceeds the WebSocket message limit.',
+          );
           socket.close();
           return;
         }
         socket.send(frameMuxRecord(handshake));
       } catch (error) {
         this.diagnostic('websocket_send_failed', String(error));
+        this.warnConnectionFailure('The SDK could not send its handshake.');
         socket.close();
       }
     };
     socket.onmessage = (event: MessageEvent) => {
       this.enqueueInbound(event.data, socket, decoder);
     };
-    socket.onerror = () => this.diagnostic('websocket_error');
+    socket.onerror = () => {
+      if (this.socket !== socket || this.suspended || this.closed) return;
+      this.diagnostic('websocket_error');
+      if (!this.connected)
+        this.warnConnectionFailure(
+          'The browser did not expose the cause. Check the endpoint, network, Web SDK key, and its allowed origins.',
+        );
+    };
     socket.onclose = () => {
       if (this.socket !== socket) return;
       if (this.connected) this.lastActiveDisconnectMs = Date.now();
@@ -371,12 +406,14 @@ export class WebSocketTransport {
     if (!response.responseType.case) throw new Error('empty API response');
     if (response.responseType.case === 'handshake') {
       this.connected = true;
+      this.connectionWarning = undefined;
       this.attempts = 0;
       this.retryAfterUntilMs = 0;
       this.drain();
     }
     if (response.responseType.case === 'errorShutdown') {
       const shutdown = response.responseType.value;
+      const connecting = !this.connected;
       const duration = shutdown.rateLimited?.retryAfter;
       if (duration) {
         const delay = Math.max(
@@ -398,6 +435,14 @@ export class WebSocketTransport {
       if (shutdown.grpcStatus === 16) {
         this.suspended = true;
         this.diagnostic('websocket_authentication_rejected');
+        this.warnConnectionFailure(
+          'bitdrift rejected authentication (gRPC 16). Verify the Web SDK key and that it allows this page’s origin.',
+          'authentication',
+        );
+      } else if (connecting) {
+        this.warnConnectionFailure(
+          `bitdrift closed the connection during the handshake (gRPC ${shutdown.grpcStatus}).`,
+        );
       }
     }
     try {

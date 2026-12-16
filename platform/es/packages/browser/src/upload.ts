@@ -442,6 +442,14 @@ export class CaptureUploader {
       );
       return;
     }
+    if (upload.logsDropped)
+      this.diagnostic(
+        'capture_upload_logs_dropped',
+        JSON.stringify({
+          uploadId: upload.uploadUuid,
+          count: upload.logsDropped,
+        }),
+      );
     try {
       if (this.chunkIndex + 1 < this.chunks.length) {
         this.lastProgressMs = Date.now();

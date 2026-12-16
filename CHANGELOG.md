@@ -7,6 +7,7 @@
 
 **Added**
 
+- Web preview: Warn about WebSocket connection failures and report server-side log drops through diagnostics.
 - Web preview: Stream matching browser logs to `bd tail` using the installation ID.
 - Web preview: Send first-class JavaScript issue reports for handled errors, uncaught exceptions, and unhandled promise rejections.
 - Web preview: Session replay requires a registered recorder. The SDK schedules frame callbacks and
@@ -19,10 +20,12 @@
 **Changed**
 
 - Web preview: Report the Web platform and connect with origin-bound Web SDK keys.
-- Web preview: Start opted-in session replay automatically and honor the mobile runtime controls for periodic screen capture.
+- Web preview: Apply runtime controls to registered replay recorders and prefer recent single-record
+  rrweb events during size-based eviction.
 
 **Fixed**
 
+- Web preview: Start one recorder when an idle session expires and keep queued frames in their original session.
 - Web preview: Preserve the device ID across equivalent endpoint URLs and when either browser storage API is unavailable.
 - Web preview: Request strict IndexedDB durability for captures and retry aborted capture writes once.
 - Web preview: Run configured regexes in a time-limited worker, bound log and capture queues, and reduce host-page work during input, idle upload, and replay.

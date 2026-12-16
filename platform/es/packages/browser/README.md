@@ -26,6 +26,8 @@ From `platform/es`, run `npm ci` and `npm run build -w @bitdrift/browser`. Copy 
 
 Set `webSocketUrl` to a reachable Loop API MUX endpoint for server configuration and uploads. Use `wss://` for an HTTPS page. Omit `webSocketUrl` to keep logs local. Use a Web SDK key that allows the page's origin, and target Web with the same `appId` in your workflow.
 
+Capture Web warns in the console when the connection fails. Check DevTools for the HTTP status if the browser rejects the WebSocket upgrade. The browser's WebSocket API omits that status from JavaScript, so the SDK warning lists common causes. If bitdrift reports an authentication failure after the upgrade, the SDK identifies it explicitly. Applications can also receive connection diagnostics through `onDiagnostic`.
+
 ## Live tail
 
 With the SDK connected to Loop API, read `sdk.installationId` in your app and use it as the device ID in the CLI. Point the CLI at the same backend as the SDK.
@@ -66,6 +68,8 @@ The runtime key `session_replay.screens.enabled` controls recording for opted-in
 Both paths send `Screen captured` logs through normal workflow evaluation and storage as REPLAY. For scheduled frames the SDK adds the binary `screen` field and `_duration_ms`. Use a Record Session workflow or `sdk.capture()` to upload the session for viewing in Timeline.
 
 Recorders are responsible for masking sensitive content. To use the previous wireframe format, include the [standalone wireframe example](../../examples/browser/wireframe.ts) in your app and call `sdk.registerReplayRecorder(startWireframeReplay)`. The example records coarse types and rectangles, skips text and input values, and excludes subtrees marked with `data-bitdrift-replay-block`.
+
+Under storage pressure, the SDK gives recent single-record rrweb events eviction preference up to a quarter of the log byte budget. The memory store also limits that preference to a quarter of its record count. Normal age limits still apply, and pending captures take priority. This cannot guarantee a complete recording. If the server acknowledges a capture with dropped logs, `onDiagnostic` receives `capture_upload_logs_dropped` with the upload ID and count.
 
 ## SDK behavior
 

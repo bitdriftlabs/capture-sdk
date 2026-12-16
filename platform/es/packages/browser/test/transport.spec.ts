@@ -87,7 +87,10 @@ async function settleResponses(): Promise<void> {
 
 describe('NET-04 browser WebSocket transport', () => {
   beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
 
   it('NET-04 drops compressed records that expand past the configured limit', async () => {
     jest.useRealTimers();
@@ -314,7 +317,42 @@ describe('NET-04 browser WebSocket transport', () => {
     expect(sockets).toHaveLength(2);
   });
 
+  it('warns once across failed connection attempts until a handshake succeeds', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const sockets: FakeSocket[] = [];
+    const transport = new WebSocketTransport({
+      url: 'wss://example.test/v1/mux/ws',
+      apiKey: 'test-credential',
+      handshake,
+      onResponse: () => undefined,
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket as unknown as WebSocket;
+      },
+    });
+    transport.start();
+    sockets[0].onerror?.();
+    sockets[0].close();
+    jest.advanceTimersByTime(250);
+    sockets[1].onerror?.();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('Web SDK key');
+    expect(warn.mock.calls[0][0]).not.toContain('test-credential');
+    sockets[1].close();
+    jest.advanceTimersByTime(500);
+    sockets[2].open();
+    sockets[2].receive(handshakeResponse);
+    expect(transport.connectionState).toBe('connected');
+    sockets[2].close();
+    jest.advanceTimersByTime(250);
+    sockets[3].onerror?.();
+    expect(warn).toHaveBeenCalledTimes(2);
+    transport.close();
+  });
+
   it('honors server retry-after and stops retrying rejected credentials', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const sockets: FakeSocket[] = [];
     const diagnostics: string[] = [];
     const transport = new WebSocketTransport({
@@ -353,19 +391,25 @@ describe('NET-04 browser WebSocket transport', () => {
     jest.advanceTimersByTime(1);
     expect(sockets).toHaveLength(2);
     sockets[1].open();
+    sockets[1].onerror?.();
     sockets[1].receive(
       create(Api.ApiResponseSchema, {
         responseType: {
           case: 'errorShutdown',
           value: create(Api.ErrorShutdownSchema, {
             grpcStatus: 16,
-            grpcMessage: 'bad key',
+            grpcMessage: 'rejected secret',
           }),
         },
       }),
     );
     await settleResponses();
     expect(diagnostics).toContain('websocket_authentication_rejected');
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[1][0]).toContain(
+      'bitdrift rejected authentication (gRPC 16)',
+    );
+    expect(warn.mock.calls[1][0]).not.toContain('secret');
     jest.advanceTimersByTime(60_000);
     expect(sockets).toHaveLength(2);
     transport.close();
