@@ -25,12 +25,13 @@ internal class ReplayCaptureEngine(
     errorHandler: ErrorHandler,
     private val logger: IReplayLogger,
     private val mainThreadHandler: MainThreadHandler,
-    windowManager: IWindowManager,
+    private val windowManager: IWindowManager,
     displayManager: DisplayManagers,
     private val executor: ExecutorService,
-    private val captureParser: ReplayParser = ReplayParser(sessionReplayConfiguration, errorHandler, windowManager),
+    private val captureParser: ReplayParser = ReplayParser(sessionReplayConfiguration, errorHandler),
+    private val frameBoundsResolver: FrameBoundsResolver = FrameBoundsResolver(displayManager),
     private val captureFilter: ReplayFilter = ReplayFilter(),
-    private val captureDecorations: ReplayDecorations = ReplayDecorations(displayManager),
+    private val captureDecorations: ReplayDecorations = ReplayDecorations(),
     private val replayEncoder: ReplayEncoder = ReplayEncoder(),
     private val clock: IClock = DefaultClock.getInstance(),
 ) {
@@ -48,17 +49,19 @@ internal class ReplayCaptureEngine(
     ) {
         val startTime = clock.elapsedRealtime()
 
+        // Read once, so that the frame and the views in it describe the same windows
+        val rootViews = windowManager.getAllRootViews()
+        val bounds = frameBoundsResolver.resolve(rootViews)
         val replayCaptureMetrics = ReplayCaptureMetrics()
         val timedValue =
             measureTimedValue {
-                captureParser.parse(replayCaptureMetrics, skipReplayComposeViews)
+                captureParser.parse(rootViews, replayCaptureMetrics, skipReplayComposeViews)
             }
 
         executor.execute {
-            captureFilter.filter(timedValue.value)?.let { filteredCapture ->
+            captureFilter.filter(captureDecorations.addDecorations(bounds, timedValue.value))?.let { screen ->
                 replayCaptureMetrics.parseDuration = timedValue.duration
-                replayCaptureMetrics.viewCountAfterFilter = filteredCapture.size
-                val screen = captureDecorations.addDecorations(filteredCapture)
+                replayCaptureMetrics.viewCountAfterFilter = screen.size - 1 // without the bounds
                 val encodedScreen = replayEncoder.encode(screen)
                 replayCaptureMetrics.encodingTimeMs =
                     clock.elapsedRealtime() - startTime - replayCaptureMetrics.parseDuration.inWholeMilliseconds

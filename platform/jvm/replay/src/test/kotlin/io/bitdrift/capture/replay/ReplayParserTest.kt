@@ -7,7 +7,6 @@
 
 package io.bitdrift.capture.replay
 
-import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -15,7 +14,6 @@ import android.view.View
 import android.widget.Button
 import androidx.test.core.app.ApplicationProvider
 import io.bitdrift.capture.common.ErrorHandler
-import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.replay.internal.ReplayParser
 import io.bitdrift.capture.replay.internal.ReplayRect
 import org.junit.Assert
@@ -33,14 +31,6 @@ class ReplayParserTest {
     private val errors = mutableListOf<String>()
 
     private fun parse(vararg rootViews: View): List<ReplayRect> {
-        val windowManager =
-            object : IWindowManager {
-                override fun getTopMostVisibleRootView(): View? = rootViews.lastOrNull()
-
-                override fun getAllRootViews(): List<View> = rootViews.toList()
-
-                override fun findFirstValidActivity(): Activity? = null
-            }
         val errorHandler =
             object : ErrorHandler {
                 override fun handleError(
@@ -50,8 +40,8 @@ class ReplayParserTest {
                     errors.add(detail)
                 }
             }
-        return ReplayParser(SessionReplayConfiguration(), errorHandler, windowManager)
-            .parse(ReplayCaptureMetrics(), skipReplayComposeViews = true)
+        return ReplayParser(SessionReplayConfiguration(), errorHandler)
+            .parse(rootViews.toList(), ReplayCaptureMetrics(), skipReplayComposeViews = true)
     }
 
     private fun opaqueView(
