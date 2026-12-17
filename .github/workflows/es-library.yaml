@@ -28,37 +28,8 @@ jobs:
       - name: Setup Javascript
         uses: ./.github/actions/javascript-setup
 
-      - name: Install flatc 25.9.23
-        shell: bash
-        env:
-          FLATC_VERSION: 25.9.23
-          FLATC_SHA256: de0c6ad114a5a686ecf64322528c602c7d4512446a93f290f54f00ee5abea487
-        run: |
-          tool_dir="$(mktemp -d "$RUNNER_TEMP/flatc.XXXXXX")"
-          cd "$tool_dir" || exit
-          curl --fail --silent --show-error --location --retry 3 \
-            "https://github.com/google/flatbuffers/releases/download/v${FLATC_VERSION}/Linux.flatc.binary.g%2B%2B-13.zip" \
-            --output flatc.zip
-          printf '%s  flatc.zip\n' "$FLATC_SHA256" | sha256sum --check
-          unzip -q flatc.zip
-          chmod +x flatc
-          ./flatc --version
-          printf '%s\n' "$tool_dir" >> "$GITHUB_PATH"
-
-      - name: Cache native browser workflow fixtures
-        id: browser-workflow-fixtures
-        uses: actions/cache@v4
-        with:
-          path: platform/es/cache/browser-workflow-fixtures
-          key: browser-workflow-fixtures-${{ hashFiles('platform/es/packages/browser/test/fixtures/shared-core-exports.json', 'platform/es/packages/browser/test/support/generate-workflow-fixtures.mjs') }}
-
-      - name: Install native workflow fixture build dependencies
-        if: steps.browser-workflow-fixtures.outputs.cache-hit != 'true'
-        run: |
-          if ! command -v ld.lld >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install --yes lld
-          fi
+      - name: Setup browser SDK test dependencies
+        uses: ./.github/actions/browser-test-setup
 
       - name: Test
         run: npm run test

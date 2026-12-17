@@ -2,6 +2,19 @@
 
 The harness contains the protocol simulator, browser and backend probes, and recorded evidence. Use the [local PoC runbook](POC.md) to verify capture across tabs. For a minimal package integration, see the [browser example](../../examples/browser/README.md).
 
+## CI evidence and Git baselines
+
+Open the Actions run for the commit or PR and download `capture-web-evidence` from the run summary. The workflow runs on browser-related PR changes and can also be started manually. [Browser evidence workflow](https://github.com/bitdriftlabs/capture-sdk/actions/workflows/browser-evidence.yaml)
+
+| Artifact file | Contents |
+| --- | --- |
+| `revision.txt` | Commit tested by the runner |
+| `size.json` | Minified, gzip, and Brotli bundle sizes |
+| `performance.json` | A 1,000-log workload in Chromium, Firefox, and WebKit with filtering and workflow evaluation |
+| `browser-integration.json` | Playwright test outcomes from the local protocol simulator |
+
+The [evidence directory](evidence/README.md) keeps the reference baselines and results that require a local backend, iOS Simulator, or installed Edge. CI timings describe the runner and may vary between runs.
+
 ## Quick local proof of concept
 
 From `platform/es`, run `NX_DAEMON=false NX_ISOLATE_PLUGINS=false npx nx run browser-demo:harness` and open `http://127.0.0.1:4175` in two tabs. If port 4175 is occupied by the backend-mode demo, run `PORT=4176 NX_DAEMON=false NX_ISOLATE_PLUGINS=false npx nx run browser-demo:harness` and open port 4176 instead. Click **Log retained event** once in each tab, then **Trigger workflow capture** in one tab. The session IDs on the pages must differ; `http://127.0.0.1:<demo-port>/__received` must contain both retained events with their original session IDs. This path uses the local WebSocket simulator and needs no backend credentials. The **Refresh simulator result** button shows the received upload on either page.
@@ -51,6 +64,8 @@ The simulator is local test infrastructure, not the Loop API backend. It binds o
 The demo's `?bulk=<marker>` URL mode logs 40 approximately 40 KiB events and triggers a capture. The browser integration test uses it to verify multi-message upload in Chromium, Firefox, and WebKit.
 
 ## Earlier Web-specific backend probes
+
+These probes require a separately configured local bitdrift backend. The command-reload probe saves new results under `platform/es/test-results/`, which Git ignores. Other probes print their JSON reports for local capture.
 
 The recorded results in this section come from an earlier backend branch. Delivery, deduplication, structured fields, and command results depend on the backend revision. Follow the [local PoC runbook](POC.md#actual-local-backend) to configure the current Web transport.
 

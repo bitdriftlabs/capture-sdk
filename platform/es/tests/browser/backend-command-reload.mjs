@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
@@ -140,11 +140,15 @@ try {
     droppedTerminalAck: beforeReload.droppedTerminalAck,
     result: status.succeeded,
   };
-  await writeFile(
-    resolve(here, 'evidence/backend-command-reload-local.json'),
-    `${JSON.stringify(evidence, null, 2)}\n`,
+  const output = resolve(
+    here,
+    '../../test-results/backend-command-reload-local.json',
   );
-  console.log('Real Loop API command reload retry succeeded');
+  await mkdir(dirname(output), { recursive: true });
+  await writeFile(output, `${JSON.stringify(evidence, null, 2)}\n`);
+  console.log(
+    `Real Loop API command reload retry succeeded. Report saved to ${output}`,
+  );
 } finally {
   if (registered) bd('unregister', commandKey);
   await page.close();

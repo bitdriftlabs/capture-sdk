@@ -99,6 +99,7 @@ try {
             const sdk = await initialize({
               appId: 'browser-benchmark',
               endpoint: location.origin,
+              webSocketUrl: null,
               apiKey: 'benchmark-key',
               maxStoredBytes: Math.max(10 * 1024 * 1024, count * 1024),
               maxPendingMetrics: count,

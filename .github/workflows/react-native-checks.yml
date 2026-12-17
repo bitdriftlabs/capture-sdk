@@ -35,7 +35,7 @@ jobs:
               echo "$check=false" >> "$GITHUB_OUTPUT"
             fi
           }
-          select_check es platform/es/ .github/workflows/es-library.yaml .github/actions/javascript-setup/ .github/workflows/react-native-checks.yml
+          select_check es platform/es/ .github/workflows/es-library.yaml .github/actions/browser-test-setup/ .github/actions/javascript-setup/ .github/workflows/react-native-checks.yml
           select_check e2e platform/es/ .github/workflows/react-native-e2e.yml .github/actions/javascript-setup/ .github/workflows/react-native-checks.yml
           select_check versions \
             platform/es/packages/react-native/package.json \

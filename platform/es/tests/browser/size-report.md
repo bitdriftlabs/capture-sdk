@@ -27,11 +27,12 @@ Bundle glue accounts for the remaining bytes. The raw report also measures stand
 
 ## Reproduce
 
-Run from `platform/es` after `npm ci`.
+For each CI run, `size.json` is available in the [browser evidence artifact](README.md#ci-evidence-and-git-baselines). The Git copy records the reference measurement. For a local run, follow the browser SDK build setup and run from `platform/es`.
 
 ```sh
 npm run build -w @bitdrift/browser
-node scripts/browser-size.mjs > tests/browser/evidence/size-current.json
+mkdir -p test-results
+node scripts/browser-size.mjs > test-results/size.json
 ```
 
 The [performance report](performance-report.md) covers earlier builds. These bundle measurements do not update the browser stress results.
