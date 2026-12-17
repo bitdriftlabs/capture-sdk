@@ -1226,7 +1226,9 @@ test('NET-02 an idle tab suspends its socket offline and reconnects online', asy
   await expect.poll(connections).toBe(1);
   await context.setOffline(true);
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
-  await expect.poll(connections, { timeout: 5_000 }).toBe(0);
+  // Firefox may update navigator.onLine without dispatching an offline event.
+  // In that case the SDK reconciles connectivity on its ten-second upload tick.
+  await expect.poll(connections, { timeout: 15_000 }).toBe(0);
   await context.setOffline(false);
   await expect.poll(connections, { timeout: 5_000 }).toBe(1);
   expect((await status(page)).sessionId).toBe(original.sessionId);
