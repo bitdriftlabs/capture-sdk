@@ -82,8 +82,7 @@ final class MetricKitDiagnosticManager: MetricKitDiagnosticManaging {
             fileSizeOptimizationEnabled: fileSizeOptimizationEnabled,
             memoryPressureLevel: memoryPressureLevel,
             appEnvironment: appDistribution.environment,
-            teamIdentifier: appDistribution.teamIdentifier,
-            fileManager: fileManager
+            teamIdentifier: appDistribution.teamIdentifier
         )
     }
 

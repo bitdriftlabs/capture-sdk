@@ -54,8 +54,7 @@ static NSString *const DEFAULT_HANG_NAME = @"App Hang";
                                          fileSizeOptimizationEnabled:fileSizeOptimizationEnabled
                                                   memoryPressureLevel:memoryPressureLevel
                                                        appEnvironment:appEnvironment
-                                                       teamIdentifier:teamIdentifier
-                                                          fileManager:[NSFileManager defaultManager]];
+                                                       teamIdentifier:teamIdentifier];
     [self setMinimumHangSeconds:seconds];
   }
   return self;

@@ -91,6 +91,30 @@ genrule(
 )
 
 genrule(
+    name = "report_layout_kt_source",
+    outs = ["ReportLayout.kt"],
+    cmd = "$(location :log_enum_codegen) report-layout kotlin > $(OUTS)",
+    tools = [":log_enum_codegen"],
+    visibility = ["//visibility:public"],
+)
+
+genrule(
+    name = "react_native_report_layout_kt_source",
+    outs = ["react_native/ReportLayout.kt"],
+    cmd = "$(location :log_enum_codegen) report-layout react-native-kotlin > $(OUTS)",
+    tools = [":log_enum_codegen"],
+    visibility = ["//visibility:public"],
+)
+
+genrule(
+    name = "report_layout_swift_source",
+    outs = ["ReportLayout.swift"],
+    cmd = "$(location :log_enum_codegen) report-layout swift > $(OUTS)",
+    tools = [":log_enum_codegen"],
+    visibility = ["//visibility:public"],
+)
+
+genrule(
     name = "report_swift",
     srcs = [":gen_report_swift"],
     outs = ["Report.swift"],

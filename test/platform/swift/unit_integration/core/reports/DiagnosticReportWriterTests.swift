@@ -206,6 +206,7 @@ final class DiagnosticReportWriterTests: XCTestCase {
         )
 
         let filename = try self.onlyReportFilename()
+        XCTAssertTrue(filename.hasPrefix("1700000000") && filename.hasSuffix(".cap"))
         let contents = try XCTUnwrap(
             FileManager.default.contents(atPath: "\(self.outputDir.path)/\(filename)"))
         XCTAssertNotNil(contents.range(of: Data("ABCDE12345".utf8)))
@@ -262,8 +263,7 @@ private extension DiagnosticReportWriterTests {
             fileSizeOptimizationEnabled: fileSizeOptimizationEnabled,
             memoryPressureLevel: memoryPressureLevel,
             appEnvironment: .unknown,
-            teamIdentifier: nil,
-            fileManager: .default
+            teamIdentifier: nil
         )
     }
 
