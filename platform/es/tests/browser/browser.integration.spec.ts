@@ -715,7 +715,7 @@ test('SESS-03 interaction extends the session until the inactivity boundary', as
     );
 });
 
-test('SESS-03 foreground return refreshes activity before the next interaction', async ({
+test('SESS-03 back-forward cache restore refreshes activity before the next interaction', async ({
   page,
 }) => {
   await page.goto('/');
@@ -738,14 +738,28 @@ test('SESS-03 foreground return refreshes activity before the next interaction',
       };
     };
     window.dispatchEvent(new Event('pointerdown'));
+    window.dispatchEvent(
+      new PageTransitionEvent('pagehide', { persisted: true }),
+    );
     now = start + timeout - 1;
-    window.dispatchEvent(new Event('pageshow'));
+    window.dispatchEvent(
+      new PageTransitionEvent('pageshow', { persisted: true }),
+    );
     const returned = saved();
     now = start + 2 * timeout - 2;
     window.dispatchEvent(new Event('pointerdown'));
+    window.dispatchEvent(
+      new PageTransitionEvent('pagehide', { persisted: true }),
+    );
     const stillActive = saved();
+    window.dispatchEvent(
+      new PageTransitionEvent('pageshow', { persisted: true }),
+    );
     now = start + 3 * timeout - 2;
     window.dispatchEvent(new Event('pointerdown'));
+    window.dispatchEvent(
+      new PageTransitionEvent('pagehide', { persisted: true }),
+    );
     const rotated = saved();
     return { start, returned, stillActive, rotated };
   }, timeoutMs);
