@@ -68,13 +68,13 @@ internal class ReplayParser(
         val imeType = WindowInsetsCompat.Type.ime()
         if (!windowInsets.isVisible(imeType)) return
         val insets = windowInsets.getInsets(imeType)
-        val (windowX, windowY) = rootView.windowOrigin()
+        val window = rootView.windowRect()
         val imeBounds =
             ReplayRect(
                 type = ReplayType.Keyboard,
-                x = windowX,
-                y = windowY + rootView.height - insets.bottom,
-                width = rootView.width,
+                x = window.x,
+                y = window.y + window.height - insets.bottom,
+                width = window.width,
                 height = insets.bottom,
             )
         SessionReplayController.L.d("Keyboard IME size $imeBounds")
