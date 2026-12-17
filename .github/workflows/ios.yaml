@@ -48,6 +48,14 @@ jobs:
           result=0
           git diff --quiet --no-renames "$BASE_SHA...$HEAD_SHA" -- . \
             ':(exclude,glob)**/*.md' ':(exclude)docs/' \
+            ':(exclude)platform/es/' \
+            ':(exclude).github/actions/javascript-setup/' \
+            ':(exclude).github/actions/browser-test-setup/' \
+            ':(exclude).github/workflows/browser-evidence.yaml' \
+            ':(exclude).github/workflows/es-library.yaml' \
+            ':(exclude).github/workflows/react-native-checks.yml' \
+            ':(exclude).github/workflows/react-native-e2e.yml' \
+            ':(exclude).github/workflows/verify-sdk-versions.yml' \
             ':(exclude)examples/android/' \
             ':(exclude,glob)platform/jvm/**/*.kt' ':(exclude,glob)platform/jvm/**/*.kts' \
             ':(exclude,glob)platform/jvm/**/*.java' ':(exclude,glob)platform/jvm/**/*.rs' \

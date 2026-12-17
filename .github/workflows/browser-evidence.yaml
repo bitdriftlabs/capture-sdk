@@ -6,6 +6,8 @@ on:
       - 'platform/es/tests/browser/**'
       - 'platform/es/examples/browser/**'
       - 'platform/es/scripts/**'
+      - '!platform/es/scripts/prepare_rn_ios_artifact.mjs'
+      - '!platform/es/scripts/update_rn_capture_version.sh'
       - 'MODULE.bazel'
       - 'platform/es/buf.gen.yaml'
       - 'platform/es/nx.json'
