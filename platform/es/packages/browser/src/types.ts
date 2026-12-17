@@ -11,6 +11,7 @@
  * Provides helpers for resolving fields and validating shared SDK limits.
  */
 
+import { LogMatcher_BaseLogMatcher_LogLevelMatch_LogLevel as ProtocolLogLevel } from './generated/bitdrift_public/protobuf/config/v1/config_pb.js';
 import type { WorkflowSnapshot } from './workflow.js';
 
 export type LogLevel =
@@ -20,6 +21,16 @@ export type LogLevel =
   | 'warning'
   | 'error'
   | 'critical';
+
+export const LOG_LEVEL_VALUES: Readonly<Record<LogLevel, ProtocolLogLevel>> = {
+  trace: ProtocolLogLevel.TRACE,
+  debug: ProtocolLogLevel.DEBUG,
+  info: ProtocolLogLevel.INFO,
+  warning: ProtocolLogLevel.WARN,
+  error: ProtocolLogLevel.ERROR,
+  critical: ProtocolLogLevel.CRITICAL,
+};
+
 export type FieldValue =
   | string
   | number
@@ -39,7 +50,7 @@ export interface BrowserLog {
   parentSessionId?: string;
   previousSessionId?: string;
   level: LogLevel;
-  /** Canonical logging LogType; normal application logs default to zero. */
+  /** Canonical logging LogType; application logs default to NORMAL. */
   logType?: number;
   message: string;
   fields: Fields;

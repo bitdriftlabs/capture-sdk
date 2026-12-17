@@ -22,16 +22,22 @@ import {
 import {
   BufferConfigListSchema,
   BufferConfigSchema,
+  BufferConfig_Type,
   BufferConfig_BufferSizesSchema,
   BufferConfig_BufferFilterSchema,
   LogMatcherSchema,
   LogMatcher_BaseLogMatcherSchema,
   LogMatcher_BaseLogMatcher_LogLevelMatchSchema,
+  LogMatcher_BaseLogMatcher_LogLevelMatch_ComparisonOperator as ComparisonOperator,
+  LogMatcher_BaseLogMatcher_LogLevelMatch_LogLevel as BufferLogLevel,
   LogMatcher_BaseLogMatcher_TagMatchSchema,
   LogMatcher_BaseLogMatcher_StringMatchType,
 } from '../src/generated/bitdrift_public/protobuf/config/v1/config_pb.js';
 import { IndexedDbLogStore, MemoryLogStore } from '../src/storage.js';
-import { LogSchema } from '../src/generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
+import {
+  LogSchema,
+  LogType,
+} from '../src/generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 import type { BrowserLog, CaptureBatch, LogStore } from '../src/types.js';
 import { CaptureUploader } from '../src/upload.js';
 import type { WorkflowSnapshot } from '../src/workflow.js';
@@ -54,8 +60,8 @@ const levelMatcher = create(LogMatcherSchema, {
       matchType: {
         case: 'logLevelMatch',
         value: create(LogMatcher_BaseLogMatcher_LogLevelMatchSchema, {
-          operator: 4,
-          logLevel: 0,
+          operator: ComparisonOperator.GREATER_THAN_OR_EQUAL,
+          logLevel: BufferLogLevel.TRACE,
         }),
       },
     }),
@@ -103,6 +109,43 @@ function setupBrowser(): void {
 }
 
 describe('BUF-01/BUF-02 configured browser routing', () => {
+  it('routes logs only to buffers with their configured log type', () => {
+    const router = BufferRouter.compile(
+      create(BufferConfigListSchema, {
+        bufferConfig: [
+          { type: LogType.NORMAL, id: 'normal' },
+          { type: LogType.REPLAY, id: 'replay' },
+        ].map(({ type, id }) =>
+          create(BufferConfigSchema, {
+            id,
+            type: BufferConfig_Type.TRIGGER,
+            filters: [
+              {
+                filter: {
+                  matchType: {
+                    case: 'baseMatcher',
+                    value: {
+                      matchType: { case: 'typeMatch', value: { type } },
+                    },
+                  },
+                },
+              },
+            ],
+          }),
+        ),
+      }),
+    );
+
+    expect(router.ids(log('default'))).toEqual(['normal']);
+    expect(router.ids({ ...log('explicit'), logType: LogType.NORMAL })).toEqual(
+      ['normal'],
+    );
+    expect(router.ids({ ...log('replay'), logType: LogType.REPLAY })).toEqual([
+      'replay',
+    ]);
+    expect(router.ids({ ...log('span'), logType: LogType.SPAN })).toEqual([]);
+  });
+
   it.each(['memory', 'indexeddb'])(
     'applies nonvolatile buffer byte limits to historical capture in %s',
     async (kind) => {

@@ -12,6 +12,7 @@
  */
 
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
+import { LogType } from './generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 import type { LogMatcher } from './generated/bitdrift_public/protobuf/matcher/v1/log_matcher_pb.js';
 import type { StateValueMatch } from './generated/bitdrift_public/protobuf/state/v1/matcher_pb.js';
 import { StateScope } from './generated/bitdrift_public/protobuf/state/v1/scope_pb.js';
@@ -513,11 +514,7 @@ function action(value: Workflow_Action): WorkflowAction {
   if (value.actionType.case === 'actionGenerateLog') {
     const generated = value.actionType.value;
     if (!generated.id) return unsupported('generated log missing ID');
-    if (
-      !Number.isInteger(generated.logType) ||
-      generated.logType < 0 ||
-      generated.logType > 8
-    )
+    if (typeof LogType[generated.logType] !== 'string')
       return unsupported('generated log type');
     return {
       type: 'generatedLog',

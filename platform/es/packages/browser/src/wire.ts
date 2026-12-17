@@ -38,22 +38,13 @@ import {
   MetricsListSchema,
 } from './generated/bitdrift_public/protobuf/client/v1/metric_pb.js';
 import { TimestampSchema } from '@bufbuild/protobuf/wkt';
-import type {
-  BrowserLog,
-  CaptureBatch,
-  FieldValue,
-  LogLevel,
-  MetricOutput,
+import {
+  LOG_LEVEL_VALUES,
+  type BrowserLog,
+  type CaptureBatch,
+  type FieldValue,
+  type MetricOutput,
 } from './types.js';
-
-const levels: Record<LogLevel, number> = {
-  trace: 0,
-  debug: 1,
-  info: 2,
-  warning: 3,
-  error: 4,
-  critical: 5,
-};
 
 function data(value: FieldValue, depth = 0): Data {
   if (depth > 16) throw new Error('log field nesting exceeds wire limit');
@@ -239,8 +230,8 @@ function encodeLog(
     LogSchema,
     create(LogSchema, {
       timestampUnixMicro: BigInt(Math.trunc(log.timestampMs)) * 1000n,
-      logLevel: levels[log.level],
-      logType: log.logType ?? 0,
+      logLevel: LOG_LEVEL_VALUES[log.level],
+      logType: log.logType ?? LogType.NORMAL,
       message: data(log.message),
       sessionId: log.sessionId,
       actionIds: routing.actionIds,

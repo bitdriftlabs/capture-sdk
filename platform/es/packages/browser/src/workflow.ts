@@ -12,7 +12,13 @@
  * persist and execute.
  */
 
-import { matchableField, type BrowserLog, type FieldValue } from './types.js';
+import { LogType } from './generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
+import {
+  LOG_LEVEL_VALUES,
+  matchableField,
+  type BrowserLog,
+  type FieldValue,
+} from './types.js';
 import { resolveStructuredJsonPath, type JsonPathToken } from './json-path.js';
 import { compareVersions } from './version.js';
 import {
@@ -436,14 +442,12 @@ export function* evaluateMatcher(
       );
     case 'logLevel':
       return yield* compare(
-        ['trace', 'debug', 'info', 'warning', 'error', 'critical'].indexOf(
-          log.level,
-        ),
+        LOG_LEVEL_VALUES[log.level],
         matcher.predicate,
         savedFields,
       );
     case 'logType':
-      return (log.logType ?? 0) === matcher.value;
+      return (log.logType ?? LogType.NORMAL) === matcher.value;
     case 'jsonPath': {
       const field = matchableField(log, matcher.key);
       return (

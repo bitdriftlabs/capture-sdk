@@ -12,6 +12,7 @@
  */
 
 import { toBinary } from '@bufbuild/protobuf';
+import { LogType } from './generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 import {
   Filter_Transform_SetField_FieldType,
   FiltersConfigurationSchema,
@@ -25,6 +26,7 @@ import {
 } from './browser-regex.js';
 import { evaluateMatcher, type Matcher } from './workflow.js';
 import {
+  LOG_LEVEL_VALUES,
   matchableField,
   type BrowserLog,
   type Fields,
@@ -36,13 +38,8 @@ type Filter = { matcher: Matcher; transforms: Transform[] };
 
 function stringValue(log: BrowserLog, name: string): string | undefined {
   if (name === '_message') return log.message;
-  if (name === 'log_level')
-    return String(
-      ['trace', 'debug', 'info', 'warning', 'error', 'critical'].indexOf(
-        log.level,
-      ),
-    );
-  if (name === 'log_type') return String(log.logType ?? 0);
+  if (name === 'log_level') return String(LOG_LEVEL_VALUES[log.level]);
+  if (name === 'log_type') return String(log.logType ?? LogType.NORMAL);
   const value = matchableField(log, name);
   return typeof value === 'string' ? value : undefined;
 }

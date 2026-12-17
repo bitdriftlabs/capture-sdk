@@ -30,6 +30,10 @@ import {
   muxProtocols,
 } from './mux-record.js';
 
+// The transport also accepts injected sockets without a global WebSocket constructor.
+const WEBSOCKET_OPEN_STATE = 1;
+const GRPC_UNAUTHENTICATED = 16;
+
 export const DEFAULT_MAX_WEBSOCKET_MESSAGE_BYTES = 1024 * 1024;
 
 export interface TransportOptions {
@@ -182,7 +186,7 @@ export class WebSocketTransport {
     const socket = this.socket;
     if (
       !this.connected ||
-      socket?.readyState !== 1 ||
+      socket?.readyState !== WEBSOCKET_OPEN_STATE ||
       this.queue.length ||
       socket.bufferedAmount >= this.maxBufferedBytes
     )
@@ -432,11 +436,11 @@ export class WebSocketTransport {
         'websocket_server_shutdown',
         `${shutdown.grpcStatus}: ${shutdown.grpcMessage}`,
       );
-      if (shutdown.grpcStatus === 16) {
+      if (shutdown.grpcStatus === GRPC_UNAUTHENTICATED) {
         this.suspended = true;
         this.diagnostic('websocket_authentication_rejected');
         this.warnConnectionFailure(
-          'bitdrift rejected authentication (gRPC 16). Verify the Web SDK key and that it allows this page’s origin.',
+          `bitdrift rejected authentication (gRPC ${GRPC_UNAUTHENTICATED}). Verify the Web SDK key and that it allows this page’s origin.`,
           'authentication',
         );
       } else if (connecting) {
@@ -456,7 +460,12 @@ export class WebSocketTransport {
 
   private drain(): void {
     const socket = this.socket;
-    if (!this.connected || !socket || socket.readyState !== 1) return;
+    if (
+      !this.connected ||
+      !socket ||
+      socket.readyState !== WEBSOCKET_OPEN_STATE
+    )
+      return;
     while (this.queue.length && socket.bufferedAmount < this.maxBufferedBytes) {
       const frame = this.queue.shift()!;
       this.queuedBytes -= frame.byteLength;

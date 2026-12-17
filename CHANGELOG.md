@@ -26,6 +26,7 @@
 
 **Fixed**
 
+- Web preview: Match configured buffer log types exactly, including replay and span logs.
 - Web preview: Start one recorder when an idle session expires and keep queued frames in their original session.
 - Web preview: Preserve the device ID across equivalent endpoint URLs and when either browser storage API is unavailable.
 - Web preview: Request strict IndexedDB durability for captures and retry aborted capture writes once.

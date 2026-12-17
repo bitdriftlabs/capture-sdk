@@ -15,11 +15,14 @@ import { toBinary } from '@bufbuild/protobuf';
 import {
   BufferConfigListSchema,
   BufferConfig_Type,
+  LogMatcher_BaseLogMatcher_LogLevelMatch_ComparisonOperator as ComparisonOperator,
+  LogMatcher_BaseLogMatcher_LogLevelMatch_LogLevel as BufferLogLevel,
   LogMatcher_BaseLogMatcher_StringMatchType,
   type BufferConfigList,
   type LogMatcher,
 } from './generated/bitdrift_public/protobuf/config/v1/config_pb.js';
-import { matchableField, type BrowserLog } from './types.js';
+import { LogType } from './generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
+import { LOG_LEVEL_VALUES, matchableField, type BrowserLog } from './types.js';
 import {
   compileBrowserRegex,
   finishRegex,
@@ -41,7 +44,7 @@ type ConfiguredBuffer = {
 function* stringMatch(
   value: string,
   expected: string,
-  kind: number,
+  kind: LogMatcher_BaseLogMatcher_StringMatchType,
 ): RegexEvaluation<boolean> {
   switch (kind) {
     case LogMatcher_BaseLogMatcher_StringMatchType.EXACT:
@@ -95,28 +98,23 @@ function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
           };
         case 'logLevelMatch': {
           const { operator, logLevel } = base.value;
-          if (operator < 0 || operator > 4 || logLevel < 0 || logLevel > 5)
+          if (
+            typeof ComparisonOperator[operator] !== 'string' ||
+            typeof BufferLogLevel[logLevel] !== 'string'
+          )
             throw new Error('unsupported browser buffer level matcher');
-          const levels = [
-            'trace',
-            'debug',
-            'info',
-            'warning',
-            'error',
-            'critical',
-          ];
           return function* (log) {
-            const actual = levels.indexOf(log.level);
+            const actual = LOG_LEVEL_VALUES[log.level];
             switch (operator) {
-              case 0:
+              case ComparisonOperator.LESS_THAN:
                 return actual < logLevel;
-              case 1:
+              case ComparisonOperator.LESS_THAN_OR_EQUAL:
                 return actual <= logLevel;
-              case 2:
+              case ComparisonOperator.EQUALS:
                 return actual === logLevel;
-              case 3:
+              case ComparisonOperator.GREATER_THAN:
                 return actual > logLevel;
-              default:
+              case ComparisonOperator.GREATER_THAN_OR_EQUAL:
                 return actual >= logLevel;
             }
           };
@@ -146,12 +144,12 @@ function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
             return yield* stringMatch(text, matchValue, matchType);
           };
         }
-        case 'typeMatch':
-          if (base.value.type !== 0)
-            throw new Error('unsupported browser buffer log type');
-          return function* () {
-            return true;
+        case 'typeMatch': {
+          const { type } = base.value;
+          return function* (log) {
+            return (log.logType ?? LogType.NORMAL) === type;
           };
+        }
         default:
           throw new Error('empty browser buffer matcher');
       }
