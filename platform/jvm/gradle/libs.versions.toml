@@ -37,6 +37,7 @@ androidx-appcompat         = { module = "androidx.appcompat:appcompat", version.
 androidx-benchmark-junit4  = { module = "androidx.benchmark:benchmark-junit4", version.ref = "androidBenchmark" }
 androidx-collection-jvm    = { module = "androidx.collection:collection-jvm", version.ref = "androidxCollection" }
 androidx-core              = { group = "androidx.core", name = "core", version.ref = "androidxCore" }
+androidx-foundation        = { module = "androidx.compose.foundation:foundation", version.ref = "ui" }
 androidx-lifecycle-common  = { module = "androidx.lifecycle:lifecycle-common", version.ref = "lifecycleCommon" }
 androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", version.ref = "lifecycleCommon" }
 androidx-startup-runtime   = { module = "androidx.startup:startup-runtime", version.ref = "startupRuntime" }

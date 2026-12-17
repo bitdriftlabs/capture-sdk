@@ -13,17 +13,21 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
@@ -110,6 +114,20 @@ class ReplayStackedComposeViewsTest {
         val host = withHost - withoutHost.toSet()
         assertThat(host.map { it.type }).containsExactly(ReplayType.TransparentView)
         assertThat(withHost - host.toSet()).isEqualTo(withoutHost)
+    }
+
+    @Test
+    fun aContainerWithABackgroundIsOpaque() {
+        val withoutHost = capture(toastHost = null)
+
+        val withContainer =
+            capture {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.size(50.dp).background(Color.Red).testTag("container"))
+                }
+            }
+
+        assertThat((withContainer - withoutHost.toSet()).map { it.type }).containsExactly(ReplayType.View)
     }
 
     @Test

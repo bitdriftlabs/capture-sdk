@@ -16,10 +16,12 @@ dependencies {
     compileOnly(libs.androidx.ui)
     // Replay uses Compose Android internals and its collection types without shipping Compose.
     compileOnly(libs.androidx.ui.android)
+    compileOnly(libs.androidx.foundation)
     compileOnly(libs.androidx.collection.jvm)
     implementation(libs.okhttp)
 
     // Older than 1.10.0 on purpose, see ComposeWithoutShapesTest
+    testImplementation(libs.androidx.foundation)
     testImplementation(libs.androidx.ui)
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.kotlin)
