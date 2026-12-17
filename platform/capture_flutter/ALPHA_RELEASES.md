@@ -64,7 +64,7 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
 
 - `setEntityId` and `clearEntityId` are available when the plugin is resolved through Swift Package Manager.
 
-## [0.0.4]
+## [0.0.4] - 2026-09-08
 [0.0.4]: https://github.com/bitdriftlabs/capture-sdk/tree/flutter-prototype-0.0.4
 
 ### Both
@@ -83,7 +83,7 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
 - Android: plugin no longer applies `org.jetbrains.kotlin.android` directly, which was triggering Flutter's Kotlin Gradle Plugin (KGP) deprecation warning and could cause a JVM-target mismatch build failure in consuming apps. Migrated to Flutter's Built-in Kotlin support instead.
 - iOS: fixed `ios/capture_flutter/Package.swift` by keeping the `swift-tools-version` comment on the first line, as required by Swift Package Manager.
 
-## [0.0.3]
+## [0.0.3] - 2026-09-04
 [0.0.3]: https://github.com/bitdriftlabs/capture-sdk/tree/flutter-prototype-0.0.3
 
 ### Both
@@ -100,7 +100,7 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
 
 - Fixed Android builds for apps using `capture_flutter` by explicitly applying the Kotlin Android Gradle plugin.
 
-## [0.0.2]
+## [0.0.2] - 2026-09-03
 [0.0.2]: https://github.com/bitdriftlabs/capture-sdk/tree/flutter-prototype-0.0.2
 
 ### Both
@@ -113,7 +113,7 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
 
 - Updated the Android and iOS Capture SDK dependencies to 0.23.12.
 
-## [0.0.1]
+## [0.0.1] - 2026-06-09
 [0.0.1]: https://github.com/bitdriftlabs/capture-sdk/tree/flutter-prototype-0.0.1
 
 ### Both

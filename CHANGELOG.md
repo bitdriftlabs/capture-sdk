@@ -57,7 +57,7 @@
 
 - Nothing yet!
 
-## [0.53.0]
+## [0.53.0] - 2026-12-08
 [0.53.0]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.1...v0.53.0
 
 ### Both
@@ -103,7 +103,7 @@
 
 - Nothing yet!
 
-## [0.52.1]
+## [0.52.1] - 2026-12-04
 [0.52.1]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.1...HEAD
 
 ### Both
@@ -150,7 +150,7 @@
 
 - UserDefaults commands no longer require the Android-only file_name argument.
 
-## [0.52.0]
+## [0.52.0] - 2026-11-20
 [0.52.0]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.0...HEAD
 
 ### Both
@@ -207,7 +207,7 @@
 
 - Nothing yet!
 
-## [0.51.0]
+## [0.51.0] - 2026-11-10
 [0.51.0]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.51.0...HEAD
 
 ### Both
@@ -252,7 +252,7 @@
 
 - Nothing yet!
 
-## [0.50.0]
+## [0.50.0] - 2026-11-04
 [0.50.0]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.50.0...HEAD
 
 ### Both
@@ -301,7 +301,7 @@
   instrumentation is enabled.
 - Fixed a potential crash when the SDK cannot create network streams.
 
-## [0.26.0]
+## [0.26.0] - 2026-10-22
 [0.26.0]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.26.0
 
 ### Both
@@ -356,7 +356,7 @@
 
 - Fixed WebView events using inconsistent log types compared with Android.
 
-## [0.26.0-rc.1]
+## [0.26.0-rc.1] - 2026-10-12
 [0.26.0-rc.1]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.26.0-rc.1
 
 ### Both
@@ -407,7 +407,7 @@
 
 - Fixed some WebView events appearing with log types that differed from Android in the timeline.
 
-## [0.25.1]
+## [0.25.1] - 2026-09-28
 [0.25.1]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.25.1
 
 ### Both
@@ -425,7 +425,7 @@
   replayed once startup completes.
 - Fixed ANR reports not being persisted on Android 11 and 12.
 
-## [0.25.0]
+## [0.25.0] - 2026-09-22
 [0.25.0]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.25.0
 
 ### Both
@@ -482,7 +482,7 @@
 - The Objective-C `logWarning` and `logError` entry points now log at warning and error level. They
   previously logged at info level.
 
-## [0.24.2]
+## [0.24.2] - 2026-09-10
 [0.24.2]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.24.2
 
 ### iOS
@@ -491,7 +491,7 @@
 
 - Fixed an issue that could cause linking issues in Xcode 26.
 
-## [0.24.1]
+## [0.24.1] - 2026-09-04
 [0.24.1]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.24.1
 
 ### iOS
@@ -500,7 +500,7 @@
 
 - Release packaging now includes the Xcode 27 `.xcframework` for iOS 27 MetricKit support.
 
-## [0.24.0]
+## [0.24.0] - 2026-09-04
 [0.24.0]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.24.0
 
 ### Both
@@ -576,7 +576,7 @@
 - Fixed a link failure in apps that was caused by exceeding Apple's limit of personality routines
   for compact unwind.
 
-## [0.23.12]
+## [0.23.12] - 2026-08-20
 [0.23.12]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.23.12
 
 ### Both
@@ -600,7 +600,7 @@
 - Start ingesting ANR reports that don't have a full stacktrace available (e.g. Having a null
   traceInputStream from ApplicationExitInfo)
 
-## [0.23.11]
+## [0.23.11] - 2026-08-07
 [0.23.11]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.23.11
 
 ### Android
@@ -619,7 +619,7 @@
 
 - Provided manual and automatic experimental support for WebView instrumentation.
 
-## [0.23.10]
+## [0.23.10] - 2026-07-17
 [0.23.10]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.23.10
 
 ### Both
@@ -634,7 +634,7 @@
 
 - Improved NSException handling across all supported OS versions
 
-## [0.23.9]
+## [0.23.9] - 2026-07-02
 [0.23.9]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.23.9
 
 ### Both
@@ -651,7 +651,7 @@
 - `previousRunInfo` now reports a richer `ExitReason` instead of just `hasFatallyTerminated`.
 - `PreviousRunInfo.init(hasFatallyTerminated:)` was removed in favor of `init(terminationReason:)`.
 
-## [0.23.8]
+## [0.23.8] - 2026-06-26
 [0.23.8]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.23.8
 
 ### iOS
@@ -660,7 +660,7 @@
 
 - Reduced the chances of SDK work delaying app termination when the app is closing
 
-## [0.23.7]
+## [0.23.7] - 2026-06-26
 [0.23.7]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/0.23.7
 
 ### Both
@@ -689,14 +689,14 @@
 
 - Added support for Google Play SDK verification in Android releases.
 
-## [0.23.6]
+## [0.23.6] - 2026-06-19
 [0.23.6]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/0.23.6
 
 ### Both
 
 - Increased reliability of log uploads in the face of failures and SDK restarts.
 
-## [0.23.5]
+## [0.23.5] - 2026-06-12
 [0.23.5]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/0.23.5
 
 ### Android
@@ -707,7 +707,7 @@
   instrumentation.
 - Fix automatic WebView instrumentation for WebView subclasses.
 
-## [0.23.4]
+## [0.23.4] - 2026-06-04
 [0.23.4]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/0.23.4
 
 ### Both
@@ -716,7 +716,7 @@
 
 - Ability to scrub all fields and log message
 
-## [0.23.3]
+## [0.23.3] - 2026-06-03
 
 [0.23.3]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.23.3
 
@@ -727,7 +727,7 @@
 - Session replay: fix a rare `ConcurrentModificationException` on API < 29 when windows change while
   screen capture is in progress.
 
-## [0.23.2]
+## [0.23.2] - 2026-06-01
 
 [0.23.2]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.23.2
 
@@ -737,7 +737,7 @@
 
 - Add memory pressure level state to fatal issues
 
-## [0.23.1]
+## [0.23.1] - 2026-05-29
 
 [0.23.1]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.23.1
 
@@ -754,7 +754,7 @@
 - Prevent SDK from entering failed state when customer throws in `startResult` callback.
 
 
-## [0.23.0]
+## [0.23.0] - 2026-05-20
 
 [0.23.0]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.23.0
 
@@ -798,7 +798,7 @@
 - The mechanism used to name threads in crash reports has been improved.
 
 
-## [0.22.16]
+## [0.22.16] - 2026-04-27
 
 [0.22.16]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.16
 
@@ -830,7 +830,7 @@
 - Crash timestamps are now more precise, allowing them to be correctly ordered in the session
   timeline relative to other events.
 
-## [0.22.15]
+## [0.22.15] - 2026-04-17
 
 [0.22.15]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.15
 
@@ -847,7 +847,7 @@
 
 - `Capture.Logger.getPreviousRunInfo()` now reports JVM crash terminations on API levels below 30.
 
-## [0.22.14]
+## [0.22.14] - 2026-04-13
 
 [0.22.14]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.14
 
@@ -870,7 +870,7 @@
 - Fixed an issue where 3rd-party dependencies like `androidx` were included in the released Javadoc
   artifacts. Also updated the style of `capture-timber` and `capture-apollo` javadocs to match.
 
-## [0.22.13]
+## [0.22.13] - 2026-03-26
 
 [0.22.13]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.13
 
@@ -888,7 +888,7 @@
 
 - Add `_manufacturer` OOTB field
 
-## [0.22.12]
+## [0.22.12] - 2026-03-17
 
 [0.22.12]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.12
 
@@ -899,7 +899,7 @@
 - Added experimental issue report callback support so apps can receive issue metadata before a
   report is sent (reportType, reason, details, sessionId, and fields)
 
-## [0.22.11]
+## [0.22.11] - 2026-03-11
 
 [0.22.11]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.11
 
@@ -910,7 +910,7 @@
 - Log internal sdk error if we fail to process and persist other issue reports (e.g. Native Crash,
   ANRs, etc)
 
-## [0.22.10]
+## [0.22.10] - 2026-03-09
 
 [0.22.10]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.10
 
@@ -921,7 +921,7 @@
 - Fix memory leak in JankStatsMonitor when activity is destroyed without `onPause` being called
 - Fix inaccurate calculation at `Battery Level Change Per Min`
 
-## [0.22.9]
+## [0.22.9] - 2026-03-04
 
 [0.22.9]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.9
 
@@ -953,7 +953,7 @@
 - Fix potential EXC_BAD_ACCESS crash in React Native apps during app teardown by pumping the run
   loop during blocking flush operations (related to facebook/react-native#53774)
 
-## [0.22.8]
+## [0.22.8] - 2026-02-24
 
 [0.22.8]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.8
 
@@ -976,7 +976,7 @@
 - Emit `_is_memory_low` on iOS system memory pressure events (AppMemPressure from DispatchSource)
   when the threshold is configured; periodic resource utilization emission remains unchanged.
 
-## [0.22.7]
+## [0.22.7] - 2026-02-12
 
 [0.22.7]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.7
 
@@ -987,7 +987,7 @@
 - io.bitdrift.capture-plugin: Fix concurrent `bdUpload` task execution with certain CI scenarios
   causing `OverlappingFileLockException`.
 
-## [0.22.6]
+## [0.22.6] - 2026-02-10
 
 [0.22.6]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.6
 
@@ -997,7 +997,7 @@
 
 - io.bitdrift.capture-plugin: Further improvements on `bdUpload` task.
 
-## [0.22.5]
+## [0.22.5] - 2026-02-05
 
 [0.22.5]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.5
 
@@ -1007,7 +1007,7 @@
 
 - io.bitdrift.capture-plugin: Harden `bdUpload` task for CI scenarios.
 
-## [0.22.4]
+## [0.22.4] - 2026-02-03
 
 [0.22.4]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.4
 
@@ -1033,7 +1033,7 @@
 - Fixed session replay skipping views with stale text layouts
 - Fixed `Untagged socket detected` Strict Mode Violation
 
-## [0.22.3]
+## [0.22.3] - 2026-01-27
 
 [0.22.3]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.3
 
@@ -1043,7 +1043,7 @@
 
 - Exclude `androidx.webkit:webkit` dependency from the generated pom.
 
-## [0.22.2]
+## [0.22.2] - 2026-01-27
 
 [0.22.2]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.2
 
@@ -1058,7 +1058,7 @@
 - Update `./gradlew bdUpload` from `io.bitdrift.capture-plugin` to handle automatically upload of
   sourcemap files.
 
-## [0.22.1]
+## [0.22.1] - 2026-01-20
 
 [0.22.1]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.1
 
@@ -1068,7 +1068,7 @@
 
 - Fixed `Span Success` for network request/responses.
 
-## [0.22.0]
+## [0.22.0] - 2026-01-13
 
 [0.22.0]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.22.0
 
@@ -1078,7 +1078,7 @@
 
 - Optimized internal field handling to reduce JVM object allocations.
 
-## [0.21.2]
+## [0.21.2] - 2025-12-18
 [0.21.2]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.21.2
 
 ### Both
@@ -1109,7 +1109,7 @@
 - Fixed an issue with JavaScript error reporting in the React Native SDK that prevented stack trace
   de-minification.
 
-## [0.21.1]
+## [0.21.1] - 2025-12-12
 [0.21.1]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.21.1
 
 ### Android
@@ -1120,7 +1120,7 @@
   `Logger.log()` methods directly.
 - Fix NPE crash when using automatic OkHttp instrumentation via capture-plugin
 
-## [0.21.0]
+## [0.21.0] - 2025-12-05
 [0.21.0]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.21.0
 
 ### Both
@@ -1153,7 +1153,7 @@
 
 - Remove a misleading error log message at launch where no error occurred.
 
-## [0.20.1]
+## [0.20.1] - 2025-12-01
 [0.20.1]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.20.1
 
 ### Both
@@ -1177,7 +1177,7 @@
   flags were sent to the logger.
 - Exclude `com.squareup.retrofit2:retrofit` dependency from the generated pom.
 
-## [0.20.0]
+## [0.20.0] - 2025-11-21
 [0.20.0]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.20.0
 
 ### Android
@@ -1205,7 +1205,7 @@ EventListener)` in favor of `EventListener.Factory`.
 - Add `rootFileURL` parameter to `Configuration` to allow customizing the storage location for SDK
   internal files.
 
-## [0.19.1]
+## [0.19.1] - 2025-11-05
 [0.19.1]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.19.1
 
 ### Both
@@ -1237,7 +1237,7 @@ EventListener)` in favor of `EventListener.Factory`.
 
 - Make `HTTPRequestMetrics.init` public.
 
-## [0.19.0]
+## [0.19.0] - 2025-10-27
 [0.19.0]: https://github.com/bitdriftlabs/capture-sdk/releases/tag/v0.19.0
 
 ### Both
