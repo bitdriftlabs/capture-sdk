@@ -6,7 +6,7 @@
   "targets": {
     "build": {
       "executor": "nx:run-commands",
-      "inputs": ["production", "^production", "browserProtos"],
+      "inputs": ["production", "^production", "browserBindings"],
       "options": {
         "command": "npm run build -w @bitdrift/browser && npx esbuild tests/browser/main.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=tests/browser/public/demo.js"
       },
@@ -82,75 +82,75 @@
     },
     "backend-filter-probe": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": {
         "command": "npx esbuild tests/browser/backend-filter-probe.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-filter-probe.js && node tests/browser/backend-filter-probe.mjs"
       }
     },
     "backend-generated-chain": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": {
         "command": "npx esbuild tests/browser/backend-generated-chain.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-generated-chain.js && node tests/browser/backend-generated-chain.mjs"
       }
     },
     "backend-stream": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": {
         "command": "npx esbuild tests/browser/backend-stream.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-stream.js && node tests/browser/backend-stream.mjs"
       }
     },
     "backend-preconfig-state": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": {
         "command": "npx esbuild tests/browser/backend-preconfig-state.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-preconfig-state.js && node tests/browser/backend-preconfig-state.mjs"
       }
     },
     "backend-span": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": {
         "command": "npx esbuild tests/browser/backend-span.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-span.js && node tests/browser/backend-span.mjs"
       }
     },
     "backend-funnel": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": {
         "command": "npx esbuild tests/browser/backend-funnel.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-funnel.js && node tests/browser/backend-funnel.mjs"
       }
     },
     "backend-measure-time": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": {
         "command": "npx esbuild tests/browser/backend-measure-time.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-measure-time.js && node tests/browser/backend-measure-time.mjs"
       }
     },
     "backend-two-hop": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": {
         "command": "npx esbuild tests/browser/backend-two-hop.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-two-hop.js && node tests/browser/backend-two-hop.mjs"
       }
     },
     "backend-two-hop-recovery": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": {
         "command": "npx esbuild tests/browser/backend-two-hop-recovery.ts --bundle --format=iife --platform=browser --target=es2022 --outfile=tests/browser/public/backend-two-hop-recovery.js && node tests/browser/backend-two-hop-recovery.mjs"
       }
     },
     "size": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": { "command": "node scripts/browser-size.mjs" }
     },
     "performance": {
       "executor": "nx:run-commands",
-      "dependsOn": ["@bitdrift/browser:generate-protos"],
+      "dependsOn": ["@bitdrift/browser:generate-bindings"],
       "options": { "command": "node scripts/browser-performance.mjs" }
     },
     "browser-integration": {

@@ -6,7 +6,7 @@ The package exports one minified ESM JavaScript bundle (`dist/browser.js`) and t
 
 ## Use a script tag
 
-[Initialize the API submodule](#protobuf-bindings), then run `npm ci` and `npm run build -w @bitdrift/browser` from `platform/es`. Copy `packages/browser/dist/browser.global.js` into your app's static files and serve the page over localhost or HTTPS. Load the bundle before calling `initialize()`.
+[Initialize the API submodule](#protocol-bindings), then run `npm ci` and `npm run build -w @bitdrift/browser` from `platform/es`. Copy `packages/browser/dist/browser.global.js` into your app's static files and serve the page over localhost or HTTPS. Load the bundle before calling `initialize()`.
 
 ```html
 <script src="/browser.global.js"></script>
@@ -51,7 +51,7 @@ Set `issueReporting: { buildId: '2026.11.24', captureUnhandledErrors: true }` in
 
 `reportError()` returns the queued report ID, or `undefined` if collection is disabled or the report could not be queued. Issues retain their original session ID. The SDK keeps up to 32 pending reports for 24 hours and retries delivery over MUX. Report upload does not require a Record Session workflow. Loop API attributes reports to the Web platform from the MUX handshake. Browser report stacks use their generated source positions.
 
-Regenerate the issue-report bindings from `platform/es` with `npm run generate:browser-issue-reports` using `flatc` 25.9.23.
+Browser builds and tests generate the issue-report bindings automatically. For manual regeneration, run `npm run generate:browser-issue-reports` from `platform/es`.
 
 ## Session replay
 
@@ -116,15 +116,15 @@ The browser caches accepted workflow and buffer configuration and a tab-scoped w
 
 Logs emitted before the first workflow configuration stay in local storage. When configuration arrives, the SDK evaluates only the originating tab's unprocessed logs in timestamp order, using their original timestamps. Each event's processing marker commits with its checkpoint and outputs, so a later reload resumes the remaining backlog. Logs already processed under an earlier configuration are not replayed when configuration changes.
 
-### Protobuf bindings
+### Protocol bindings
 
-The browser build and tests generate TypeScript protobuf bindings from the pinned `platform/es/api` git submodule. The generated files are ignored by Git. After cloning, initialize the submodule and its dependencies from the repository root.
+The browser build and tests generate TypeScript bindings for protobuf and FlatBuffers from the pinned `platform/es/api` git submodule. The generated files are ignored by Git. After cloning, initialize the submodule and its dependencies from the repository root.
 
 ```sh
 git submodule update --init --recursive platform/es/api
 ```
 
-From `platform/es`, run `npm ci` to install the pinned generators. Run `npm run generate:browser-protos` if you need the bindings before opening the project in your editor. Apps that install the npm package or load the script bundle already have the compiled protobuf code.
+Install `flatc` [25.9.23](https://github.com/google/flatbuffers/releases/tag/v25.9.23) and make it available on `PATH`. From `platform/es`, run `npm ci` to install the protobuf generator. Run `npm run generate:browser-bindings` if you want to generate both sets of bindings before opening the project in your editor. The npm package and script bundle already include the compiled bindings.
 
 ### Network protocol
 

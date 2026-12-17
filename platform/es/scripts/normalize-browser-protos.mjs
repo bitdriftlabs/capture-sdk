@@ -3,18 +3,18 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const [target] = process.argv.slice(2);
-const issueReports = target === '--issue-reports';
+const args = process.argv.slice(2);
+const issueReports = args.includes('--issue-reports');
+const target = args.find((arg) => arg !== '--issue-reports');
 const generatedRoot = '../packages/browser/src/generated/';
 const root =
-  target && !issueReports
-    ? target
-    : fileURLToPath(
-        new URL(
-          issueReports ? `${generatedRoot}issue-report/` : generatedRoot,
-          import.meta.url,
-        ),
-      );
+  target ??
+  fileURLToPath(
+    new URL(
+      issueReports ? `${generatedRoot}issue-report/` : generatedRoot,
+      import.meta.url,
+    ),
+  );
 const sdkRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const files = [];
 

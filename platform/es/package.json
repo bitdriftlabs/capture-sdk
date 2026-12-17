@@ -20,8 +20,9 @@
     "lint:all": "nx run-many --target=lint --parallel",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "generate:browser-protos": "node scripts/generate-browser-protos.mjs",
-    "generate:browser-issue-reports": "flatc --ts --ts-flat-files -I api/src -o packages/browser/src/generated/issue-report api/src/bitdrift_public/fbs/issue-reporting/v1/report.fbs && node scripts/normalize-browser-protos.mjs --issue-reports"
+    "generate:browser-bindings": "node scripts/generate-browser-bindings.mjs",
+    "generate:browser-protos": "node scripts/generate-browser-bindings.mjs protobuf",
+    "generate:browser-issue-reports": "node scripts/generate-browser-bindings.mjs flatbuffers"
   },
   "devDependencies": {
     "@babel/core": "^7.26.0",

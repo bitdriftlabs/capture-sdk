@@ -14,11 +14,11 @@
       "!{projectRoot}/**/*.cy.[jt]s?(x)"
     ],
     "sharedGlobals": [],
-    "browserProtos": [
+    "browserBindings": [
       "{workspaceRoot}/api",
       "{workspaceRoot}/api/**/*",
       "{workspaceRoot}/buf.gen.yaml",
-      "{workspaceRoot}/scripts/generate-browser-protos.mjs",
+      "{workspaceRoot}/scripts/generate-browser-bindings.mjs",
       "{workspaceRoot}/scripts/normalize-browser-protos.mjs",
       "{workspaceRoot}/package-lock.json",
       { "runtime": "git submodule status --recursive -- api" }

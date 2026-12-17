@@ -2,7 +2,7 @@
 
 The page loads the standalone `browser.global.js` bundle with a script tag, calls `window.BitdriftCapture.initialize()`, and writes one structured log. The [package README](../../packages/browser/README.md#use-a-script-tag) shows how to include the same bundle in another project.
 
-Initialize the [pinned API submodule](../../packages/browser/README.md#protobuf-bindings), then run from `platform/es`:
+Follow the [protocol binding setup](../../packages/browser/README.md#protocol-bindings), then run from `platform/es`:
 
 ```sh
 NX_DAEMON=false NX_ISOLATE_PLUGINS=false npx nx run browser-demo:demo
