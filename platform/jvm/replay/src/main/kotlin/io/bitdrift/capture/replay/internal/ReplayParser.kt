@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.AndroidComposeView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.bitdrift.capture.common.ErrorHandler
-import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.ReplayType
 import io.bitdrift.capture.replay.SessionReplayConfiguration
@@ -36,18 +35,17 @@ private val isComposeAvailable by lazy(LazyThreadSafetyMode.PUBLICATION) {
 internal class ReplayParser(
     sessionReplayConfiguration: SessionReplayConfiguration,
     private val errorHandler: ErrorHandler,
-    private val windowManager: IWindowManager,
     private val viewMapper: ViewMapper = ViewMapper(sessionReplayConfiguration),
 ) {
     /**
-     * Parses every window's view tree into a list of ReplayRect, parents before children
+     * Parses the view tree of every window in [rootViews], bottom to top, into a list of ReplayRect, parents before children
      */
     fun parse(
+        rootViews: List<View>,
         replayCaptureMetrics: ReplayCaptureMetrics,
         skipReplayComposeViews: Boolean,
     ): MutableList<ReplayRect> {
         val result = mutableListOf<ReplayRect>()
-        val rootViews = windowManager.getAllRootViews()
         for (rootView in rootViews) {
             SessionReplayController.L.d("Root view found and added to list: ${rootView.javaClass.simpleName}")
             walk(rootView, skipReplayComposeViews, replayCaptureMetrics, result)

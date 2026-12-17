@@ -10,7 +10,6 @@ package io.bitdrift.capture.replay.internal
 import android.view.View
 import android.view.WindowManager.LayoutParams
 import androidx.core.view.isVisible
-import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.replay.ReplayType
 
 /**
@@ -23,12 +22,10 @@ import io.bitdrift.capture.replay.ReplayType
  */
 internal class FrameBoundsResolver(
     private val displayManager: DisplayManagers,
-    private val windowManager: IWindowManager,
 ) {
-    fun resolve(): ReplayRect {
+    fun resolve(rootViews: List<View>): ReplayRect {
         val display = displayManager.computeDisplayRect()
-        return windowManager
-            .getAllRootViews()
+        return rootViews
             .filter { it.isVisible && it.isActivityWindow }
             .map { it.windowRect() }
             .lastOrNull { it.width == display.width && it.height == display.height }

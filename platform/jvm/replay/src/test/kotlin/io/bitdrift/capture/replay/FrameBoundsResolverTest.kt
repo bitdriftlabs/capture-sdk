@@ -7,12 +7,10 @@
 
 package io.bitdrift.capture.replay
 
-import android.app.Activity
 import android.content.Context
 import android.view.View
 import android.view.WindowManager.LayoutParams
 import androidx.test.core.app.ApplicationProvider
-import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.replay.internal.DisplayManagers
 import io.bitdrift.capture.replay.internal.FrameBoundsResolver
 import io.bitdrift.capture.replay.internal.ReplayRect
@@ -41,17 +39,7 @@ class FrameBoundsResolverTest {
         shadowDisplay.setRealHeight(HEIGHT)
     }
 
-    private fun resolve(vararg rootViews: View): ReplayRect {
-        val windowManager =
-            object : IWindowManager {
-                override fun getTopMostVisibleRootView(): View? = rootViews.lastOrNull()
-
-                override fun getAllRootViews(): List<View> = rootViews.toList()
-
-                override fun findFirstValidActivity(): Activity? = null
-            }
-        return FrameBoundsResolver(DisplayManagers(context), windowManager).resolve()
-    }
+    private fun resolve(vararg rootViews: View): ReplayRect = FrameBoundsResolver(DisplayManagers(context)).resolve(rootViews.toList())
 
     /** The root view of a window at [x], [y] whose views are panned up by [pan]. */
     private fun window(
