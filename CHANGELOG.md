@@ -17,8 +17,8 @@
 **Fixed**
 
 - Issue reports are now published only after the write completes. Unreadable reports are removed
-  when they can be safely identified as corrupt. Startup clears staging files left by interrupted
-  writes.
+  when they can be safely identified as corrupt. On Android and React Native iOS, the SDK clears its
+  staging files from interrupted writes at startup.
 
 ### Android
 

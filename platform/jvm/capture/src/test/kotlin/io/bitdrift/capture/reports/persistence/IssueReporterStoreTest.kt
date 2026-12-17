@@ -42,7 +42,7 @@ class IssueReporterStoreTest {
     }
 
     @Test
-    fun initializationRemovesAbandonedWritesWithoutTouchingPublishedReports() {
+    fun onlyExplicitCleanupRemovesStagingFiles() {
         val directories = listOf("reports/new", "reports/watcher/current_session", "reports/watcher/previous_session")
         for (path in directories) {
             val reports = dir.resolve(path).toFile().apply { mkdirs() }
@@ -50,7 +50,13 @@ class IssueReporterStoreTest {
             reports.resolve("published.cap").writeText("complete")
         }
 
-        IssueReporterStore(dir.pathString)
+        IssueReporterStore(dir.pathString).generateNonFatalIssueFilePath()
+
+        for (path in directories) {
+            assertThat(dir.resolve(path).toFile().list()).containsExactlyInAnyOrder("abandoned.bitdrift-partial", "published.cap")
+        }
+
+        IssueReporterStore.removeAbandonedStagingFiles(dir.pathString)
 
         for (path in directories) {
             assertThat(dir.resolve(path).toFile().list()).containsExactly("published.cap")

@@ -16,17 +16,6 @@ import java.util.UUID
 internal class IssueReporterStore(
     sdkDirectory: String,
 ) : IIssueReporterStore {
-    init {
-        // The processor is not exposed yet, so none of these files can belong to a live write.
-        val directories =
-            listOf(ReportLayout.NEW_DIRECTORY, ReportLayout.CURRENT_SESSION_DIRECTORY, ReportLayout.PREVIOUS_SESSION_DIRECTORY)
-        for (path in directories) {
-            File(sdkDirectory, path).listFiles()?.forEach { file ->
-                if (file.name.endsWith(ReportLayout.STAGING_SUFFIX) && file.isFile) file.delete()
-            }
-        }
-    }
-
     private val fatalDirectory by lazy {
         createReportDirectoryIfNeeded(sdkDirectory, ReportLayout.NEW_DIRECTORY)
     }
@@ -98,4 +87,16 @@ internal class IssueReporterStore(
             ReportType.StrictModeViolation -> "strict_mode_violation"
             else -> "unknown"
         }
+
+    companion object {
+        fun removeAbandonedStagingFiles(sdkDirectory: String) {
+            val directories =
+                listOf(ReportLayout.NEW_DIRECTORY, ReportLayout.CURRENT_SESSION_DIRECTORY, ReportLayout.PREVIOUS_SESSION_DIRECTORY)
+            for (path in directories) {
+                File(sdkDirectory, path).listFiles()?.forEach { file ->
+                    if (file.name.endsWith(ReportLayout.STAGING_SUFFIX) && file.isFile) file.delete()
+                }
+            }
+        }
+    }
 }

@@ -95,6 +95,8 @@ internal class IssueReporter(
             }
 
         runCatching {
+            // Sweep before exposing the processor or installing the crash handler.
+            IssueReporterStore.removeAbandonedStagingFiles(sdkDirectory)
             issueReporterProcessor =
                 buildDefaultIssueReporterProcessor(
                     sdkDirectory,
