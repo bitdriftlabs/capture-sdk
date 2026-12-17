@@ -107,7 +107,9 @@ class ReplayStackedComposeViewsTest {
 
         val withHost = capture { Box(Modifier.fillMaxSize().testTag("toasts")) }
 
-        assertThat((withHost - withoutHost.toSet()).map { it.type }).containsExactly(ReplayType.TransparentView)
+        val host = withHost - withoutHost.toSet()
+        assertThat(host.map { it.type }).containsExactly(ReplayType.TransparentView)
+        assertThat(withHost - host.toSet()).isEqualTo(withoutHost)
     }
 
     @Test
