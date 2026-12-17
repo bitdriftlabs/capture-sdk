@@ -42,6 +42,8 @@
 - Session replay frames captured while the app's window is away from the screen's origin, as in
   freeform, desktop, split-screen and letterboxed windows, no longer show blank or cut off in the
   2D view.
+- Session replay no longer hides the screen under a `ComposeView` that draws nothing itself, such as a
+  full-screen toast host above the app's content.
 
 ### iOS
 

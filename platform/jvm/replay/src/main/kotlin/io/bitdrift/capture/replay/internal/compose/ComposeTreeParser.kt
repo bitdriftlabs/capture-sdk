@@ -59,7 +59,7 @@ internal object ComposeTreeParser {
         SessionReplayController.L.d(
             "Found Compose SemanticsNode root. Parsing Compose tree. Window offset: (${windowOffset[0]}, ${windowOffset[1]})",
         )
-        rootNode.visit(
+        val window =
             ComposeWindow(
                 offsetX = windowOffset[0],
                 offsetY = windowOffset[1],
@@ -68,8 +68,10 @@ internal object ComposeTreeParser {
                 replayCaptureMetrics = replayCaptureMetrics,
                 result = result,
                 visitInteropView = visitInteropView,
-            ),
-        )
+            )
+        // The root is Compose's own and never paints. Its rect would hide whatever is under the
+        // ComposeView, whose background, if any, is captured with the Android views.
+        rootNode.children.fastForEach { it.visit(window) }
     }
 
     private fun buildSemanticsIdToLayoutNodeMap(rootNode: LayoutNode): MutableIntObjectMap<LayoutNode> {

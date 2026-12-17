@@ -133,7 +133,7 @@ class ComposeReplayTest {
                 with(LocalDensity.current) {
                     Pair(30.toDp(), 40.toDp())
                 }
-            Box(modifier = Modifier.size(width, height))
+            Box(modifier = Modifier.testTag("inner").size(width, height))
         }
 
         // y=84 due to View { id:statusBarBackground, 1440×84px } pushing things down

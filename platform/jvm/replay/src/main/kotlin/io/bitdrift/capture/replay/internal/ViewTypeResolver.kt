@@ -55,7 +55,6 @@ internal class ViewTypeResolver(
                     "View",
                     "DecorView",
                     "ViewStub",
-                    "ComposeView",
                     "CircleView",
                     "FloatingBarView",
                     "MaterialCardView",
