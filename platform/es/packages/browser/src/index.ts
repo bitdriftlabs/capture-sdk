@@ -208,6 +208,14 @@ function namespace(
   return `${options.appId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)}-${(hash >>> 0).toString(16)}`;
 }
 
+function muxWebSocketUrl(endpoint: string): string {
+  const url = new URL('/v1/mux/ws', endpoint);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:')
+    throw new Error('endpoint must be an HTTP or HTTPS API URL');
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.href;
+}
+
 function installationNamespaces(
   options: BrowserOptions,
   legacyKey: string,
@@ -624,6 +632,10 @@ export class BrowserCapture {
     diagnosticCounts: ReadonlyMap<string, number> = new Map(),
     ownerToken?: symbol,
   ): Promise<BrowserCapture> {
+    const webSocketUrl =
+      options.webSocketUrl === undefined
+        ? muxWebSocketUrl(options.endpoint)
+        : options.webSocketUrl;
     let capture: BrowserCapture | undefined;
     const sessionConfig = options.sessionConfiguration;
     const onSessionChanged =
@@ -810,7 +822,7 @@ export class BrowserCapture {
         options.onDiagnostic?.('cached_workflow_rejected', String(error));
       }
     }
-    if (options.webSocketUrl) capture.prepareConnection(options.webSocketUrl);
+    if (webSocketUrl) capture.prepareConnection(webSocketUrl);
     const buffered = preInitLogs.splice(0);
     preInitBytes = 0;
     const lost = preInitDropped;

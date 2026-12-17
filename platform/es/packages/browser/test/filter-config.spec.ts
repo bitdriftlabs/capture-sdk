@@ -453,6 +453,7 @@ describe('LOG-07 configured filter transforms', () => {
     const options = {
       appId: `filter-${crypto.randomUUID()}`,
       endpoint: 'https://api.example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     };
     const sdk = await initialize(options);
@@ -497,6 +498,7 @@ it('discards pre-configuration logs whose scrub fails when the worker is blocked
   const sdk = await initialize({
     appId: `blocked-worker-scrub-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
   });
   try {
@@ -537,6 +539,7 @@ it('scrubs the entire backlog even when an exact buffer tag cannot be converted'
   const sdk = await initialize({
     appId: `backlog-tag-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
   });
   const buffers = BufferRouter.compile(
@@ -622,6 +625,7 @@ it.each(['IndexedDB', 'memory'])(
       const sdk = await initialize({
         appId: `backlog-size-${crypto.randomUUID()}`,
         endpoint: 'https://example.test',
+        webSocketUrl: null,
         apiKey: 'test-key',
         maxStoredBytes: 1024,
         maxLogBytes: 1024,

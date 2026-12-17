@@ -88,14 +88,15 @@ export interface BrowserOptions {
   };
   /** Enable a registered replay recorder. intervalMs controls SDK-scheduled frames. */
   sessionReplay?: boolean | 'custom' | { intervalMs?: number };
+  /** HTTP or HTTPS API URL. The SDK connects to its standard MUX route by default. */
   endpoint: string;
   /** Override the device-code URL, for example with a same-origin proxy. */
   deviceCodeUrl?: string;
   /** Timeline origin for session URLs when the API endpoint does not use an api.* host. */
   timelineUrl?: string;
   apiKey: string;
-  /** Preview transport endpoint; omitted until the backend WebSocket route is available. */
-  webSocketUrl?: string;
+  /** Override the MUX WebSocket URL. Set to null to keep logs local. */
+  webSocketUrl?: string | null;
   /** Advertise config version 49 for direct command testing on upstream MUX. Use with browser-compatible workflows. */
   experimentalDirectCommands?: boolean;
   /** Same-origin URL of the SDK regex worker for pages with restrictive CSP. */

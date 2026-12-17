@@ -133,6 +133,7 @@ describe('OUT-01 bounded metric multi-tag output', () => {
     const sdk = await initialize({
       appId: `multi-tag-limit-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       maxPendingMetrics: 256,
       onDiagnostic,

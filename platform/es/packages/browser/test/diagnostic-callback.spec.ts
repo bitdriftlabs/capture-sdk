@@ -64,6 +64,7 @@ describe('DEV-02 diagnostic callback isolation', () => {
       const sdk = await initialize({
         appId,
         endpoint,
+        webSocketUrl: null,
         apiKey: 'test-key',
       });
       expect(sdk.getStatus().persistence).toBe('memory');
@@ -94,6 +95,7 @@ describe('DEV-02 diagnostic callback isolation', () => {
       const sdk = await initialize({
         appId: `diagnostic-fallback-${crypto.randomUUID()}`,
         endpoint: 'https://example.test',
+        webSocketUrl: null,
         apiKey: 'test-key',
         onDiagnostic: (code) => {
           diagnostics.push(code);
@@ -124,6 +126,7 @@ describe('DEV-02 diagnostic callback isolation', () => {
     const sdk = await initialize({
       appId: `diagnostic-log-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       maxFieldsPerLog: 1,
       onDiagnostic: (code) => {
@@ -145,6 +148,7 @@ describe('DEV-02 diagnostic callback isolation', () => {
     const sdk = await initialize({
       appId: `diagnostic-status-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       maxFieldsPerLog: 1,
     });

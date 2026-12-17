@@ -469,6 +469,7 @@ describe('OUT-02 workflow Sankey paths', () => {
     const sdk = await initialize({
       appId: `sankey-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     sdk.configurePreviewWorkflows([definition]);

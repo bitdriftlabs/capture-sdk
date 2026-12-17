@@ -147,6 +147,7 @@ test('WF-06 initial backlog keeps event time but arms timeout on processing time
     sdk = await initialize({
       appId: `backlog-clock-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       onMetric: (name, value) => metrics.push(`${name}=${value}`),
     });

@@ -424,6 +424,7 @@ describe('CMD-01 registered workflow commands', () => {
     const sdk = await initialize({
       appId: `command-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     const calls: string[] = [];
@@ -490,6 +491,7 @@ describe('CMD-01 registered workflow commands', () => {
     const sdk = await initialize({
       appId: `command-matcher-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     let release: (() => void) | undefined;
@@ -534,6 +536,7 @@ describe('CMD-01 registered workflow commands', () => {
     const sdk = await initialize({
       appId: `command-chain-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       onMetric: (name, value) => metrics.push(`${name}:${value}`),
     });
@@ -578,6 +581,7 @@ describe('CMD-01 registered workflow commands', () => {
     const options = {
       appId: `command-chain-recovery-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       onMetric: (name: string, value: number) =>
         metrics.push(`${name}:${value}`),
@@ -615,6 +619,7 @@ describe('CMD-01 registered workflow commands', () => {
     const sdk = await initialize({
       appId: `command-failure-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     let calls = 0;
@@ -643,6 +648,7 @@ describe('CMD-01 registered workflow commands', () => {
     const options = {
       appId: `command-recovery-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     };
     let sdk = await initialize(options);
@@ -683,6 +689,7 @@ describe('CMD-01 registered workflow commands', () => {
     const options = {
       appId: `command-action-recovery-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     };
     let sdk = await initialize(options);
@@ -724,6 +731,7 @@ describe('CMD-01 registered workflow commands', () => {
     const sdk = await initialize({
       appId: `command-session-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     let signal: AbortSignal | undefined;

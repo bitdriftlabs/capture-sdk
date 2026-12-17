@@ -65,6 +65,10 @@ import {
 } from '../src/mux-record.js';
 
 class FakeSocket {
+  constructor(
+    readonly url?: string,
+    readonly protocols?: string[],
+  ) {}
   binaryType = 'blob';
   protocol = MUX_PROTOCOL;
   readyState = 0;
@@ -274,8 +278,8 @@ function installBrowserGlobals() {
   const sockets: FakeSocket[] = [];
   Object.defineProperty(globalThis, 'WebSocket', {
     value: class {
-      constructor() {
-        const socket = new FakeSocket();
+      constructor(url: string, protocols: string[]) {
+        const socket = new FakeSocket(url, protocols);
         sockets.push(socket);
         return socket;
       }
@@ -285,6 +289,59 @@ function installBrowserGlobals() {
   return { local, listeners, sockets };
 }
 
+it.each([
+  [
+    'https://api.example.test:8443/custom?ignored=1#fragment',
+    'wss://api.example.test:8443/v1/mux/ws',
+  ],
+  ['http://127.0.0.1:8001', 'ws://127.0.0.1:8001/v1/mux/ws'],
+])('connects to the default MUX route for %s', async (endpoint, url) => {
+  const { sockets } = installBrowserGlobals();
+  const sdk = await initialize({
+    appId: crypto.randomUUID(),
+    apiKey: 'test',
+    endpoint,
+  });
+  try {
+    expect(sockets).toHaveLength(1);
+    const [socket] = sockets;
+    expect(socket.url).toBe(url);
+    expect(socket.protocols).toEqual([MUX_PROTOCOL, 'bitdrift.sdk-key.dGVzdA']);
+    socket.open();
+    expect(
+      fromBinary(Api.ApiRequestSchema, socket.sent[0]).requestType.case,
+    ).toBe('handshake');
+  } finally {
+    await sdk.shutdown();
+  }
+});
+
+it.each(['wss://proxy.example.test/custom/mux', null])(
+  'honors an explicit WebSocket URL of %s',
+  async (webSocketUrl) => {
+    const { sockets } = installBrowserGlobals();
+    const sdk = await initialize({
+      appId: crypto.randomUUID(),
+      apiKey: 'test',
+      endpoint: 'https://api.example.test',
+      webSocketUrl,
+    });
+    try {
+      expect(sockets.map((socket) => socket.url)).toEqual(
+        webSocketUrl ? [webSocketUrl] : [],
+      );
+      if (!webSocketUrl) {
+        await sdk.log('info', 'local only');
+        expect(await sdk.readCapture(await sdk.capture())).toEqual([
+          expect.objectContaining({ message: 'local only' }),
+        ]);
+      }
+    } finally {
+      await sdk.shutdown();
+    }
+  },
+);
+
 it('requests a temporary device code for the installation through the configured URL', async () => {
   installBrowserGlobals();
   const fetchCode = jest
@@ -293,6 +350,7 @@ it('requests a temporary device code for the installation through the configured
   const sdk = await initialize({
     appId: `device-code-${crypto.randomUUID()}`,
     endpoint: 'https://api.example.test',
+    webSocketUrl: null,
     deviceCodeUrl: '/test/device-code',
     apiKey: 'test-key',
   });
@@ -1526,6 +1584,7 @@ it('records an initial wireframe and another every three seconds while the page 
   const sdk = await initialize({
     appId: `wireframe-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
     sessionReplay: true,
   });
@@ -1605,6 +1664,7 @@ it('starts and stops one replay recorder when registration expires an idle sessi
   const sdk = await initialize({
     appId: crypto.randomUUID(),
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test',
     sessionReplay: true,
     inactivityTimeoutMs: 60_000,
@@ -1629,6 +1689,7 @@ it('replaces an expired recorder before requesting its next scheduled frame', as
   const sdk = await initialize({
     appId: crypto.randomUUID(),
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test',
     sessionReplay: true,
     inactivityTimeoutMs: 2_000,
@@ -1656,6 +1717,7 @@ it('attributes a queued replay frame to the session in which it was captured', a
   const sdk = await initialize({
     appId: crypto.randomUUID(),
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test',
     sessionReplay: true,
   });
@@ -1681,6 +1743,7 @@ it('routes custom replay through REPLAY logs and restarts with a new session or 
   const sdk = await initialize({
     appId: crypto.randomUUID(),
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
     sessionReplay: 'custom',
   });

@@ -203,6 +203,7 @@ test('WF-08 generated-log identity feeds another workflow without entering uploa
   const sdk = await initialize({
     appId: `generated-chain-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
     onMetric: (name, value) => metrics.push(`${name}=${value}`),
   });
@@ -235,6 +236,7 @@ test('WF-03/WF-08 generated SPAN log matches its canonical log_type', async () =
   const sdk = await initialize({
     appId: `generated-span-type-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
     onMetric: (name, value) => metrics.push(`${name}=${value}`),
   });
@@ -292,6 +294,7 @@ test('WF-08 generated-log recursion stops at the configured depth', async () => 
   const sdk = await initialize({
     appId: `generated-depth-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
     onDiagnostic: (code) => diagnostics.push(code),
   });
@@ -323,6 +326,7 @@ test('LOG-08 rejects oversized generated messages before committing an output', 
   const sdk = await initialize({
     appId: `generated-size-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
     maxLogBytes: 600,
     onDiagnostic: (code) => diagnostics.push(code),
@@ -353,6 +357,7 @@ test('LOG-08 rejects generated logs that exceed the field limit', async () => {
   const sdk = await initialize({
     appId: `generated-fields-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
     maxFieldsPerLog: 1,
     onDiagnostic: (code) => diagnostics.push(code),
@@ -382,6 +387,7 @@ test('LOG-08 discards pending generated output when a filter expands it past the
   const sdk = await initialize({
     appId: `generated-filter-size-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
     maxLogBytes: 600,
     onDiagnostic: (code) => diagnostics.push(code),

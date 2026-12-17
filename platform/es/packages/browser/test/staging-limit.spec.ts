@@ -100,6 +100,7 @@ describe('LOG-08 bounded application-log staging', () => {
     const sdk = await initialize({
       appId: `staging-count-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       maxStagedLogs: 2,
       onDiagnostic: (code, detail) => diagnostics.push([code, detail]),
@@ -127,6 +128,7 @@ describe('LOG-08 bounded application-log staging', () => {
     const sdk = await initialize({
       appId: `staging-bytes-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       maxStagedBytes: 190,
       onDiagnostic: (code, detail) => diagnostics.push([code, detail]),
@@ -155,6 +157,7 @@ describe('ID-03/ID-04 bounded state-change staging', () => {
     const sdk = await initialize({
       appId: `state-staging-count-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       maxStagedStateChanges: 2,
       onDiagnostic: (code, detail) => diagnostics.push([code, detail]),
@@ -187,6 +190,7 @@ describe('ID-03/ID-04 bounded state-change staging', () => {
     const sdk = await initialize({
       appId: `state-staging-bytes-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       maxStagedStateBytes: 100,
       onDiagnostic: (code, detail) => diagnostics.push([code, detail]),

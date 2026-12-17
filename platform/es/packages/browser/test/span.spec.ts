@@ -61,6 +61,7 @@ describe('OUT-03 manual spans', () => {
     const sdk = await initialize({
       appId: `span-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     const parentSpanId = crypto.randomUUID();

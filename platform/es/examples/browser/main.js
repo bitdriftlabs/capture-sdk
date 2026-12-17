@@ -11,14 +11,11 @@ setup.addEventListener('submit', async (event) => {
   const values = new FormData(setup);
   const endpoint = String(values.get('endpoint'));
   try {
-    const muxUrl = new URL('/v1/mux/ws', endpoint);
-    muxUrl.protocol = muxUrl.protocol === 'https:' ? 'wss:' : 'ws:';
     const sdk = await window.BitdriftCapture.initialize({
       apiKey: String(values.get('apiKey')),
       appId: 'browser-demo',
       appVersion: '1.0.0',
       endpoint,
-      webSocketUrl: muxUrl.href,
     });
     await sdk.log('info', 'Browser example initialized', {
       page: location.pathname,

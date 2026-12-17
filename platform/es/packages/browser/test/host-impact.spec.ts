@@ -58,6 +58,7 @@ const options = () => ({
   appId: `host-impact-${crypto.randomUUID()}`,
   apiKey: 'test-key',
   endpoint: 'https://api.example',
+  webSocketUrl: null,
 });
 const row = (id: string, bytes = 300, timestampMs = 10_000): BrowserLog => ({
   id,

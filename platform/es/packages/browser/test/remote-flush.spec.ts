@@ -148,6 +148,7 @@ describe('NET-01B/BUF-04 remote buffer flush', () => {
     const options = {
       appId: `remote-flush-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       onDiagnostic: (code: string) => diagnostics.push(code),
     };

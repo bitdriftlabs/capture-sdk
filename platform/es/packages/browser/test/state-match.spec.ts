@@ -205,6 +205,7 @@ describe('ID-03/WF-04 feature-flag state predicates on incoming logs', () => {
     const sdk = await initialize({
       appId: `state-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     await sdk.configureWorkflows(
@@ -447,6 +448,7 @@ describe('WF-04 state-change transition rules', () => {
     const options = {
       appId: `state-change-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     };
     const sdk = await initialize(options);

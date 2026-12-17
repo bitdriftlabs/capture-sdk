@@ -112,6 +112,7 @@ it('WF-04A persists the on-new-session boundary across a proven reload', async (
   const options = {
     appId: `session-workflow-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
   };
   const first = await initialize(options);

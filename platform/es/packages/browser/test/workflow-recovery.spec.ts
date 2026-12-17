@@ -267,6 +267,7 @@ describe('WF-08/WF-10/LOG-04/LOG-08 browser workflow recovery', () => {
     const options = {
       appId: `recovery-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       onMetric: jest.fn(),
       onDiagnostic: jest.fn(),

@@ -424,6 +424,7 @@ describe('BUF-02/NET-03 multi-buffer workflow capture', () => {
     const sdk = await initialize({
       appId: `multi-buffer-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     await sdk.configureWorkflows(configuration, router);
@@ -623,6 +624,7 @@ describe('BUF-04 configured streaming reroute', () => {
     const sdk = await initialize({
       appId: `stream-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     await sdk.configureWorkflows(configuration, router);

@@ -91,6 +91,7 @@ describe('SESS-01/SESS-02 session API', () => {
     const sdk = await initialize({
       appId: `session-api-${crypto.randomUUID()}`,
       endpoint: 'https://api.example.test:8443',
+      webSocketUrl: null,
       apiKey: 'test-key',
       onSessionChanged: (current, previous) =>
         changes.push([current, previous]),
@@ -122,6 +123,7 @@ describe('SESS-01/SESS-02 session API', () => {
     const sdk = await initialize({
       appId: `session-api-${crypto.randomUUID()}`,
       endpoint: 'https://custom-api.example.test',
+      webSocketUrl: null,
       timelineUrl: 'https://viewer.example.test/ignored/path',
       apiKey: 'test-key',
     });
@@ -139,6 +141,7 @@ describe('SESS-04 native-style session configuration', () => {
     const options = {
       appId: `session-config-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       inactivityTimeoutMs: 1,
       onSessionChanged: jest.fn(),
@@ -193,6 +196,7 @@ describe('SESS-04 native-style session configuration', () => {
     const options = {
       appId: `session-config-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       onDiagnostic: jest.fn(),
       sessionConfiguration: { inactivityTimeoutMs: 500 },
@@ -228,6 +232,7 @@ describe('INIT-03 startup limits', () => {
     const options = {
       appId: `option-limits-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     };
     for (const [name, value] of [
@@ -264,6 +269,7 @@ test('BUF-05 retries an aborted capture transaction and commits a single durable
   const sdk = await initialize({
     appId: `capture-abort-${crypto.randomUUID()}`,
     endpoint: 'https://example.test',
+    webSocketUrl: null,
     apiKey: 'test-key',
   });
   const originalPut = IDBObjectStore.prototype.put;
@@ -301,6 +307,7 @@ describe('ID-03/ID-04 state before workflow configuration', () => {
     const options = {
       appId: `preconfig-state-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     };
     const first = await initialize(options);
@@ -381,6 +388,7 @@ describe('LOG-03 persistent fields', () => {
     const sdk = await initialize({
       appId: `persistent-fields-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     sdk.addField('scope', 'first');
@@ -425,12 +433,14 @@ describe('INIT-01/BUF-01/ID-01 browser namespace', () => {
     const first = await initialize({
       ...options,
       endpoint: 'https://api.example.test',
+      webSocketUrl: null,
     });
     await first.shutdown();
 
     const second = await initialize({
       ...options,
       endpoint: 'https://API.example.test:443/',
+      webSocketUrl: null,
     });
     try {
       expect(second.sessionId).not.toBe(first.sessionId);
@@ -451,6 +461,7 @@ describe('INIT-01/BUF-01/ID-01 browser namespace', () => {
     const sdk = await initialize({
       appId: 'legacy-install-staging',
       endpoint: 'https://api.example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
     });
     try {
@@ -477,6 +488,7 @@ describe('INIT-01/BUF-01/ID-01 browser namespace', () => {
       const options = {
         appId: `installation-${crypto.randomUUID()}`,
         endpoint: 'https://api.example.test',
+        webSocketUrl: null,
         apiKey: 'test-key',
       };
       try {
@@ -499,11 +511,13 @@ describe('INIT-01/BUF-01/ID-01 browser namespace', () => {
     const first = await initialize({
       appId: `single-connection-${crypto.randomUUID()}`,
       endpoint: 'https://api.example.test',
+      webSocketUrl: null,
       apiKey: 'first-key',
     });
     const other = {
       appId: `other-app-${crypto.randomUUID()}`,
       endpoint: 'https://other-api.example.test',
+      webSocketUrl: null,
       apiKey: 'second-key',
     };
     await expect(initialize(other)).rejects.toThrow(
@@ -518,7 +532,11 @@ describe('INIT-01/BUF-01/ID-01 browser namespace', () => {
   it('reuses a live instance and retains logs when the SDK key rotates', async () => {
     browserGlobals();
     const appId = `namespace-${crypto.randomUUID()}`;
-    const base = { appId, endpoint: 'https://api.example.test' };
+    const base = {
+      appId,
+      endpoint: 'https://api.example.test',
+      webSocketUrl: null,
+    };
     const first = await initialize({ ...base, apiKey: 'key-before-rotation' });
     expect(await initialize({ ...base, apiKey: 'key-before-rotation' })).toBe(
       first,
@@ -546,6 +564,7 @@ describe('INIT-01/BUF-01/ID-01 browser namespace', () => {
     const otherEndpoint = await initialize({
       appId,
       endpoint: 'https://other-api.example.test',
+      webSocketUrl: null,
       apiKey: 'key-after-rotation',
     });
     expect(otherEndpoint.installationId).not.toBe(first.installationId);
@@ -566,6 +585,7 @@ describe('SESS-03/SESS-05 inactivity rotation', () => {
       const sdk = await initialize({
         appId: `inactivity-${crypto.randomUUID()}`,
         endpoint: 'https://example.test',
+        webSocketUrl: null,
         apiKey: 'test-key',
         inactivityTimeoutMs: 1_000,
         onSessionChanged: (current, previous) =>
@@ -620,6 +640,7 @@ describe('SESS-03/SESS-05 inactivity rotation', () => {
     const sdk = await initialize({
       appId: `session-callback-${crypto.randomUUID()}`,
       endpoint: 'https://example.test',
+      webSocketUrl: null,
       apiKey: 'test-key',
       onSessionChanged: () => {
         throw new Error('host callback failed');
@@ -644,6 +665,7 @@ describe('SESS-03/SESS-05 inactivity rotation', () => {
       const options = {
         appId: `lifecycle-activity-${crypto.randomUUID()}`,
         endpoint: 'https://example.test',
+        webSocketUrl: null,
         apiKey: 'test-key',
         inactivityTimeoutMs: 1_000,
       };
@@ -687,6 +709,7 @@ describe('SESS-03/SESS-05 inactivity rotation', () => {
       const sdk = await initialize({
         appId: `route-activity-${crypto.randomUUID()}`,
         endpoint: 'https://example.test',
+        webSocketUrl: null,
         apiKey: 'test-key',
         inactivityTimeoutMs: 1_000,
       });
