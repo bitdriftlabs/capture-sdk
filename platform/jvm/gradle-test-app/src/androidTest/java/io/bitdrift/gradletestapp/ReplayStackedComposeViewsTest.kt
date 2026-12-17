@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.testTag
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
@@ -98,6 +99,15 @@ class ReplayStackedComposeViewsTest {
         assertThat(withoutHost.map { it.type }).contains(ReplayType.Button)
 
         assertThat(capture { Box(Modifier.fillMaxSize()) }).isEqualTo(withoutHost)
+    }
+
+    @Test
+    fun aTestTagDoesNotMakeAnEmptyToastHostOpaque() {
+        val withoutHost = capture(toastHost = null)
+
+        val withHost = capture { Box(Modifier.fillMaxSize().testTag("toasts")) }
+
+        assertThat((withHost - withoutHost.toSet()).map { it.type }).containsExactly(ReplayType.TransparentView)
     }
 
     @Test

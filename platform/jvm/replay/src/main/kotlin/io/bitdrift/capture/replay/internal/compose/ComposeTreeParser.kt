@@ -34,6 +34,19 @@ import io.bitdrift.capture.replay.internal.mappers.BackgroundOpacity
 
 private const val SHAPE_KEY = "Shape"
 
+/**
+ * Whether this version of Compose says which nodes have a background, which it does from 1.10.0.
+ * The getter is kept by name in consumer-rules.pro.
+ */
+private val reportsShapes by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    try {
+        SemanticsProperties::class.java.getMethod("getShape")
+        true
+    } catch (_: NoSuchMethodException) {
+        false
+    }
+}
+
 internal object ComposeTreeParser {
     /**
      * Appends the rects of the Compose tree hosted by [androidComposeView] onto [result], parents
@@ -183,15 +196,17 @@ internal object ComposeTreeParser {
     private fun View.isOverlayWindowRoot(): Boolean = BackgroundOpacity.paintedType(this) != ReplayType.View
 
     /**
-     * Downgrades a generic container inside an overlay window. Compose semantics carry no background
-     * information, and guessing opaque lets a full-screen container occlude the windows beneath it.
+     * Downgrades a generic container that does not paint, so that it does not hide what is under it. It
+     * can be there only for a test tag or other semantics.
+     *
+     * Before Compose 1.10.0 a container that paints cannot be told apart from one that does not. It is
+     * then assumed to paint, except in an overlay window, where it could hide every window beneath.
      */
     private fun ReplayType.occlusionAdjustedFor(
         window: ComposeWindow,
         config: SemanticsConfiguration,
     ): ReplayType =
-        if (window.isOverlay && this == ReplayType.View && !config.paintsSurface) {
-            // We only resort to deem this node transparent if we can be certain
+        if (this == ReplayType.View && !config.paintsSurface && (reportsShapes || window.isOverlay)) {
             ReplayType.TransparentView
         } else {
             this

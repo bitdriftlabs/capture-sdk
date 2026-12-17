@@ -139,7 +139,7 @@ class ComposeReplayTest {
         // y=84 due to View { id:statusBarBackground, 1440×84px } pushing things down
         assertThat(verifyReplayScreen(viewCount = 7)).contains(
             ReplayRect(
-                ReplayType.View,
+                ReplayType.TransparentView,
                 0,
                 84,
                 30,
@@ -404,7 +404,7 @@ class ComposeReplayTest {
 
         val capture = verifyReplayScreen(viewCount = 10)
         // Column
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 160))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 160))
         // AndroidView w/TextView Top (width reflects the text length
         assertThat(capture).contains(ReplayRect(ReplayType.Label, 3, 84, 33, 37))
         // AndroidView w/Button Bottom
@@ -468,7 +468,7 @@ class ComposeReplayTest {
 
         val capture = verifyReplayScreen(viewCount = 9)
         // Parent Box
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 300, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 300, 400))
         // Dialog - Child Box: should be centered. Transparent because it has no background and so
         // paints nothing; inside an overlay window a generic container is not assumed opaque.
         assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 645, 1138, 150, 200))
@@ -504,7 +504,7 @@ class ComposeReplayTest {
 
         val capture = verifyReplayScreen(viewCount = 9)
         // Parent Box
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 300, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 300, 400))
         // Dialog - Child Box: should be centered. Transparent because it has no background and so
         // paints nothing; inside an overlay window a generic container is not assumed opaque.
         assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 645, 1138, 150, 200))
@@ -531,9 +531,9 @@ class ComposeReplayTest {
 
         val capture = verifyReplayScreen(viewCount = 7)
         // Parent Box
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 400))
         // Child Box
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 400))
     }
 
     @Test
@@ -562,11 +562,11 @@ class ComposeReplayTest {
 
         val capture = verifyReplayScreen(viewCount = 8)
         // Parent Box
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 800))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 800))
         // Child Box 1
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 400))
         // Child Box 1
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 484, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 484, 200, 400))
     }
 
     @Test
@@ -610,15 +610,15 @@ class ComposeReplayTest {
 
         val capture = verifyReplayScreen(viewCount = 10)
         // Parent Box
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 1600))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 1600))
         // First Children - Box 1
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 400))
         // First Children - Box 2
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 484, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 484, 200, 400))
         // Second Children - Box 1
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 884, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 884, 200, 400))
         // Second Children - Box 2
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 1284, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 1284, 200, 400))
     }
 
     @Test
@@ -649,9 +649,9 @@ class ComposeReplayTest {
 
         val capture = verifyReplayScreen(viewCount = 8)
         // Child Box 1
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 400))
         // Child Box 2
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 484, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 484, 200, 400))
     }
 
     @Test
@@ -710,13 +710,13 @@ class ComposeReplayTest {
 
         val capture = verifyReplayScreen(viewCount = 9)
         // Parent Box
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 1200))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 1200))
         // First Children - Box 1
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 84, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 84, 200, 400))
         // First Children - Box 2
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 484, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 484, 200, 400))
         // Second Children - Box 1
-        assertThat(capture).contains(ReplayRect(ReplayType.View, 0, 884, 200, 400))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, 884, 200, 400))
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

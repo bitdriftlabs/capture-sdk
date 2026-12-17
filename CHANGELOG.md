@@ -44,6 +44,8 @@
   2D view.
 - Session replay no longer hides the screen under a `ComposeView` that draws nothing itself, such as a
   full-screen toast host above the app's content.
+- Session replay no longer treats a Compose container without a background as opaque because it has a
+  test tag or other semantics. This needs Compose 1.10 or above.
 
 ### iOS
 
