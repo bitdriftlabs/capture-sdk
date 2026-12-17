@@ -11,7 +11,7 @@ import io.bitdrift.capture.replay.SessionReplayController
 
 internal class ReplayDecorations {
     /**
-     * Prepends the frame's [bounds] to [filteredCapture] and makes every rect relative to them.
+     * Prepends the frame's [bounds] to [capture] and makes every rect relative to them.
      *
      * Views are captured in screen coordinates, but the replay player draws a canvas of the bounds'
      * size from 0,0. The two only line up by themselves when the window fills the screen.
@@ -20,12 +20,12 @@ internal class ReplayDecorations {
      */
     fun addDecorations(
         bounds: ReplayRect,
-        filteredCapture: List<ReplayRect>,
-    ): List<ReplayRect> {
+        capture: List<ReplayRect>,
+    ): MutableList<ReplayRect> {
         SessionReplayController.L.d("Display Screen size $bounds")
-        val screen = ArrayList<ReplayRect>(filteredCapture.size + 1)
+        val screen = ArrayList<ReplayRect>(capture.size + 1)
         screen.add(bounds.relativeTo(bounds))
-        filteredCapture.mapTo(screen) { it.relativeTo(bounds) }
+        capture.mapTo(screen) { it.relativeTo(bounds) }
         return screen
     }
 }

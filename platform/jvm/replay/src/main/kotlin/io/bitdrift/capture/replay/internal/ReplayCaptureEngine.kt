@@ -59,10 +59,9 @@ internal class ReplayCaptureEngine(
             }
 
         executor.execute {
-            captureFilter.filter(timedValue.value)?.let { filteredCapture ->
+            captureFilter.filter(captureDecorations.addDecorations(bounds, timedValue.value))?.let { screen ->
                 replayCaptureMetrics.parseDuration = timedValue.duration
-                replayCaptureMetrics.viewCountAfterFilter = filteredCapture.size
-                val screen = captureDecorations.addDecorations(bounds, filteredCapture)
+                replayCaptureMetrics.viewCountAfterFilter = screen.size - 1 // without the bounds
                 val encodedScreen = replayEncoder.encode(screen)
                 replayCaptureMetrics.encodingTimeMs =
                     clock.elapsedRealtime() - startTime - replayCaptureMetrics.parseDuration.inWholeMilliseconds

@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.View
+import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
 import io.bitdrift.capture.common.ErrorHandler
 import io.bitdrift.capture.common.IWindowManager
@@ -73,6 +74,32 @@ class ReplayCaptureEngineTest {
             override fun findFirstValidActivity(): Activity? = null
         }
 
+    private fun engineFor(view: View) =
+        ReplayCaptureEngine(
+            SessionReplayConfiguration(),
+            errorHandler,
+            logger,
+            MainThreadHandler(),
+            windowManagerFor(view),
+            DisplayManagers(context),
+            executor,
+        )
+
+    private fun setDisplaySize(
+        width: Int,
+        height: Int,
+    ) {
+        val display = shadowOf(ShadowDisplay.getDefaultDisplay())
+        display.setRealWidth(width)
+        display.setRealHeight(height)
+    }
+
+    private fun ReplayCaptureEngine.captureScreenNow() {
+        captureScreen(skipReplayComposeViews = true)
+        shadowOf(Looper.getMainLooper()).idle()
+        executor.runAll()
+    }
+
     // Rects are relative to the bounds, so both must describe the same moment
     @Test
     fun boundsAreReadWithTheViewsAndNotWhenTheFrameIsEncoded() {
@@ -81,29 +108,77 @@ class ReplayCaptureEngineTest {
                 background = ColorDrawable(Color.RED)
                 layout(0, 0, 100, 100)
             }
-        val engine =
-            ReplayCaptureEngine(
-                SessionReplayConfiguration(),
-                errorHandler,
-                logger,
-                MainThreadHandler(),
-                windowManagerFor(view),
-                DisplayManagers(context),
-                executor,
-            )
-        val display = shadowOf(ShadowDisplay.getDefaultDisplay())
-        display.setRealWidth(400)
-        display.setRealHeight(800)
+        val engine = engineFor(view)
+        setDisplaySize(400, 800)
 
         engine.captureScreen(skipReplayComposeViews = true)
         shadowOf(Looper.getMainLooper()).idle()
-        display.setRealWidth(800)
-        display.setRealHeight(400)
+        setDisplaySize(800, 400)
         executor.runAll()
 
         Assert.assertEquals(
             listOf(ReplayRect(ReplayType.View, 0, 0, 400, 800), ReplayRect(ReplayType.View, 0, 0, 100, 100)),
             screens.single(),
         )
+    }
+
+    // A small window pinned to the top left keeps its rects when the screen rotates
+    @Test
+    fun aFrameIsCapturedWhenOnlyTheBoundsChange() {
+        val view =
+            View(context).apply {
+                background = ColorDrawable(Color.RED)
+                layout(0, 0, 100, 100)
+            }
+        val engine = engineFor(view)
+
+        setDisplaySize(400, 800)
+        engine.captureScreenNow()
+        setDisplaySize(800, 400)
+        engine.captureScreenNow()
+        engine.captureScreenNow()
+
+        val viewRect = ReplayRect(ReplayType.View, 0, 0, 100, 100)
+        Assert.assertEquals(
+            listOf(
+                listOf(ReplayRect(ReplayType.View, 0, 0, 400, 800), viewRect),
+                listOf(ReplayRect(ReplayType.View, 0, 0, 800, 400), viewRect),
+            ),
+            screens,
+        )
+    }
+
+    // Moving a freeform window changes where its views are on the screen, but not what the frame shows
+    @Test
+    fun noFrameIsCapturedWhenTheWindowOnlyMoves() {
+        var windowX = 0
+        val window =
+            object : View(context) {
+                override fun getLocationOnScreen(outLocation: IntArray) {
+                    outLocation[0] = windowX
+                    outLocation[1] = 0
+                }
+            }.apply {
+                background = ColorDrawable(Color.RED)
+                layoutParams = WindowManager.LayoutParams(WindowManager.LayoutParams.TYPE_BASE_APPLICATION)
+                layout(0, 0, 400, 800)
+            }
+        val engine = engineFor(window)
+        setDisplaySize(400, 800)
+
+        engine.captureScreenNow()
+        windowX = 300
+        engine.captureScreenNow()
+
+        val windowRect = ReplayRect(ReplayType.View, 0, 0, 400, 800)
+        Assert.assertEquals(listOf(listOf(windowRect, windowRect)), screens)
+    }
+
+    // As when the app is in the background
+    @Test
+    fun noFrameIsCapturedWhenThereAreNoViewsToShow() {
+        engineFor(View(context)).captureScreenNow()
+
+        Assert.assertEquals(emptyList<List<ReplayRect>>(), screens)
     }
 }

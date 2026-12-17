@@ -37,6 +37,8 @@
   Android 10 and above. It left the thermal status listener registered.
 - Session replay now captures a new frame when the keyboard is shown or hidden and nothing else
   on screen changes. The keyboard is also read on the main thread, with the rest of the screen.
+- Session replay now captures a new frame when the screen changes size around a window that does not
+  fill it, such as a small dialog-style activity.
 - Session replay frames captured while the app's window is away from the screen's origin, as in
   freeform, desktop, split-screen and letterboxed windows, no longer show blank or cut off in the
   2D view.
