@@ -9,7 +9,8 @@
  * Compiles browser configuration patterns with JavaScript RegExp. Matchers and
  * saved-field extractors share a bounded cache and use Unicode pattern syntax.
  * Filter transforms use the same matching rules, while interpreting replacement
- * references in the format already delivered by the server.
+ * references in the format already delivered by the server. The SDK evaluates
+ * configured patterns in a time-limited Web Worker to keep the page responsive.
  */
 
 import {

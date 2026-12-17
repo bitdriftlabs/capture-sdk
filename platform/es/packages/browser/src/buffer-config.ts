@@ -123,13 +123,15 @@ function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
         }
         case 'messageMatch': {
           const { matchType, matchValue } = base.value;
-          if (matchType === 2) compileBrowserRegex(matchValue);
+          if (matchType === LogMatcher_BaseLogMatcher_StringMatchType.REGEX)
+            compileBrowserRegex(matchValue);
           return (log) => stringMatch(log.message, matchValue, matchType);
         }
         case 'tagMatch': {
           const { tagKey, matchType, matchValue } = base.value;
           if (!tagKey) throw new Error('empty browser buffer tag key');
-          if (matchType === 2) compileBrowserRegex(matchValue);
+          if (matchType === LogMatcher_BaseLogMatcher_StringMatchType.REGEX)
+            compileBrowserRegex(matchValue);
           return function* (log) {
             const value = matchableField(log, tagKey);
             if (value === undefined || value === null) return false;
