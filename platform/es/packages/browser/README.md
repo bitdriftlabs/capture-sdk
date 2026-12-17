@@ -6,7 +6,7 @@ The package exports one minified ESM JavaScript bundle (`dist/browser.js`) and t
 
 ## Use a script tag
 
-From `platform/es`, run `npm ci` and `npm run build -w @bitdrift/browser`. Copy `packages/browser/dist/browser.global.js` into your app's static files and serve the page over localhost or HTTPS. Load the bundle before calling `initialize()`.
+[Initialize the API submodule](#protobuf-bindings), then run `npm ci` and `npm run build -w @bitdrift/browser` from `platform/es`. Copy `packages/browser/dist/browser.global.js` into your app's static files and serve the page over localhost or HTTPS. Load the bundle before calling `initialize()`.
 
 ```html
 <script src="/browser.global.js"></script>
@@ -116,14 +116,17 @@ The browser caches accepted workflow and buffer configuration and a tab-scoped w
 
 Logs emitted before the first workflow configuration stay in local storage. When configuration arrives, the SDK evaluates only the originating tab's unprocessed logs in timestamp order, using their original timestamps. Each event's processing marker commits with its checkpoint and outputs, so a later reload resumes the remaining backlog. Logs already processed under an earlier configuration are not replayed when configuration changes.
 
-The browser protobuf source is the pinned `platform/es/api` git submodule. The checked-in bindings include both workflow and client API envelopes. To regenerate them, run these commands from the SDK repository root:
+### Protobuf bindings
+
+The browser build and tests generate TypeScript protobuf bindings from the pinned `platform/es/api` git submodule. The generated files are ignored by Git. After cloning, initialize the submodule and its dependencies from the repository root.
 
 ```sh
 git submodule update --init --recursive platform/es/api
-cd platform/es
-npm ci
-npm run generate:browser-protos
 ```
+
+From `platform/es`, run `npm ci` to install the pinned generators. Run `npm run generate:browser-protos` if you need the bindings before opening the project in your editor. Apps that install the npm package or load the script bundle already have the compiled protobuf code.
+
+### Network protocol
 
 `encodeCaptureUpload(batch, logs, bufferUuid)` builds a canonical `ApiRequest.logUpload` with the capture ID as its stable upload ID. Each encoded log keeps its original session and browser event/tab IDs. The canonical log value schema has no null variant. A field containing null is encoded as JSON text, preserving its value for upload while losing its structured wire type; Timeline currently presents nested values as JSON text rather than typed maps or arrays.
 

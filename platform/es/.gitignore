@@ -13,6 +13,10 @@ device_id
 .nx/workspace-data
 .nx
 
+# Browser protobuf bindings
+/packages/browser/src/generated/bitdrift_public/
+/packages/browser/src/generated/validate/
+
 # compiled output
 dist
 tests/browser/public/

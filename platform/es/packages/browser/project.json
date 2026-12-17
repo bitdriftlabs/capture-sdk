@@ -4,17 +4,24 @@
   "sourceRoot": "packages/browser/src",
   "projectType": "library",
   "targets": {
+    "generate-protos": {
+      "executor": "nx:run-commands",
+      "options": { "command": "npm run generate:browser-protos" }
+    },
     "build": {
       "executor": "nx:run-commands",
+      "inputs": ["production", "^production", "browserProtos"],
       "options": { "command": "npm run build -w @bitdrift/browser" },
       "outputs": ["{projectRoot}/dist"]
     },
     "test": {
       "executor": "nx:run-commands",
+      "inputs": ["default", "^production", "browserProtos"],
       "options": { "command": "npm run test -w @bitdrift/browser" }
     },
     "conformance": {
       "executor": "nx:run-commands",
+      "inputs": ["default", "^production", "browserProtos"],
       "options": { "command": "npm run test:conformance -w @bitdrift/browser" }
     },
     "consumer-smoke": {

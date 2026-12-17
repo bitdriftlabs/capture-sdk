@@ -13,7 +13,16 @@
       "!{projectRoot}/test-setup.[jt]s",
       "!{projectRoot}/**/*.cy.[jt]s?(x)"
     ],
-    "sharedGlobals": []
+    "sharedGlobals": [],
+    "browserProtos": [
+      "{workspaceRoot}/api",
+      "{workspaceRoot}/api/**/*",
+      "{workspaceRoot}/buf.gen.yaml",
+      "{workspaceRoot}/scripts/generate-browser-protos.mjs",
+      "{workspaceRoot}/scripts/normalize-browser-protos.mjs",
+      "{workspaceRoot}/package-lock.json",
+      { "runtime": "git submodule status --recursive -- api" }
+    ]
   },
   "targetDefaults": {
     "@nx/js:tsc": {

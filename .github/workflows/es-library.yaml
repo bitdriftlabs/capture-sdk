@@ -23,6 +23,7 @@ jobs:
           persist-credentials: false
           # Nx compares the PR checkout with its base commit.
           fetch-depth: 0
+          submodules: recursive
 
       - name: Setup Javascript
         uses: ./.github/actions/javascript-setup
