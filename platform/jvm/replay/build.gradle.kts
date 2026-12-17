@@ -6,6 +6,7 @@ plugins {
 
     id("dependency-license-config")
 
+    alias(libs.plugins.compose.compiler)
     alias(libs.plugins.maven.publish)
 }
 
@@ -18,6 +19,8 @@ dependencies {
     compileOnly(libs.androidx.collection.jvm)
     implementation(libs.okhttp)
 
+    // Older than 1.10.0 on purpose, see ComposeWithoutShapesTest
+    testImplementation(libs.androidx.ui)
     testImplementation(libs.mockito.core)
     testImplementation(libs.mockito.kotlin)
     testImplementation(libs.androidx.test.core)

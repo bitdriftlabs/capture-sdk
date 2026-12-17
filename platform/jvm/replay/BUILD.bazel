@@ -42,10 +42,15 @@ bitdrift_kt_android_local_test(
     associates = [
         ":lib",
     ],
+    plugins = ["//:jetpack_compose_compiler_plugin"],
     robolectric_sdks = [24],
     # Three small test classes: one shard is enough.
     shard_count = 1,
     deps = [
+        artifact("androidx.activity:activity"),
+        # Older than 1.10.0 on purpose, see ComposeWithoutShapesTest.
+        artifact("androidx.compose.runtime:runtime"),
+        artifact("androidx.compose.ui:ui"),
         artifact("junit:junit"),
         artifact("org.robolectric:robolectric"),
         artifact("androidx.test:core"),
