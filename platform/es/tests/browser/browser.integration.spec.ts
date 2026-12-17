@@ -640,7 +640,7 @@ test('SESS-06 modifier-opened internal links start an independent tab session', 
     context.waitForEvent('page'),
     page
       .getByRole('link', { name: 'Navigate in this tab' })
-      .click({ modifiers: ['Meta'] }),
+      .click({ modifiers: ['ControlOrMeta'] }),
   ]);
   const child = await status(opened);
   expect(child.tabId).not.toBe(original.tabId);

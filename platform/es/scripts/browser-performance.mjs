@@ -73,8 +73,9 @@ try {
           const { initialize, configureBenchmarkFilter } = await import(
             moduleUrl
           );
-          const usageBefore =
-            (await navigator.storage.estimate()).usage ?? null;
+          const storageUsage = async () =>
+            (await navigator.storage?.estimate?.())?.usage ?? null;
+          const usageBefore = await storageUsage();
           const heapBefore = performance.memory?.usedJSHeapSize ?? null;
           let writeTransactions = 0;
           let logPuts = 0;
@@ -156,8 +157,7 @@ try {
             const loggingMs = performance.now() - loggingAt;
             clearInterval(timer);
             delays.sort((left, right) => left - right);
-            const usageAfter =
-              (await navigator.storage.estimate()).usage ?? null;
+            const usageAfter = await storageUsage();
             const heapAfter = performance.memory?.usedJSHeapSize ?? null;
             await sdk.shutdown();
             return {
