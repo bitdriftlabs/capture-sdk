@@ -6,6 +6,7 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import { fromBinary } from '@bufbuild/protobuf';
+import { logFieldData } from './support/log-field.js';
 import { LogSchema } from '../src/generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 import type { BrowserLog, CaptureBatch } from '../src/types.js';
 import { encodeCaptureUpload } from '../src/wire.js';
@@ -96,34 +97,30 @@ describe('LOG-01/LOG-02/BUF-06 canonical capture wire encoding', () => {
       1234000n,
       1234000n,
     ]);
-    expect(
-      decoded[0].fields.find((field) => field.key === 'count')?.value?.dataType,
-    ).toEqual({ case: 'intData', value: 7n });
-    expect(
-      decoded[0].fields.find((field) => field.key === 'ratio')?.value?.dataType,
-    ).toEqual({ case: 'doubleData', value: 1.5 });
-    expect(
-      decoded[0].fields.find((field) => field.key === 'negative')?.value
-        ?.dataType,
-    ).toEqual({ case: 'sintData', value: -2n });
-    expect(
-      decoded[0].fields.find((field) => field.key === '_bd_browser_event_id')
-        ?.value?.dataType,
-    ).toEqual({ case: 'stringData', value: 'one' });
-    expect(
-      decoded[0].fields.find(
-        (field) => field.key === '_bd_browser_parent_session_id',
-      )?.value?.dataType,
-    ).toEqual({ case: 'stringData', value: 'parent-session' });
-    expect(
-      decoded[1].fields.find(
-        (field) => field.key === '_bd_browser_previous_session_id',
-      )?.value?.dataType,
-    ).toEqual({ case: 'stringData', value: 'previous-session' });
-    expect(
-      decoded[0].fields.find((field) => field.key === 'nested')?.value?.dataType
-        .case,
-    ).toBe('mapData');
+    expect(logFieldData(decoded[0], 'count')).toEqual({
+      case: 'intData',
+      value: 7n,
+    });
+    expect(logFieldData(decoded[0], 'ratio')).toEqual({
+      case: 'doubleData',
+      value: 1.5,
+    });
+    expect(logFieldData(decoded[0], 'negative')).toEqual({
+      case: 'sintData',
+      value: -2n,
+    });
+    expect(logFieldData(decoded[0], '_bd_browser_event_id')).toEqual({
+      case: 'stringData',
+      value: 'one',
+    });
+    expect(logFieldData(decoded[0], '_bd_browser_parent_session_id')).toEqual({
+      case: 'stringData',
+      value: 'parent-session',
+    });
+    expect(logFieldData(decoded[1], '_bd_browser_previous_session_id')).toEqual(
+      { case: 'stringData', value: 'previous-session' },
+    );
+    expect(logFieldData(decoded[0], 'nested')?.case).toBe('mapData');
     const retry = encodeCaptureUpload(
       batch,
       [
@@ -165,14 +162,20 @@ describe('LOG-01/LOG-02/BUF-06 canonical capture wire encoding', () => {
     const explicit = encodeCaptureUpload(
       {
         ...batch,
-        intent: { type: 'explicit', id: 'manual-capture', bufferId: 'buffer-a' },
+        intent: {
+          type: 'explicit',
+          id: 'manual-capture',
+          bufferId: 'buffer-a',
+        },
       },
       [log('one', 'session-a')],
       'buffer-uuid',
     );
     if (explicit.requestType.case !== 'logUpload')
       throw new Error('missing explicit upload');
-    expect(fromBinary(LogSchema, explicit.requestType.value.protoLogs[0]).actionIds).toEqual([]);
+    expect(
+      fromBinary(LogSchema, explicit.requestType.value.protoLogs[0]).actionIds,
+    ).toEqual([]);
   });
 
   it('encodes null-containing fields as JSON text when the protobuf has no null variant', () => {
@@ -188,15 +191,15 @@ describe('LOG-01/LOG-02/BUF-06 canonical capture wire encoding', () => {
     );
     if (request.requestType.case !== 'logUpload')
       throw new Error('missing upload');
-    const fields = fromBinary(
+    const decodedLog = fromBinary(
       LogSchema,
       request.requestType.value.protoLogs[0],
-    ).fields;
-    expect(fields.find((field) => field.key === 'empty')?.value?.dataType).toEqual({
+    );
+    expect(logFieldData(decodedLog, 'empty')).toEqual({
       case: 'stringData',
       value: 'null',
     });
-    expect(fields.find((field) => field.key === 'nested')?.value?.dataType).toEqual({
+    expect(logFieldData(decodedLog, 'nested')).toEqual({
       case: 'stringData',
       value: '{"items":["a",null,2]}',
     });

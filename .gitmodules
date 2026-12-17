@@ -1,3 +1,0 @@
-[submodule "platform/es/api"]
-	path = platform/es/api
-	url = ../api.git

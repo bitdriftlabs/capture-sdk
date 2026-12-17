@@ -481,7 +481,7 @@ test('SESS-06 copied session storage does not assign a second tab the first tab 
   await duplicate.close();
 });
 
-test('ID-03/ID-04 state written before configuration follows only proven tab continuity', async ({
+test('ID-03 feature flag written before configuration follows only proven tab continuity', async ({
   page,
   context,
 }) => {
@@ -494,7 +494,6 @@ test('ID-03/ID-04 state written before configuration follows only proven tab con
       apiKey: 'test-key',
     });
     await sdk.setFeatureFlagExposure('checkout', 'enabled');
-    await sdk.setApplicationState('cart_count', 3);
     return { tabId: sdk.tabId, sessionId: sdk.sessionId };
   });
   const copiedStorage = await page.evaluate(() =>
@@ -545,19 +544,16 @@ test('ID-03/ID-04 state written before configuration follows only proven tab con
     return {
       tabId: sdk.tabId,
       checkout: sdk.workflows.getState(1, 'checkout'),
-      cartCount: sdk.workflows.getState(2, 'cart_count'),
       metricName: metric?.name,
     };
   });
   if (hasNavigationHistory) {
     expect(reloaded.tabId).toBe(first.tabId);
     expect(reloaded.checkout).toBe('enabled');
-    expect(reloaded.cartCount).toBe('3');
     expect(reloaded.metricName).toBe('recovered-state');
   } else {
     expect(reloaded.tabId).not.toBe(first.tabId);
     expect(reloaded.checkout).toBeUndefined();
-    expect(reloaded.cartCount).toBeUndefined();
     expect(reloaded.metricName).toBeUndefined();
   }
 

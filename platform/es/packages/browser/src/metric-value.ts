@@ -8,7 +8,7 @@
 /**
  * Resolves the values and tags for workflow counter and histogram actions.
  * Handles duplicate effects, numeric extraction, and group-by expansion from
- * logs and application state, including regex filters for multi-tag groups.
+ * logs and feature flags, including regex filters for multi-tag groups.
  */
 
 import { matchableField, type BrowserLog } from './types.js';

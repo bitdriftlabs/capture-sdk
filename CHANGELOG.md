@@ -19,6 +19,8 @@
 
 **Changed**
 
+- Web preview: Remove `setApplicationState` and `clearApplicationState` to align with the shared API.
+  Feature flag exposures and persistent log fields remain supported.
 - Web preview: Derive the MUX WebSocket URL from the API endpoint. Set `webSocketUrl` to `null` for local-only logging.
 - Web preview: Report the Web platform and connect with origin-bound Web SDK keys.
 - Web preview: Apply runtime controls to registered replay recorders and prefer recent single-record

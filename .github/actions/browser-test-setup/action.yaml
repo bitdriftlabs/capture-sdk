@@ -21,6 +21,20 @@ runs:
         ./flatc --version
         printf '%s\n' "$tool_dir" >> "$GITHUB_PATH"
 
+    - name: Read the browser API revision
+      id: browser-api
+      working-directory: platform/es
+      shell: bash
+      run: |
+        revision="$(node scripts/generate-browser-bindings.mjs --print-api-revision)"
+        echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+    - name: Cache browser API schemas
+      uses: actions/cache@v4
+      with:
+        path: platform/es/cache/browser-api/${{ steps.browser-api.outputs.revision }}
+        key: browser-api-${{ steps.browser-api.outputs.revision }}
+
     - name: Cache native browser workflow fixtures
       id: browser-workflow-fixtures
       uses: actions/cache@v4

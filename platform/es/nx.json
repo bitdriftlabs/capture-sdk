@@ -15,13 +15,11 @@
     ],
     "sharedGlobals": [],
     "browserBindings": [
-      "{workspaceRoot}/api",
-      "{workspaceRoot}/api/**/*",
       "{workspaceRoot}/buf.gen.yaml",
       "{workspaceRoot}/scripts/generate-browser-bindings.mjs",
       "{workspaceRoot}/scripts/normalize-browser-protos.mjs",
       "{workspaceRoot}/package-lock.json",
-      { "runtime": "git submodule status --recursive -- api" }
+      { "runtime": "node scripts/generate-browser-bindings.mjs --print-api-revision" }
     ]
   },
   "targetDefaults": {

@@ -28,6 +28,7 @@ import type {
 import type { WorkflowSnapshot } from './workflow.js';
 import { fromBinary } from '@bufbuild/protobuf';
 import { BufferConfigListSchema } from './generated/bitdrift_public/protobuf/config/v1/config_pb.js';
+import { isStateKey } from './server-state.js';
 import { LogType } from './generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -262,7 +263,7 @@ function boundedTabState(value: unknown): Array<[string, string]> {
         !Array.isArray(entry) ||
         entry.length !== 2 ||
         typeof entry[0] !== 'string' ||
-        !/^[123]:.+$/.test(entry[0]) ||
+        !isStateKey(entry[0]) ||
         entry[0].length > 512 ||
         typeof entry[1] !== 'string' ||
         entry[1].length > 16_384,

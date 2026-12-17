@@ -987,44 +987,19 @@ export class BrowserCapture {
       this.options.onDiagnostic?.('invalid_feature_flag_exposure');
       return Promise.resolve();
     }
-    return this.enqueueStateChange(
-      StateScope.FEATURE_FLAG,
-      name,
-      String(variant),
-    );
+    return this.enqueueFeatureFlagChange(name, String(variant));
   }
 
   clearFeatureFlagExposure(name: string): Promise<void> {
     if (!name) return Promise.resolve();
-    return this.enqueueStateChange(StateScope.FEATURE_FLAG, name, undefined);
+    return this.enqueueFeatureFlagChange(name, undefined);
   }
 
-  setApplicationState(
-    key: string,
-    value: string | number | boolean,
-  ): Promise<void> {
-    if (
-      !key ||
-      (typeof value !== 'string' &&
-        typeof value !== 'boolean' &&
-        (typeof value !== 'number' || !Number.isFinite(value)))
-    ) {
-      this.options.onDiagnostic?.('invalid_application_state');
-      return Promise.resolve();
-    }
-    return this.enqueueStateChange(StateScope.GLOBAL_STATE, key, String(value));
-  }
-
-  clearApplicationState(key: string): Promise<void> {
-    if (!key) return Promise.resolve();
-    return this.enqueueStateChange(StateScope.GLOBAL_STATE, key, undefined);
-  }
-
-  private enqueueStateChange(
-    scope: number,
+  private enqueueFeatureFlagChange(
     key: string,
     value: string | undefined,
   ): Promise<void> {
+    const scope = StateScope.FEATURE_FLAG;
     if (this.closed) return Promise.resolve();
     this.syncNetworkAvailability();
     if (
@@ -1047,7 +1022,10 @@ export class BrowserCapture {
         JSON.stringify({ scope, key, value }),
       ).byteLength;
     } catch (error) {
-      this.options.onDiagnostic?.('invalid_application_state', String(error));
+      this.options.onDiagnostic?.(
+        'invalid_feature_flag_exposure',
+        String(error),
+      );
       return Promise.resolve();
     }
     if (

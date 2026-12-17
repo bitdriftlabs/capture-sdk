@@ -213,6 +213,13 @@ function encodeMetricSnapshot(output: MetricOutput) {
   });
 }
 
+function logField(key: string, value: Data) {
+  return create(Log_FieldSchema, {
+    key,
+    valueType: { case: 'value', value },
+  });
+}
+
 function encodeLog(
   log: BrowserLog,
   routing: { actionIds?: string[]; streamIds?: string[] },
@@ -238,33 +245,24 @@ function encodeLog(
       streamIds: routing.streamIds,
       fields: [
         ...Object.entries(log.fields).map(([key, value]) =>
-          create(Log_FieldSchema, {
-            key,
-            value: logFieldData(log, key, value),
-          }),
+          logField(key, logFieldData(log, key, value)),
         ),
-        create(Log_FieldSchema, {
-          key: '_bd_browser_event_id',
-          value: data(log.id),
-        }),
-        create(Log_FieldSchema, {
-          key: '_bd_browser_tab_id',
-          value: data(log.tabId),
-        }),
+        logField('_bd_browser_event_id', data(log.id)),
+        logField('_bd_browser_tab_id', data(log.tabId)),
         ...(log.parentSessionId
           ? [
-              create(Log_FieldSchema, {
-                key: '_bd_browser_parent_session_id',
-                value: data(log.parentSessionId),
-              }),
+              logField(
+                '_bd_browser_parent_session_id',
+                data(log.parentSessionId),
+              ),
             ]
           : []),
         ...(log.previousSessionId
           ? [
-              create(Log_FieldSchema, {
-                key: '_bd_browser_previous_session_id',
-                value: data(log.previousSessionId),
-              }),
+              logField(
+                '_bd_browser_previous_session_id',
+                data(log.previousSessionId),
+              ),
             ]
           : []),
       ],

@@ -31,7 +31,7 @@ Deferred and inapplicable rows keep the original capability checks for reference
 | [ID-01](sdk-coverage.md#id-01) | Required | Identity survives reload/restart where storage survives | [Evidence](../platform/es/tests/browser/capability-evidence.md#id-01) |
 | [ID-02](sdk-coverage.md#id-02) | Required | Change reflected in handshake/query scope | [Evidence](../platform/es/tests/browser/capability-evidence.md#id-02) |
 | [ID-03](sdk-coverage.md#id-03) | Required | Workflow can match exposure | [Evidence](../platform/es/tests/browser/capability-evidence.md#id-03) |
-| [ID-04](sdk-coverage.md#id-04) | Required | State transition workflow fires once | [Evidence](../platform/es/tests/browser/capability-evidence.md#id-04) |
+| [ID-04](sdk-coverage.md#id-04) | Deferred | A change to application state triggers one workflow transition | [Evidence](../platform/es/tests/browser/capability-evidence.md#id-04) |
 | [ID-05](sdk-coverage.md#id-05) | Required | A server update changes a later log match, persists across proven reload, and clear removes it | [Evidence](../platform/es/tests/browser/capability-evidence.md#id-05) |
 | [SESS-01](sdk-coverage.md#sess-01) | Required | URL resolves to the matching session | [Evidence](../platform/es/tests/browser/capability-evidence.md#sess-01) |
 | [SESS-02](sdk-coverage.md#sess-02) | Required | Subsequent logs use new ID | [Evidence](../platform/es/tests/browser/capability-evidence.md#sess-02) |
@@ -50,7 +50,7 @@ Deferred and inapplicable rows keep the original capability checks for reference
 | [WF-01](sdk-coverage.md#wf-01) | Required | Config activates once, processes retained same-tab backlog, and survives reconnect | [Evidence](../platform/es/tests/browser/capability-evidence.md#wf-01) |
 | [WF-02](sdk-coverage.md#wf-02) | Required | Rust/TS fixtures agree | [Evidence](../platform/es/tests/browser/capability-evidence.md#wf-02) |
 | [WF-03](sdk-coverage.md#wf-03) | Required | Platform-specific regex syntax and actions agree with their engine | [Evidence](../platform/es/tests/browser/capability-evidence.md#wf-03) |
-| [WF-04](sdk-coverage.md#wf-04) | Required | Previous/new state evaluated correctly | [Evidence](../platform/es/tests/browser/capability-evidence.md#wf-04) |
+| [WF-04](sdk-coverage.md#wf-04) | Required | Feature flag transitions evaluate previous and new values correctly | [Evidence](../platform/es/tests/browser/capability-evidence.md#wf-04) |
 | [WF-04A](sdk-coverage.md#wf-04a) | Required | Session transition occurs once and first-log fields/timestamp are available to actions and extractions | [Evidence](../platform/es/tests/browser/capability-evidence.md#wf-04a) |
 | [WF-05](sdk-coverage.md#wf-05) | Required | Run counts and paths agree with Rust | [Evidence](../platform/es/tests/browser/capability-evidence.md#wf-05) |
 | [WF-05A](sdk-coverage.md#wf-05a) | Required | Each transition fires only at its configured match count, including after recovery | [Evidence](../platform/es/tests/browser/capability-evidence.md#wf-05a) |

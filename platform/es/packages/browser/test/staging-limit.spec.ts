@@ -150,7 +150,7 @@ describe('LOG-08 bounded application-log staging', () => {
   });
 });
 
-describe('ID-03/ID-04 bounded state-change staging', () => {
+describe('ID-03 bounded state-change staging', () => {
   it('drops excess changes while persistence is stalled without reordering accepted changes', async () => {
     browserGlobals();
     const diagnostics: Array<[string, string | undefined]> = [];
@@ -165,16 +165,16 @@ describe('ID-03/ID-04 bounded state-change staging', () => {
     const stalled = stallTabState(
       (sdk as unknown as { store: LogStore }).store,
     );
-    const first = sdk.setApplicationState('mode', 'initial');
+    const first = sdk.setFeatureFlagExposure('mode', 'initial');
     await stalled.entered;
-    const second = sdk.setApplicationState('mode', 'final');
+    const second = sdk.setFeatureFlagExposure('mode', 'final');
     await expect(
       sdk.setFeatureFlagExposure('dropped', true),
     ).resolves.toBeUndefined();
     expect(diagnostics).toContainEqual(['state_staging_limit', 'count']);
     stalled.release();
     await Promise.all([first, second]);
-    expect(sdk.workflows.getState(StateScope.GLOBAL_STATE, 'mode')).toBe(
+    expect(sdk.workflows.getState(StateScope.FEATURE_FLAG, 'mode')).toBe(
       'final',
     );
     expect(
@@ -198,16 +198,16 @@ describe('ID-03/ID-04 bounded state-change staging', () => {
     const stalled = stallTabState(
       (sdk as unknown as { store: LogStore }).store,
     );
-    const first = sdk.setApplicationState('mode', 'a'.repeat(40));
+    const first = sdk.setFeatureFlagExposure('mode', 'a'.repeat(40));
     await stalled.entered;
     await expect(
-      sdk.setApplicationState('mode', 'b'.repeat(40)),
+      sdk.setFeatureFlagExposure('mode', 'b'.repeat(40)),
     ).resolves.toBeUndefined();
     expect(diagnostics).toContainEqual(['state_staging_limit', 'bytes']);
     stalled.release();
     await first;
-    await sdk.setApplicationState('mode', 'c'.repeat(40));
-    expect(sdk.workflows.getState(StateScope.GLOBAL_STATE, 'mode')).toBe(
+    await sdk.setFeatureFlagExposure('mode', 'c'.repeat(40));
+    expect(sdk.workflows.getState(StateScope.FEATURE_FLAG, 'mode')).toBe(
       'c'.repeat(40),
     );
     await sdk.shutdown();

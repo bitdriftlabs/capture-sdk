@@ -1317,8 +1317,12 @@ sockets.on('connection', (socket) => {
             fields: log.fields.map((field) => field.key),
             stringFields: Object.fromEntries(
               log.fields
-                .filter((field) => field.value?.dataType.case === 'stringData')
-                .map((field) => [field.key, field.value.dataType.value]),
+                .filter(
+                  (field) =>
+                    field.valueType.case === 'value' &&
+                    field.valueType.value.dataType.case === 'stringData',
+                )
+                .map((field) => [field.key, field.valueType.value.dataType.value]),
             ),
           });
         }

@@ -32,6 +32,7 @@ import {
   BdTailStreamSchema,
   type BdTailStream,
 } from '../src/generated/bitdrift_public/protobuf/bdtail/v1/bdtail_config_pb.js';
+import { logFieldData } from './support/log-field.js';
 import {
   LogSchema,
   LogType,
@@ -1052,10 +1053,10 @@ describe('WF-01/BUF-05/NET-04/ID-02/ID-03/LOG-05 SDK transport integration', () 
     const uploadedFields = uploadedLog.fields.map((field) => field.key);
     expect(uploadedFields).not.toContain('secret');
     expect(uploadedFields).not.toContain('internal');
-    expect(
-      uploadedLog.fields.find((field) => field.key === 'public')?.value
-        ?.dataType,
-    ).toEqual({ case: 'stringData', value: '<removed> visible' });
+    expect(logFieldData(uploadedLog, 'public')).toEqual({
+      case: 'stringData',
+      value: '<removed> visible',
+    });
     expect((await sdk.claimCapture())?.id).toBeUndefined();
     socket.receive(
       create(Api.ApiResponseSchema, {
@@ -1603,8 +1604,7 @@ it('records an initial wireframe and another every three seconds while the page 
     if (request.case !== 'logUpload') throw new Error('missing replay log');
     const log = fromBinary(LogSchema, request.value.protoLogs[0]);
     expect(log.logType).toBe(LogType.REPLAY);
-    const binary = log.fields.find(({ key }) => key === 'screen')?.value
-      ?.dataType;
+    const binary = logFieldData(log, 'screen');
     if (binary?.case !== 'binaryData')
       throw new Error('missing wireframe binary');
     expect([...binary.value.payload]).toEqual([
@@ -1787,7 +1787,7 @@ it('routes custom replay through REPLAY logs and restarts with a new session or 
     if (request.case !== 'logUpload') throw new Error('missing replay log');
     const log = fromBinary(LogSchema, request.value.protoLogs[0]);
     expect(log.logType).toBe(LogType.REPLAY);
-    expect(log.fields.find((f) => f.key === 'rrweb')?.value?.dataType).toEqual({
+    expect(logFieldData(log, 'rrweb')).toEqual({
       case: 'stringData',
       value: 'W10=',
     });

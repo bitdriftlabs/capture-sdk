@@ -107,23 +107,26 @@ describe('BUF-06 shared historical capture', () => {
   });
 });
 
-describe('ID-03/ID-04 tab-scoped state persistence', () => {
+describe('ID-03 tab-scoped state persistence', () => {
   it('recovers a bounded snapshot only for its tab across database reopen', async () => {
     const namespace = `tab-state-${crypto.randomUUID()}`;
     const first = await IndexedDbLogStore.open(namespace, 1000, 1000);
     await first.saveTabState('tab-a', [
       ['1:checkout', 'enabled'],
-      ['2:cart_count', '3'],
+      ['1:layout', 'compact'],
     ]);
     await expect(
       first.saveTabState('tab-a', [['1:checkout', 'x'.repeat(65_536)]]),
+    ).rejects.toThrow('invalid or oversized browser tab state');
+    await expect(
+      first.saveTabState('tab-a', [['2:removed', 'value']]),
     ).rejects.toThrow('invalid or oversized browser tab state');
     first.close();
 
     const recovered = await IndexedDbLogStore.open(namespace, 1000, 1000);
     expect(await recovered.loadTabState('tab-a')).toEqual([
       ['1:checkout', 'enabled'],
-      ['2:cart_count', '3'],
+      ['1:layout', 'compact'],
     ]);
     expect(await recovered.loadTabState('tab-b')).toBeUndefined();
     recovered.close();

@@ -23,7 +23,6 @@ jobs:
           persist-credentials: false
           # Nx compares the PR checkout with its base commit.
           fetch-depth: 0
-          submodules: recursive
 
       - name: Setup Javascript
         uses: ./.github/actions/javascript-setup
@@ -32,7 +31,14 @@ jobs:
         uses: ./.github/actions/browser-test-setup
 
       - name: Test
-        run: npm run test
+        run: |
+          # MODULE.bazel is outside the Nx workspace, so affected alone misses pin changes.
+          if git diff --quiet "$NX_BASE" "$NX_HEAD" -- ../../MODULE.bazel; then
+            npm run test
+          else
+            npm run test -- --exclude=@bitdrift/browser
+            npm run test -w @bitdrift/browser
+          fi
 
   lint:
     name: ES lint

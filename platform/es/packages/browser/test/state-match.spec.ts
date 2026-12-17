@@ -20,6 +20,9 @@ import { StateValueMatchSchema } from '../src/generated/bitdrift_public/protobuf
 import { SaveFieldSchema } from '../src/generated/bitdrift_public/protobuf/workflow/v1/save_field_pb.js';
 import type { BrowserLog } from '../src/types.js';
 
+// Reserved wire value, intentionally absent from the generated enum.
+const removedScope = 2 as StateScope;
+
 function configuration(
   scope: StateScope,
   key: string,
@@ -145,21 +148,62 @@ describe('ID-03/WF-04 feature-flag state predicates on incoming logs', () => {
     const engine = new WorkflowEngine();
     engine.configure(
       compileWorkflows(
-        configuration(StateScope.GLOBAL_STATE, 'count', predicate),
+        configuration(StateScope.FEATURE_FLAG, 'count', predicate),
       ),
     );
-    engine.setState(StateScope.GLOBAL_STATE, 'count', '13.9');
+    engine.setState(StateScope.FEATURE_FLAG, 'count', '13.9');
     expect(engine.process(event)).toEqual([]);
-    engine.setState(StateScope.GLOBAL_STATE, 'count', '2147483648');
+    engine.setState(StateScope.FEATURE_FLAG, 'count', '2147483648');
     expect(engine.process({ ...event, id: 'overflow' })).toEqual([]);
-    engine.setState(StateScope.GLOBAL_STATE, 'count', '13');
+    engine.setState(StateScope.FEATURE_FLAG, 'count', '13');
     expect(engine.process({ ...event, id: 'matched' })).toHaveLength(1);
   });
 
-  it('rejects unspecified state scope', () => {
-    expect(() =>
-      compileWorkflows(configuration(StateScope.UNSPECIFIED, 'internal')),
-    ).toThrow('invalid state scope or key');
+  it.each([StateScope.UNSPECIFIED, removedScope])(
+    'rejects unsupported state scope %i',
+    (scope) => {
+      expect(() => compileWorkflows(configuration(scope, 'internal'))).toThrow(
+        'invalid state scope or key',
+      );
+    },
+  );
+
+  it('rejects the removed scope in workflow checkpoints and direct updates', () => {
+    const engine = new WorkflowEngine();
+    const checkpoint = engine.snapshot();
+    checkpoint.state = [[`${removedScope}:checkout`, 'enabled']];
+    expect(engine.restore(checkpoint)).toBe(false);
+    expect(() => engine.setState(removedScope, 'checkout', 'enabled')).toThrow(
+      'unsupported state scope',
+    );
+  });
+
+  it('only extracts metric tags and multi-tags from feature flags', () => {
+    const config = configuration(StateScope.FEATURE_FLAG, 'checkout');
+    const metric =
+      config.workflows[0].states[0].transitions[0].actions[0].actionType;
+    if (metric.case !== 'actionEmitMetric') throw new Error('invalid fixture');
+    const state = create(W.Workflow_StateExtractedSchema, {
+      scope: StateScope.FEATURE_FLAG,
+      key: 'checkout',
+    });
+    metric.value.tags.push(
+      create(W.Workflow_Action_TagSchema, {
+        name: 'variant',
+        tagType: { case: 'stateExtracted', value: state },
+      }),
+    );
+    metric.value.multiTag = create(W.MultiTagSchema, {
+      scope: StateScope.FEATURE_FLAG,
+      keyTagName: 'flag',
+      valueTagName: 'value',
+    });
+    expect(() => compileWorkflows(config)).not.toThrow();
+    state.scope = removedScope;
+    expect(() => compileWorkflows(config)).toThrow('metric state tag scope');
+    state.scope = StateScope.FEATURE_FLAG;
+    metric.value.multiTag.scope = removedScope;
+    expect(() => compileWorkflows(config)).toThrow('metric multi-tag scope');
   });
 
   it('connects the public exposure API to a durable workflow counter', async () => {
@@ -232,29 +276,8 @@ describe('ID-03/WF-04 feature-flag state predicates on incoming logs', () => {
       name: 'exposed',
       value: 1,
     });
-    await sdk.configureWorkflows(
-      configuration(
-        StateScope.GLOBAL_STATE,
-        'count',
-        create(StateValueMatchSchema, {
-          valueMatch: {
-            case: 'intValueMatch',
-            value: create(V.IntValueMatchSchema, {
-              operator: V.Operator.EQUALS,
-              intValueMatchType: { case: 'matchValue', value: 13 },
-            }),
-          },
-        }),
-      ),
-    );
-    sdk.setApplicationState('count', 13);
-    await sdk.log('info', 'global state matches');
-    expect(await sdk.claimMetric()).toMatchObject({
-      name: 'exposed',
-      value: 1,
-    });
-    sdk.clearApplicationState('count');
-    await sdk.log('info', 'global state cleared');
+    await sdk.clearFeatureFlagExposure('checkout');
+    await sdk.log('info', 'exposure cleared');
     expect(await sdk.claimMetric()).toBeUndefined();
     await sdk.shutdown();
   });
@@ -307,15 +330,10 @@ describe('WF-04 state-change transition rules', () => {
       ),
     ).toEqual([]);
     expect(
-      engine.processStateChange(
-        StateScope.GLOBAL_STATE,
-        'checkout',
-        'enabled',
-        {
-          ...event,
-          id: 'wrong-scope',
-        },
-      ),
+      engine.processStateChange(StateScope.SYSTEM, 'checkout', 'enabled', {
+        ...event,
+        id: 'wrong-scope',
+      }),
     ).toEqual([]);
     expect(
       engine
@@ -392,6 +410,15 @@ describe('WF-04 state-change transition rules', () => {
     );
     expect(effects).toHaveLength(1);
     expect(effects[0].savedFields).toEqual({ 'saved-region': 'us' });
+  });
+
+  it('rejects state-change rules for the removed scope', () => {
+    const config = stateChangeConfiguration();
+    const rule = config.workflows[0].states[0].transitions[0].rule?.ruleType;
+    if (rule?.case !== 'ruleStateChangeMatch')
+      throw new Error('invalid fixture');
+    rule.value.scope = removedScope;
+    expect(() => compileWorkflows(config)).toThrow('state-change scope');
   });
 
   it('rejects a missing required new-state matcher', () => {

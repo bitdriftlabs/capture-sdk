@@ -15,6 +15,7 @@ import { fromBinary, toBinary } from '@bufbuild/protobuf';
 import { LogType } from './generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 import type { LogMatcher } from './generated/bitdrift_public/protobuf/matcher/v1/log_matcher_pb.js';
 import type { StateValueMatch } from './generated/bitdrift_public/protobuf/state/v1/matcher_pb.js';
+import { isSupportedStateScope } from './server-state.js';
 import { StateScope } from './generated/bitdrift_public/protobuf/state/v1/scope_pb.js';
 import {
   WorkflowsConfigurationSchema,
@@ -162,12 +163,7 @@ export function compileLogMatcher(value: LogMatcher): Matcher {
       if (base.case === 'sampledMatch')
         return { type: 'sampled', rate: base.value.sampleRate };
       if (base.case === 'stateMatch') {
-        if (
-          !base.value.stateKey ||
-          (base.value.scope !== StateScope.FEATURE_FLAG &&
-            base.value.scope !== StateScope.GLOBAL_STATE &&
-            base.value.scope !== StateScope.SYSTEM)
-        )
+        if (!base.value.stateKey || !isSupportedStateScope(base.value.scope))
           return unsupported('invalid state scope or key');
         return {
           type: 'state',
@@ -371,11 +367,7 @@ function compileTags(tags: Workflow_Action_Tag[]): {
         });
     } else if (tag.tagType.case === 'stateExtracted') {
       const state = tag.tagType.value;
-      if (
-        !state.key ||
-        (state.scope !== StateScope.FEATURE_FLAG &&
-          state.scope !== StateScope.GLOBAL_STATE)
-      )
+      if (!state.key || state.scope !== StateScope.FEATURE_FLAG)
         return unsupported('metric state tag scope or key');
       dynamicTags.push({
         name: tag.name,
@@ -433,8 +425,7 @@ function action(value: Workflow_Action): WorkflowAction {
     const multiTag = metric.multiTag;
     if (multiTag) {
       if (
-        (multiTag.scope !== StateScope.FEATURE_FLAG &&
-          multiTag.scope !== StateScope.GLOBAL_STATE) ||
+        multiTag.scope !== StateScope.FEATURE_FLAG ||
         !multiTag.keyTagName ||
         !multiTag.valueTagName
       )
@@ -670,8 +661,7 @@ function workflow(value: Workflow): WorkflowDefinition {
             if (
               !rule.key ||
               !rule.newValue ||
-              (rule.scope !== StateScope.FEATURE_FLAG &&
-                rule.scope !== StateScope.GLOBAL_STATE)
+              rule.scope !== StateScope.FEATURE_FLAG
             )
               return unsupported('state-change scope, key, or new value');
             return {

@@ -8,6 +8,7 @@
 import 'fake-indexeddb/auto';
 import { fromBinary } from '@bufbuild/protobuf';
 import { initialize } from '../src/index.js';
+import { logFieldData } from './support/log-field.js';
 import { LogSchema } from '../src/generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 import { encodeCaptureUpload } from '../src/wire.js';
 import { StateScope } from '../src/generated/bitdrift_public/protobuf/state/v1/scope_pb.js';
@@ -301,7 +302,7 @@ test('BUF-05 retries an aborted capture transaction and commits a single durable
   }
 });
 
-describe('ID-03/ID-04 state before workflow configuration', () => {
+describe('ID-03 feature flags before workflow configuration', () => {
   it('restores state on proven reload but isolates a new tab with copied session storage', async () => {
     const browser = browserGlobals();
     const options = {
@@ -312,7 +313,7 @@ describe('ID-03/ID-04 state before workflow configuration', () => {
     };
     const first = await initialize(options);
     await first.setFeatureFlagExposure('checkout', 'enabled');
-    await first.setApplicationState('cart_count', 3);
+    await first.setFeatureFlagExposure('layout', 'compact');
     const originalTabId = first.tabId;
     browser.emitWindow('pagehide');
     await first.shutdown();
@@ -322,9 +323,9 @@ describe('ID-03/ID-04 state before workflow configuration', () => {
     expect(
       restored.workflows.getState(StateScope.FEATURE_FLAG, 'checkout'),
     ).toBe('enabled');
-    expect(
-      restored.workflows.getState(StateScope.GLOBAL_STATE, 'cart_count'),
-    ).toBe('3');
+    expect(restored.workflows.getState(StateScope.FEATURE_FLAG, 'layout')).toBe(
+      'compact',
+    );
     restored.configurePreviewWorkflows([
       {
         id: 'restored-state-match',
@@ -363,9 +364,9 @@ describe('ID-03/ID-04 state before workflow configuration', () => {
     expect(
       cleared.workflows.getState(StateScope.FEATURE_FLAG, 'checkout'),
     ).toBeUndefined();
-    expect(
-      cleared.workflows.getState(StateScope.GLOBAL_STATE, 'cart_count'),
-    ).toBe('3');
+    expect(cleared.workflows.getState(StateScope.FEATURE_FLAG, 'layout')).toBe(
+      'compact',
+    );
     browser.emitWindow('pagehide');
     await cleared.shutdown();
 
@@ -373,10 +374,7 @@ describe('ID-03/ID-04 state before workflow configuration', () => {
     const copiedStorageTab = await initialize(options);
     expect(copiedStorageTab.tabId).not.toBe(originalTabId);
     expect(
-      copiedStorageTab.workflows.getState(
-        StateScope.GLOBAL_STATE,
-        'cart_count',
-      ),
+      copiedStorageTab.workflows.getState(StateScope.FEATURE_FLAG, 'layout'),
     ).toBeUndefined();
     await copiedStorageTab.shutdown();
   });
@@ -408,11 +406,8 @@ describe('LOG-03 persistent fields', () => {
     const upload = encodeCaptureUpload(batch, logs, 'test-buffer');
     if (upload.requestType.case !== 'logUpload')
       throw new Error('missing log upload');
-    const encodedValues = upload.requestType.value.protoLogs.map(
-      (bytes) =>
-        fromBinary(LogSchema, bytes).fields.find(
-          (field) => field.key === 'scope',
-        )?.value?.dataType,
+    const encodedValues = upload.requestType.value.protoLogs.map((bytes) =>
+      logFieldData(fromBinary(LogSchema, bytes), 'scope'),
     );
     expect(encodedValues).toEqual([
       { case: 'stringData', value: 'first' },

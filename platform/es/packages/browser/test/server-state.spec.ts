@@ -74,7 +74,7 @@ describe('ID-03/WF-04 server-pushed state', () => {
       updateType: {
         case: 'clearClientState',
         value: create(ClientStateUpdate_ClearClientStateSchema, {
-          scope: StateScope.CUSTOM_FIELDS,
+          scope: 2 as StateScope, // Reserved by the shared API.
           stateKey: 'private',
         }),
       },
@@ -86,7 +86,7 @@ describe('ID-03/WF-04 server-pushed state', () => {
       updateType: {
         case: 'setClientState',
         value: create(ClientStateUpdate_SetClientStateSchema, {
-          scope: StateScope.GLOBAL_STATE,
+          scope: StateScope.FEATURE_FLAG,
           stateKey: 'compound',
           stateValue: create(StateValueSchema, {
             valueType: {

@@ -16,9 +16,23 @@ import { StateScope } from './generated/bitdrift_public/protobuf/state/v1/scope_
 import type { StateValue } from './generated/bitdrift_public/protobuf/state/v1/state_payload_pb.js';
 
 export interface ServerStateChange {
-  scope: number;
+  scope: StateScope;
   key: string;
   value: string | undefined;
+}
+
+const supportedScopes = [StateScope.FEATURE_FLAG, StateScope.SYSTEM];
+
+export function isSupportedStateScope(scope: number): boolean {
+  return supportedScopes.includes(scope);
+}
+
+// Tab state and workflow checkpoints both use "scope:key" identifiers.
+export function isStateKey(id: string): boolean {
+  return supportedScopes.some((scope) => {
+    const prefix = `${scope}:`;
+    return id.startsWith(prefix) && id.length > prefix.length;
+  });
 }
 
 function scalarValue(value: StateValue | undefined): string {
@@ -59,13 +73,7 @@ export function parseServerStateUpdates(
     if (entry.case !== 'setClientState' && entry.case !== 'clearClientState')
       throw new Error('server state update type missing');
     const { scope, stateKey } = entry.value;
-    if (
-      !stateKey ||
-      stateKey.length > 256 ||
-      (scope !== StateScope.FEATURE_FLAG &&
-        scope !== StateScope.GLOBAL_STATE &&
-        scope !== StateScope.SYSTEM)
-    )
+    if (!stateKey || stateKey.length > 256 || !isSupportedStateScope(scope))
       throw new Error('unsupported server state scope or key');
     return {
       scope,

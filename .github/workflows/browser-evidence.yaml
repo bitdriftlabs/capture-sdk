@@ -6,7 +6,7 @@ on:
       - 'platform/es/tests/browser/**'
       - 'platform/es/examples/browser/**'
       - 'platform/es/scripts/**'
-      - 'platform/es/api'
+      - 'MODULE.bazel'
       - 'platform/es/buf.gen.yaml'
       - 'platform/es/nx.json'
       - 'platform/es/package*.json'
@@ -38,7 +38,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-          submodules: recursive
 
       - name: Prepare evidence directory
         run: |

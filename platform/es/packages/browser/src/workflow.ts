@@ -12,6 +12,7 @@
  * persist and execute.
  */
 
+import { isStateKey, isSupportedStateScope } from './server-state.js';
 import { LogType } from './generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 import {
   LOG_LEVEL_VALUES,
@@ -533,6 +534,8 @@ export class WorkflowEngine {
   ) {}
 
   setState(scope: number, key: string, value: string | undefined): void {
+    if (!isSupportedStateScope(scope))
+      throw new Error('unsupported state scope');
     const id = `${scope}:${key}`;
     if (value === undefined) this.state.delete(id);
     else this.state.set(id, value);
@@ -616,7 +619,8 @@ export class WorkflowEngine {
             (entry) =>
               !Array.isArray(entry) ||
               entry.length !== 2 ||
-              entry.some((value) => typeof value !== 'string'),
+              entry.some((value) => typeof value !== 'string') ||
+              !isStateKey(entry[0]),
           ))) ||
       (snapshot.commandCooldowns !== undefined &&
         (!Array.isArray(snapshot.commandCooldowns) ||
