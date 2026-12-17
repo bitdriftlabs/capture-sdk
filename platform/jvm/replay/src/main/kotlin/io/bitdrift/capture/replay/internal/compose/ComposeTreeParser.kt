@@ -32,8 +32,6 @@ import io.bitdrift.capture.replay.compose.CaptureModifier
 import io.bitdrift.capture.replay.internal.ReplayRect
 import io.bitdrift.capture.replay.internal.mappers.BackgroundOpacity
 
-private const val SHAPE_KEY = "Shape"
-
 internal object ComposeTreeParser {
     /**
      * Appends the rects of the Compose tree hosted by [androidComposeView] onto [result], parents
@@ -59,7 +57,7 @@ internal object ComposeTreeParser {
         SessionReplayController.L.d(
             "Found Compose SemanticsNode root. Parsing Compose tree. Window offset: (${windowOffset[0]}, ${windowOffset[1]})",
         )
-        rootNode.visit(
+        val window =
             ComposeWindow(
                 offsetX = windowOffset[0],
                 offsetY = windowOffset[1],
@@ -68,8 +66,10 @@ internal object ComposeTreeParser {
                 replayCaptureMetrics = replayCaptureMetrics,
                 result = result,
                 visitInteropView = visitInteropView,
-            ),
-        )
+            )
+        // The root is Compose's own and never paints. Its rect would hide whatever is under the
+        // ComposeView, whose background, if any, is captured with the Android views.
+        rootNode.children.fastForEach { it.visit(window) }
     }
 
     private fun buildSemanticsIdToLayoutNodeMap(rootNode: LayoutNode): MutableIntObjectMap<LayoutNode> {
@@ -136,10 +136,16 @@ internal object ComposeTreeParser {
         }
 
         window.replayCaptureMetrics.composeViewCount += 1
+        val type =
+            if (semanticType == ReplayType.View) {
+                ComposeBackgroundOpacity.paintedType(config, window.isOverlay)
+            } else {
+                semanticType
+            }
         val nodeBounds = this.unclippedGlobalBounds
         window.result.add(
             ReplayRect(
-                type = semanticType.occlusionAdjustedFor(window, config),
+                type = type,
                 // Add window offset to translate from window-relative to screen coordinates
                 x = nodeBounds.left.toInt() + window.offsetX,
                 y = nodeBounds.top.toInt() + window.offsetY,
@@ -179,36 +185,6 @@ internal object ComposeTreeParser {
      * This reads the entire View background instead of walking every node.
      */
     private fun View.isOverlayWindowRoot(): Boolean = BackgroundOpacity.paintedType(this) != ReplayType.View
-
-    /**
-     * Downgrades a generic container inside an overlay window. Compose semantics carry no background
-     * information, and guessing opaque lets a full-screen container occlude the windows beneath it.
-     */
-    private fun ReplayType.occlusionAdjustedFor(
-        window: ComposeWindow,
-        config: SemanticsConfiguration,
-    ): ReplayType =
-        if (window.isOverlay && this == ReplayType.View && !config.paintsSurface) {
-            // We only resort to deem this node transparent if we can be certain
-            ReplayType.TransparentView
-        } else {
-            this
-        }
-
-    /**
-     * Whether this node paints a surface of its own. This is a best-effort guess.
-     *
-     * It uses SemanticsProperties.Shape as a proxy for painting, which is normally set via
-     * `Modifier.background`, `border` and `clip`. Note that this is populated only from Compose 1.10.0.
-     * Below that it is always absent and every node reads as non-painting.
-     *
-     */
-    private val SemanticsConfiguration.paintsSurface: Boolean
-        // TODO(@murki): Migrate to using strongly-typed [SemanticsProperties.Shape] check when updating compose-ui to >= 1.10.0
-        // TODO(@murki): Consider using [SemanticsProperties.BackgroundColor] 1.13.0 stable, keeping `Shape` as the fallback below that.
-        // Matched by key name because `SemanticsProperties.Shape` is not available until compose-ui v1.10.0+
-        // `SemanticsProperties.BackgroundColor` answers directly, alpha included, from compose-ui
-        get() = any { it.key.name == SHAPE_KEY }
 
     /** State fixed for the duration of one [parse] call. */
     private class ComposeWindow(
