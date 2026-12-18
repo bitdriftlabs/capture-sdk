@@ -1,6 +1,6 @@
 # Flutter Alpha Releases
 
-This record tracks the immutable Git tags customers use to consume the Flutter alpha. It is separate from the root `CHANGELOG.md`, which tracks standard Capture SDK releases. Once Flutter reaches a stable release, this file should become the package-local Flutter changelog.
+This record tracks the immutable Git tags customers use to consume the Flutter alpha. It is separate from the root `CHANGELOG.md`, which tracks standard Capture SDK releases. The package changelog for pub.dev is [CHANGELOG.md](CHANGELOG.md).
 
 ## [Next release]
 
