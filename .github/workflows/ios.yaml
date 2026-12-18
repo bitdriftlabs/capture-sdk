@@ -10,9 +10,10 @@ on:
         description: Successful BuildBuddy iOS CI artifacts invocation for this commit
         required: true
         type: string
-# Cancel in-progress CI jobs when a new commit is pushed to a PR.
+# Cancel in-progress CI jobs when a new commit is pushed to a PR or main.
+# Keep manual workflow_dispatch runs isolated so they are not cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
   cancel-in-progress: true
 
 permissions:
