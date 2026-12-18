@@ -59,7 +59,7 @@
 
 **Fixed**
 
-- Nothing yet!
+- Fixed a crash when the `take_screenshot` command captured a screen containing a MapKit map.
 
 ## [0.53.0]
 [0.53.0]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.1...v0.53.0
