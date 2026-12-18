@@ -4,9 +4,11 @@ members = [
   "platform/jvm",
   "platform/jvm/core",
   "platform/memory",
+  "platform/profiler",
   "platform/shared",
   "platform/swift/source",
   "platform/test_helpers",
+  "platform/unwind",
   "proto",
   "test/benchmark",
   "test/platform/jvm",
@@ -22,40 +24,40 @@ android_logger = { version = "0.15.1", default-features = false }
 anyhow = "1.0.104"
 assert_matches = "1.5.0"
 async-trait = "0.1.92"
-bd-api = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-artifact-upload = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-bonjson = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-bonjson-ffi = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-buffer = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-client-common = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-client-stats-store = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-crash-handler = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-device = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-error-reporter = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-grpc = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-hyper-network = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887", default-features = false, features = [
+bd-api = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-artifact-upload = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-bonjson = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-bonjson-ffi = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-buffer = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-client-common = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-client-stats-store = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-crash-handler = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-device = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-error-reporter = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-grpc = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-hyper-network = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5", default-features = false, features = [
   "ring",
 ] }
-bd-key-value = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-log = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-log-metadata = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-log-primitives = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-logger = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
+bd-key-value = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-log = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-log-metadata = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-log-primitives = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-logger = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
 bd-memory-dump = { path = "platform/memory" }
-bd-metadata = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-noop-network = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-proto = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-report-parsers = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-report-writer = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-runtime = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-session = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-session-replay = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-shutdown = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-test-helpers = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887", default-features = false, features = [
+bd-metadata = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-noop-network = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-proto = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-report-parsers = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-report-writer = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-runtime = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-session = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-session-replay = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-shutdown = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-test-helpers = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5", default-features = false, features = [
   "ring",
 ] }
-bd-test-helpers-core = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
-bd-time = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "6b7297529fc612092e3aec2d8267b8993f28f887" }
+bd-test-helpers-core = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
+bd-time = { git = "https://github.com/bitdriftlabs/shared-core.git", rev = "2c4ca5f721a733cdd7f14ea7c480ceaf7cbc6bb5" }
 clap = { version = "4.6.6", features = ["derive", "env"] }
 crc32fast = "1.5.1"
 ctor = "1.0.13"
@@ -72,6 +74,7 @@ parameterized = "2.1.0"
 parking_lot = "0.12.5"
 platform-shared = { path = "platform/shared" }
 pretty_assertions = "1.4.1"
+profiler = { path = "platform/profiler" }
 protobuf = { git = "https://github.com/bitdriftlabs/rust-protobuf.git", branch = "patch-stack", features = [
   "bytes",
   "with-bytes",

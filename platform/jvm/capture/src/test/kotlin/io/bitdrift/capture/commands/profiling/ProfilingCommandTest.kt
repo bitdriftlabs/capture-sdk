@@ -7,8 +7,8 @@
 
 package io.bitdrift.capture.commands.profiling
 
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.BuiltinCommandArguments
-import io.bitdrift.capture.commands.BuiltinCommandType
 import io.bitdrift.capture.commands.CommandArgument
 import io.bitdrift.capture.commands.CommandArgumentTypeException
 import io.bitdrift.capture.commands.CommandErrorCode
@@ -61,25 +61,25 @@ class ProfilingCommandTest {
     private var profileable = true
     private val systemDirectory: File = Files.createTempDirectory("profiling").toFile()
     private val commands =
-        listOf(BuiltinCommandType.STACK_SAMPLING_TRACE, BuiltinCommandType.HEAP_PROFILE_TRACE, BuiltinCommandType.MEMORY_DUMP)
+        listOf(BuiltinCommand.STACK_SAMPLING_TRACE, BuiltinCommand.HEAP_PROFILE_TRACE, BuiltinCommand.MEMORY_DUMP)
             .associateWith { ProfilingCommand(it, profiler) { profileable } }
-    private val command = commands.getValue(BuiltinCommandType.STACK_SAMPLING_TRACE)
-    private val heapProfile = commands.getValue(BuiltinCommandType.HEAP_PROFILE_TRACE)
+    private val command = commands.getValue(BuiltinCommand.STACK_SAMPLING_TRACE)
+    private val heapProfile = commands.getValue(BuiltinCommand.HEAP_PROFILE_TRACE)
 
     /** A stack sampling invocation with every argument the backend sends, overridden by [arguments]. */
     private fun invocation(vararg arguments: Pair<String, CommandArgument>) =
         invocationOf(
-            BuiltinCommandType.STACK_SAMPLING_TRACE,
-            REQUIRED_ARGUMENTS.getValue(BuiltinCommandType.STACK_SAMPLING_TRACE) + arguments,
+            BuiltinCommand.STACK_SAMPLING_TRACE,
+            REQUIRED_ARGUMENTS.getValue(BuiltinCommand.STACK_SAMPLING_TRACE) + arguments,
         )
 
     private fun heapInvocation(vararg arguments: Pair<String, CommandArgument>) =
-        invocationOf(BuiltinCommandType.HEAP_PROFILE_TRACE, REQUIRED_ARGUMENTS.getValue(BuiltinCommandType.HEAP_PROFILE_TRACE) + arguments)
+        invocationOf(BuiltinCommand.HEAP_PROFILE_TRACE, REQUIRED_ARGUMENTS.getValue(BuiltinCommand.HEAP_PROFILE_TRACE) + arguments)
 
     private fun invocationOf(
-        type: BuiltinCommandType,
+        command: BuiltinCommand<*>,
         arguments: Map<String, CommandArgument>,
-    ) = CommandInvocation(type.key, "command", "session", arguments)
+    ) = CommandInvocation(command.type.key, "command", "session", arguments)
 
     private fun int(value: Long) = CommandArgument.Int64(value)
 
@@ -92,7 +92,7 @@ class ProfilingCommandTest {
     @Test
     fun eachCommandRegistersUnderItsKeyAsArtifactType() {
         for (command in commands.values) {
-            assertThat(command.artifactType).isEqualTo(command.type.key)
+            assertThat(command.artifactType).isEqualTo(command.command.type.key)
         }
         assertThat(command.timeoutMs).isNull()
     }
@@ -118,7 +118,7 @@ class ProfilingCommandTest {
     @Test
     fun androidMemoryDumpRequiresHeapAndReturnsPerfetto(): Unit =
         runBlocking {
-            val type = BuiltinCommandType.MEMORY_DUMP
+            val type = BuiltinCommand.MEMORY_DUMP
             val memoryDump = commands.getValue(type)
             val rejected = memoryDump.execute(invocationOf(type, mapOf("include_heap" to CommandArgument.Bool(false))))
             assertThat((rejected as CommandResult.Error).code).isEqualTo(CommandErrorCode.InvalidArguments)
@@ -285,15 +285,15 @@ class ProfilingCommandTest {
 
     private companion object {
         /** Every argument the backend sends, with the proto's defaults. */
-        val REQUIRED_ARGUMENTS: Map<BuiltinCommandType, Map<String, CommandArgument>> =
+        val REQUIRED_ARGUMENTS: Map<BuiltinCommand<*>, Map<String, CommandArgument>> =
             mapOf(
-                BuiltinCommandType.STACK_SAMPLING_TRACE to
+                BuiltinCommand.STACK_SAMPLING_TRACE to
                     mapOf(
                         "duration_ms" to CommandArgument.Int64(3_000),
                         "frequency_hz" to CommandArgument.Int64(100),
                         "buffer_size_kb" to CommandArgument.Int64(2_048),
                     ),
-                BuiltinCommandType.HEAP_PROFILE_TRACE to
+                BuiltinCommand.HEAP_PROFILE_TRACE to
                     mapOf(
                         "duration_ms" to CommandArgument.Int64(5_000),
                         "buffer_size_kb" to CommandArgument.Int64(8_192),

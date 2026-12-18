@@ -7,7 +7,7 @@
 
 package io.bitdrift.capture.commands.screenshot
 
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
 import io.bitdrift.capture.commands.IBuiltinCommand
@@ -20,7 +20,7 @@ import io.bitdrift.capture.commands.IBuiltinCommand
 internal class ScreenshotCommand(
     private val capturer: IScreenshotCapturer,
 ) : IBuiltinCommand {
-    override val type: BuiltinCommandType = BuiltinCommandType.TAKE_SCREENSHOT
+    override val command = BuiltinCommand.TAKE_SCREENSHOT
     override val artifactType: String = ARTIFACT_TYPE
     override val timeoutMs: Long? = null
 

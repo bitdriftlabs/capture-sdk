@@ -34,12 +34,28 @@ def _impl(ctx):
             progress_message = "Generating symbol map " + platform_name,
         )
 
+        reflection_check = ctx.actions.declare_file(platform_name + "/no_proto_reflection.checked")
+        ctx.actions.run_shell(
+            inputs = [lib, ctx.file._check_no_proto_reflection],
+            outputs = [reflection_check],
+            tools = [cc_toolchain.all_files],
+            arguments = [
+                ctx.file._check_no_proto_reflection.path,
+                cc_toolchain.nm_executable,
+                lib.path,
+                reflection_check.path,
+            ],
+            command = 'bash "$1" "$2" "$3" && touch "$4"',
+            mnemonic = "CheckAndroidProtoReflection",
+        )
+        strip_inputs = [lib, reflection_check]
+
         # See docs/android-native-unwind.md#supported-abis for why ARMv7 is excluded.
         compress_cfi = ctx.attr.compress_cfi and platform_name in ("arm64-v8a", "x86", "x86_64")
         strip_output = ctx.actions.declare_file(platform_name + "/" + lib.basename)
         if compress_cfi:
             ctx.actions.run_shell(
-                inputs = [lib],
+                inputs = strip_inputs,
                 outputs = [strip_output],
                 arguments = [
                     cc_toolchain.objcopy_executable,
@@ -67,7 +83,7 @@ test -s "$work_dir/eh_frame"
             )
         else:
             ctx.actions.run_shell(
-                inputs = [lib],
+                inputs = strip_inputs,
                 outputs = [strip_output],
                 command = cc_toolchain.strip_executable + " --strip-all " + lib.path + " -o " + strip_output.path,
                 tools = [cc_toolchain.all_files],
@@ -92,6 +108,10 @@ android_debug_info = rule(
         _cc_toolchain = attr.label(
             default = Label("@bazel_tools//tools/cpp:current_cc_toolchain"),
             cfg = android_split_transition,
+        ),
+        _check_no_proto_reflection = attr.label(
+            default = Label("//bazel:check_no_proto_reflection.sh"),
+            allow_single_file = True,
         ),
         _xz = attr.label(
             default = Label("@xz//:xz"),

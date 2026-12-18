@@ -11,14 +11,18 @@ import android.view.View
 import io.bitdrift.capture.replay.internal.ReplayRect
 
 internal class BackgroundMapper : Mapper() {
-    override fun map(view: View): MutableList<ReplayRect> {
-        val list = super.map(view)
+    override fun map(
+        view: View,
+        originX: Int,
+        originY: Int,
+        list: MutableList<ReplayRect>,
+    ) {
+        super.map(view, originX, originY, list)
 
         // Runs alongside ButtonMapper and TextMapper, so only contribute a rect when the
         // background actually paints.
         BackgroundOpacity.paintedType(view)?.let { type ->
             list.add(ReplayRect(type, viewOriginX, viewOriginY, view.width, view.height))
         }
-        return list
     }
 }

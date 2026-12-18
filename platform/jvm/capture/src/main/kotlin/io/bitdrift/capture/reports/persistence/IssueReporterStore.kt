@@ -7,18 +7,20 @@
 
 package io.bitdrift.capture.reports.persistence
 
+import io.bitdrift.capture.reports.ReportLayout
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.ReportType
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 internal class IssueReporterStore(
     sdkDirectory: String,
 ) : IIssueReporterStore {
     private val fatalDirectory by lazy {
-        createReportDirectoryIfNeeded(sdkDirectory, FATAL_DESTINATION_FILE_PATH)
+        createReportDirectoryIfNeeded(sdkDirectory, ReportLayout.NEW_DIRECTORY)
     }
     private val nonFatalDirectory by lazy {
-        createReportDirectoryIfNeeded(sdkDirectory, NON_FATAL_DESTINATION_FILE_PATH)
+        createReportDirectoryIfNeeded(sdkDirectory, ReportLayout.CURRENT_SESSION_DIRECTORY)
     }
 
     override fun persistFatalIssue(
@@ -30,7 +32,7 @@ internal class IssueReporterStore(
             terminationTimeStampInMilli,
             data,
             reportType,
-            fatalDirectory.path,
+            fatalDirectory,
         )
     }
 
@@ -43,24 +45,31 @@ internal class IssueReporterStore(
             terminationTimeStampInMilli,
             data,
             reportType,
-            nonFatalDirectory.path,
+            nonFatalDirectory,
         )
     }
 
-    override fun generateFatalIssueFilePath(): String = fatalDirectory.path + "/${UUID.randomUUID()}.cap"
+    override fun generateFatalIssueFilePath(): String = File(fatalDirectory, "${UUID.randomUUID()}.cap").path
 
-    override fun generateNonFatalIssueFilePath(): String = nonFatalDirectory.path + "/${UUID.randomUUID()}.cap"
+    override fun generateNonFatalIssueFilePath(): String = File(nonFatalDirectory, "${UUID.randomUUID()}.cap").path
 
     private fun writeReportToDisk(
         terminationTimeStampInMilli: Long,
         data: ByteArray,
         reportType: Byte,
-        destinationPath: String,
+        directory: File,
     ) {
         val fileName =
             "${terminationTimeStampInMilli}_${mapToReadableType(reportType)}_${UUID.randomUUID()}.cap"
-        val outputFile = File(destinationPath, fileName)
-        outputFile.writeBytes(data)
+        val stagedFile = File.createTempFile("report-", ReportLayout.STAGING_SUFFIX, directory)
+        try {
+            stagedFile.writeBytes(data)
+            if (!stagedFile.renameTo(File(directory, fileName))) {
+                throw IOException("Could not publish issue report")
+            }
+        } finally {
+            stagedFile.delete()
+        }
     }
 
     private fun createReportDirectoryIfNeeded(
@@ -79,9 +88,15 @@ internal class IssueReporterStore(
             else -> "unknown"
         }
 
-    private companion object {
-        private const val FATAL_DESTINATION_FILE_PATH = "/reports/new"
-
-        private const val NON_FATAL_DESTINATION_FILE_PATH = "/reports/watcher/current_session"
+    companion object {
+        fun removeAbandonedStagingFiles(sdkDirectory: String) {
+            val directories =
+                listOf(ReportLayout.NEW_DIRECTORY, ReportLayout.CURRENT_SESSION_DIRECTORY, ReportLayout.PREVIOUS_SESSION_DIRECTORY)
+            for (path in directories) {
+                File(sdkDirectory, path).listFiles()?.forEach { file ->
+                    if (file.name.endsWith(ReportLayout.STAGING_SUFFIX) && file.isFile) file.delete()
+                }
+            }
+        }
     }
 }

@@ -60,13 +60,6 @@ class SettingsGetCommandInvalidArgsTest(
             arrayListOf(
                 arrayOf(
                     mapOf(
-                        "key" to CommandArgument.Text("existing_string"),
-                    ),
-                    MissingCommandArgumentException::class.java,
-                    "missing argument file_name",
-                ),
-                arrayOf(
-                    mapOf(
                         "file_name" to CommandArgument.Text("com.example.myprefs"),
                     ),
                     MissingCommandArgumentException::class.java,

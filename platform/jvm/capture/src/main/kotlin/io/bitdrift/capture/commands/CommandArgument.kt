@@ -51,6 +51,16 @@ sealed class CommandArgument {
         val value: Boolean,
     ) : CommandArgument()
 
+    internal fun encode(): Pair<Int, Any> =
+        when (this) {
+            is Text -> TYPE_TEXT to value
+            is Binary -> TYPE_BINARY to value
+            is UInt64 -> TYPE_UINT64 to value.toLong()
+            is Float64 -> TYPE_FLOAT64 to value
+            is Int64 -> TYPE_INT64 to value
+            is Bool -> TYPE_BOOL to value
+        }
+
     internal companion object {
         // JNI contract with `platform/jvm/core/src/commands.rs`; the values also match the iOS bridge.
         const val TYPE_TEXT = 0

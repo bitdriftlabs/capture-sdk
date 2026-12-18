@@ -18,7 +18,10 @@ bitdrift_rust_library(
 java_library(
     name = "command_dispatcher_test_fixture",
     testonly = True,
-    srcs = ["src/commands_test/ICommandDispatcher.java"],
+    srcs = [
+        "src/commands_test/Field.java",
+        "src/commands_test/ICommandDispatcher.java",
+    ],
 )
 
 # HotSpot emits -Xcheck:jni diagnostics to the native process output. This wrapper preserves that

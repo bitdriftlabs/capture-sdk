@@ -1,10 +1,8 @@
 name: ES Lint & Tests
 on:
-  pull_request:
-    paths:
-      - 'platform/es/**'
+  workflow_call:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: es-library-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 defaults:
   run:

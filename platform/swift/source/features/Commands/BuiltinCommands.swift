@@ -8,7 +8,6 @@
 enum BuiltinCommands {
     static func make(screenshot: SessionReplayController?, memoryDump: MemoryDumpCommand) -> [CommandRegistry.Builtin] {
         let screenshotType = BuiltinCommandType.takeScreenshot
-        let traceType = BuiltinCommandType.stackSamplingTrace
         return [
             makeBuiltin(screenshotType, artifactType: "screenshot") { arguments in
                 guard arguments.isEmpty else {
@@ -19,9 +18,7 @@ enum BuiltinCommands {
                 }
                 return await screenshot.captureCommandScreenshot()
             },
-            .init(type: traceType.rawValue, command: Command(key: traceType.key) { _ in
-                .failure(CommandError(message: "not implemented"))
-            }, artifactType: "stack_sampling_trace", timeoutMilliseconds: 15_000),
+            StackProfileCommand().builtin,
             memoryDump.builtin,
             makeBuiltin(.userSettingsClear, artifactType: "settings") {
                 UserSettingsCommands.defaultsClear($0)

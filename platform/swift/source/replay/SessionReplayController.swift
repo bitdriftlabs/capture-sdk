@@ -90,19 +90,29 @@ extension SessionReplayController: CapturePassable.SessionReplayTarget {
                 return
             }
 
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1.0
-
-            let bounds = UIScreen.main.bounds.size
-            let jpeg = UIGraphicsImageRenderer(size: bounds, format: format)
-                .jpegData(withCompressionQuality: 0.1) { context in
-                    window.layer.render(in: context.cgContext)
-                }
-
+            let jpeg = Self.screenshotJPEG(of: window)
             self?.queue.async { [weak self] in
                 self?.completeDeviceCommandScreenshotCapture(jpeg: jpeg)
             }
         }
+    }
+
+    @MainActor
+    static func screenshotJPEG(of window: UIWindow) -> Data? {
+        let bounds = window.bounds
+        guard !bounds.isEmpty else {
+            return nil
+        }
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        var complete = false
+        let jpeg = UIGraphicsImageRenderer(size: bounds.size, format: format)
+            .jpegData(withCompressionQuality: 0.1) { _ in
+                // Rendering the layer tree directly can crash CoreGraphics on MapKit content.
+                complete = window.drawHierarchy(in: bounds, afterScreenUpdates: false)
+            }
+        return complete ? jpeg : nil
     }
 
     private func completeDeviceCommandScreenshotCapture(jpeg: Data?) {

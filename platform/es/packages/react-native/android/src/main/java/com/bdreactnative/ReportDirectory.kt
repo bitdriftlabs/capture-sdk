@@ -14,13 +14,12 @@ import java.io.File
 
 object ReportDirectory {
     private const val TAG = "BdReactNative"
-    private const val WATCHER_DIR_PATH = "reports/watcher"
 
     /**
      * Returns the watcher directory path for JavaScript error reports
      */
     fun getWatcherDirectory(context: Context): File {
-        return File(SdkDirectory.getPath(context), WATCHER_DIR_PATH)
+        return File(SdkDirectory.getPath(context), ReportLayout.WATCHER_DIRECTORY)
     }
 
     /**
@@ -46,7 +45,7 @@ object ReportDirectory {
      */
     private fun createWatcherDirectory(watcherDir: File) {
         if (!watcherDir.exists() && !watcherDir.mkdirs()) {
-            Log.w(TAG, "Failed to create reports/watcher directory")
+            Log.w(TAG, "Failed to create report watcher directory")
         }
     }
 
@@ -55,7 +54,7 @@ object ReportDirectory {
      */
     private fun removeWatcherDirectory(watcherDir: File) {
         if (watcherDir.exists() && !watcherDir.deleteRecursively()) {
-            Log.w(TAG, "Failed to delete reports/watcher directory")
+            Log.w(TAG, "Failed to delete report watcher directory")
         }
     }
 }

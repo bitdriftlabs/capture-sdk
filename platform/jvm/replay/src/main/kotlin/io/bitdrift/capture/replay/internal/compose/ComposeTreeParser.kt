@@ -24,26 +24,26 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.util.fastForEach
+import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.ReplayType
 import io.bitdrift.capture.replay.SessionReplayController
 import io.bitdrift.capture.replay.compose.CaptureModifier
 import io.bitdrift.capture.replay.internal.ReplayRect
-import io.bitdrift.capture.replay.internal.ScannableView
 import io.bitdrift.capture.replay.internal.mappers.BackgroundOpacity
 
-private const val SHAPE_KEY = "Shape"
-
 internal object ComposeTreeParser {
+    /**
+     * Appends the rects of the Compose tree hosted by [androidComposeView] onto [result], parents
+     * before children. An Android view embedded in Compose is handed to [visitInteropView].
+     */
     @OptIn(InternalComposeUiApi::class)
-    internal fun parse(androidComposeView: View): ScannableView {
-        if (androidComposeView !is AndroidComposeView) {
-            SessionReplayController.L.e(
-                null,
-                "View passed to ComposeTreeParser.parse() is not an AndroidComposeView. view=${androidComposeView::class.qualifiedName}",
-            )
-            return ScannableView.IgnoredComposeView
-        }
-
+    internal fun parse(
+        androidComposeView: AndroidComposeView,
+        replayCaptureMetrics: ReplayCaptureMetrics,
+        result: MutableList<ReplayRect>,
+        visitInteropView: (View) -> Unit,
+    ) {
         val semanticsOwner = androidComposeView.semanticsOwner
 
         // Calculate the window's offset on screen to properly translate Compose coordinates
@@ -57,14 +57,19 @@ internal object ComposeTreeParser {
         SessionReplayController.L.d(
             "Found Compose SemanticsNode root. Parsing Compose tree. Window offset: (${windowOffset[0]}, ${windowOffset[1]})",
         )
-        return rootNode.toScannableView(
+        val window =
             ComposeWindow(
                 offsetX = windowOffset[0],
                 offsetY = windowOffset[1],
                 layoutNodes = layoutNodeMap,
                 isOverlay = androidComposeView.rootView.isOverlayWindowRoot(),
-            ),
-        )
+                replayCaptureMetrics = replayCaptureMetrics,
+                result = result,
+                visitInteropView = visitInteropView,
+            )
+        // The root is Compose's own and never paints. Its rect would hide whatever is under the
+        // ComposeView, whose background, if any, is captured with the Android views.
+        rootNode.children.fastForEach { it.visit(window) }
     }
 
     private fun buildSemanticsIdToLayoutNodeMap(rootNode: LayoutNode): MutableIntObjectMap<LayoutNode> {
@@ -95,25 +100,27 @@ internal object ComposeTreeParser {
     }
 
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-    private fun SemanticsNode.toScannableView(window: ComposeWindow): ScannableView {
-        val layoutNode = window.layoutNodes[this.id] ?: return ScannableView.IgnoredComposeView
+    private fun SemanticsNode.visit(window: ComposeWindow) {
+        // Filtered with takeIf rather than compared with null: LayoutNode is internal to Compose, and
+        // the Bazel build cannot resolve `equals` on it
+        val layoutNode =
+            window.layoutNodes[this.id]?.takeIf { it.isPlaced && it.isAttached } ?: run {
+                window.replayCaptureMetrics.composeViewCount += 1
+                return
+            }
         // this is a somewhat expensive call, so avoid calling it multiple times
         val config = this.config
         val captureIgnoreSubTree = config.getOrNull(CaptureModifier.CaptureIgnore)
-        val isVisible = !config.contains(SemanticsProperties.InvisibleToUser)
-        val notAttachedOrPlaced = !layoutNode.isPlaced || !layoutNode.isAttached
+        if (captureIgnoreSubTree == true) {
+            // short-circuit the entire sub-tree
+            window.replayCaptureMetrics.composeViewCount += 1
+            return
+        }
         val semanticType =
-            if (notAttachedOrPlaced) {
-                return ScannableView.IgnoredComposeView
-            } else if (captureIgnoreSubTree != null) {
-                if (captureIgnoreSubTree) {
-                    // short-circuit the entire sub-tree
-                    return ScannableView.IgnoredComposeView
-                } else {
-                    // just ignore this one element
-                    ReplayType.Ignore
-                }
-            } else if (!isVisible) {
+            if (captureIgnoreSubTree == false) {
+                // just ignore this one element
+                ReplayType.Ignore
+            } else if (config.contains(SemanticsProperties.InvisibleToUser)) {
                 ReplayType.TransparentView
             } else {
                 config.toReplayType()
@@ -124,29 +131,29 @@ internal object ComposeTreeParser {
         // the embedded view's entire subtree.
         val interopAndroidView = layoutNode.getInteropView()
         if (semanticType == ReplayType.View && interopAndroidView != null) {
-            return ScannableView.AndroidView(
-                view = interopAndroidView,
-                skipReplayComposeViews = false,
-            )
+            window.visitInteropView(interopAndroidView)
+            return
         }
 
-        val type = semanticType.occlusionAdjustedFor(window, config)
+        window.replayCaptureMetrics.composeViewCount += 1
+        val type =
+            if (semanticType == ReplayType.View) {
+                ComposeBackgroundOpacity.paintedType(config, window.isOverlay)
+            } else {
+                semanticType
+            }
         val nodeBounds = this.unclippedGlobalBounds
-
-        return ScannableView.ComposeView(
-            replayRect =
-                ReplayRect(
-                    type = type,
-                    // Add window offset to translate from window-relative to screen coordinates
-                    x = nodeBounds.left.toInt() + window.offsetX,
-                    y = nodeBounds.top.toInt() + window.offsetY,
-                    width = nodeBounds.width.toInt(),
-                    height = nodeBounds.height.toInt(),
-                ),
-            // The display name is not really used for anything
-            displayName = "ComposeView",
-            children = this.children.asSequence().map { it.toScannableView(window) },
+        window.result.add(
+            ReplayRect(
+                type = type,
+                // Add window offset to translate from window-relative to screen coordinates
+                x = nodeBounds.left.toInt() + window.offsetX,
+                y = nodeBounds.top.toInt() + window.offsetY,
+                width = nodeBounds.width.toInt(),
+                height = nodeBounds.height.toInt(),
+            ),
         )
+        this.children.fastForEach { it.visit(window) }
     }
 
     private fun SemanticsConfiguration.toReplayType(): ReplayType {
@@ -179,42 +186,15 @@ internal object ComposeTreeParser {
      */
     private fun View.isOverlayWindowRoot(): Boolean = BackgroundOpacity.paintedType(this) != ReplayType.View
 
-    /**
-     * Downgrades a generic container inside an overlay window. Compose semantics carry no background
-     * information, and guessing opaque lets a full-screen container occlude the windows beneath it.
-     */
-    private fun ReplayType.occlusionAdjustedFor(
-        window: ComposeWindow,
-        config: SemanticsConfiguration,
-    ): ReplayType =
-        if (window.isOverlay && this == ReplayType.View && !config.paintsSurface) {
-            // We only resort to deem this node transparent if we can be certain
-            ReplayType.TransparentView
-        } else {
-            this
-        }
-
-    /**
-     * Whether this node paints a surface of its own. This is a best-effort guess.
-     *
-     * It uses SemanticsProperties.Shape as a proxy for painting, which is normally set via
-     * `Modifier.background`, `border` and `clip`. Note that this is populated only from Compose 1.10.0.
-     * Below that it is always absent and every node reads as non-painting.
-     *
-     */
-    private val SemanticsConfiguration.paintsSurface: Boolean
-        // TODO(@murki): Migrate to using strongly-typed [SemanticsProperties.Shape] check when updating compose-ui to >= 1.10.0
-        // TODO(@murki): Consider using [SemanticsProperties.BackgroundColor] 1.13.0 stable, keeping `Shape` as the fallback below that.
-        // Matched by key name because `SemanticsProperties.Shape` is not available until compose-ui v1.10.0+
-        // `SemanticsProperties.BackgroundColor` answers directly, alpha included, from compose-ui
-        get() = any { it.key.name == SHAPE_KEY }
-
     /** State fixed for the duration of one [parse] call. */
     private class ComposeWindow(
         val offsetX: Int,
         val offsetY: Int,
         val layoutNodes: MutableIntObjectMap<LayoutNode>,
         val isOverlay: Boolean,
+        val replayCaptureMetrics: ReplayCaptureMetrics,
+        val result: MutableList<ReplayRect>,
+        val visitInteropView: (View) -> Unit,
     )
 
     private val SemanticsNode.unclippedGlobalBounds: Rect

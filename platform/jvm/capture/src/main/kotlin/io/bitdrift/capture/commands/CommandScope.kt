@@ -7,6 +7,7 @@
 
 package io.bitdrift.capture.commands
 
+import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
 import kotlin.reflect.KClass
 
 /**
@@ -38,6 +39,13 @@ sealed interface CommandScope {
         context: Map<String, String> = emptyMap(),
     ): CommandResult = CommandResult.Success(attachment, context)
 
+    /** Delegates the final result to a built-in after this handler returns successfully. */
+    @ExperimentalBitdriftApi
+    fun success(
+        builtin: BuiltinCommandRequest,
+        context: Map<String, String> = emptyMap(),
+    ): CommandResult = CommandResult.Builtin(builtin, context)
+
     /** Builds a [CommandResult.Error]. */
     fun error(
         message: String,
@@ -56,6 +64,9 @@ sealed interface CommandScope {
  */
 @Suppress("EXTENSION_SHADOWED_BY_MEMBER") // The member takes no type arguments, so it never applies.
 inline fun <reified T : Any> CommandScope.argument(name: String): T = typedArgument(name, T::class)
+
+/** Like [argument], but returns null instead of failing when the argument is missing. */
+internal inline fun <reified T : Any> CommandScope.optionalArgument(name: String): T? = if (name in arguments) argument<T>(name) else null
 
 @PublishedApi
 internal fun <T : Any> CommandScope.typedArgument(

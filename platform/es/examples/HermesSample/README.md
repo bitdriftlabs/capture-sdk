@@ -13,6 +13,10 @@ Sample React Native app using:
 
 Update `lib/bitdrift.ts` with your API key and URL.
 
+CI uses this sample's npm lockfile and installs the SDK tarball built by the job. To update the
+lockfile after changing dependencies, prepare the local SDK package, then run
+`npm install --package-lock-only --install-links` from this directory.
+
 # Getting Started
 
 > **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.

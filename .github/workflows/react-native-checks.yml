@@ -1,0 +1,79 @@
+name: React Native checks
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: react-native-checks-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      es: ${{ steps.changes.outputs.es }}
+      e2e: ${{ steps.changes.outputs.e2e }}
+      versions: ${{ steps.changes.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select React Native checks
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          select_check() {
+            local check="$1"
+            shift
+            git diff --name-only "$BASE_SHA...$HEAD_SHA" -- "$@" > "$RUNNER_TEMP/rn-changes"
+            if [[ -s "$RUNNER_TEMP/rn-changes" ]]; then
+              echo "$check=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$check=false" >> "$GITHUB_OUTPUT"
+            fi
+          }
+          select_check es platform/es/ .github/workflows/es-library.yaml .github/actions/javascript-setup/ .github/workflows/react-native-checks.yml
+          select_check e2e platform/es/ .github/workflows/react-native-e2e.yml .github/actions/javascript-setup/ .github/workflows/react-native-checks.yml
+          select_check versions \
+            platform/es/packages/react-native/package.json \
+            platform/es/packages/react-native/BdReactNative.podspec \
+            platform/es/packages/react-native/android/build.gradle \
+            platform/es/packages/react-native/src/plugin/withAndroid.ts \
+            .github/workflows/verify-sdk-versions.yml \
+            .github/workflows/react-native-checks.yml
+
+  es:
+    needs: changes
+    if: needs.changes.outputs.es == 'true'
+    uses: ./.github/workflows/es-library.yaml
+
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    uses: ./.github/workflows/react-native-e2e.yml
+
+  versions:
+    needs: changes
+    if: needs.changes.outputs.versions == 'true'
+    uses: ./.github/workflows/verify-sdk-versions.yml
+
+  verify_react_native:
+    runs-on: ubuntu-latest
+    needs: [changes, es, e2e, versions]
+    if: always()
+    steps:
+      - name: Check required results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -e '
+            . as $results |
+            .changes.result == "success" and
+            (["es", "e2e", "versions"] | all(. as $job |
+              $results[$job].result ==
+                (if $results.changes.outputs[$job] == "true"
+                 then "success" else "skipped" end)))
+          '

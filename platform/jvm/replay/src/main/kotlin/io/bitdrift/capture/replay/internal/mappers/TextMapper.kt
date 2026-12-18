@@ -29,11 +29,18 @@ internal data class TextMapperConfig(
 internal class TextMapper(
     private val textMapperConfig: TextMapperConfig = TextMapperConfig(false, interlinePadding = 4),
 ) : Mapper() {
-    override fun map(view: View): MutableList<ReplayRect> {
-        val list = super.map(view)
+    // Reused across views: mapping only ever runs on the main thread.
+    private val bounds = Rect()
+
+    override fun map(
+        view: View,
+        originX: Int,
+        originY: Int,
+        list: MutableList<ReplayRect>,
+    ) {
+        super.map(view, originX, originY, list)
 
         if (view is TextView) {
-            val bounds = Rect()
             if (textMapperConfig.showViewOutline) {
                 addView(view = view, list = list)
             }
@@ -45,20 +52,26 @@ internal class TextMapper(
                 view.layout != null
             ) {
                 // Calculate the maximum height of the whole string
-                view.paint.getTextBounds(view.text.toString(), 0, view.text.length, bounds)
+                val text = view.text.toString()
+                view.paint.getTextBounds(text, 0, text.length, bounds)
                 val maxLineHeight = bounds.height()
 
                 // Estimate the total height of all the lines for vertical centering
                 val totalHeight = (view.lineSpacingExtra + textMapperConfig.interlinePadding + maxLineHeight) * view.layout.lineCount
 
                 // Cut a multiline wrapped text into multiple ReplayRect Labels
+                val layoutText = view.layout.text.toString()
                 for (lineNumber in 0 until view.layout.lineCount) {
-                    val lineText = retrieveLine(view, lineNumber)
+                    val lineStart = view.layout.getLineStart(lineNumber)
+                    val lineEnd = view.layout.getLineEnd(lineNumber)
 
-                    // Retrieve the boundaries of this line of text
-                    view.paint.getTextBounds(lineText, 0, lineText.length, bounds)
+                    // Retrieve the boundaries of this line of text. A line that is the whole string
+                    // was measured just above.
+                    if (lineStart != 0 || lineEnd != text.length || layoutText != text) {
+                        view.paint.getTextBounds(layoutText, lineStart, lineEnd, bounds)
+                    }
 
-                    if (lineText.trim().isNotEmpty()) {
+                    if (hasVisibleText(layoutText, lineStart, lineEnd)) {
                         // Adjust to screen coordinates and alignment
                         lineY += bounds.height()
                         alignHorizontal(view = view, bounds = bounds)
@@ -76,15 +89,28 @@ internal class TextMapper(
                 addDrawables(view, list)
             }
         }
-        return list
+    }
+
+    private fun hasVisibleText(
+        text: String,
+        start: Int,
+        end: Int,
+    ): Boolean {
+        for (index in start until end) {
+            if (!text[index].isWhitespace()) return true
+        }
+        return false
     }
 
     private fun addDrawables(
         view: TextView,
         list: MutableList<ReplayRect>,
     ) {
+        // Fetched once: every call returns a new array
+        val drawables = view.compoundDrawables
+
         // start
-        view.compoundDrawables[0]?.let { drawableStart ->
+        drawables[0]?.let { drawableStart ->
             val bounds = Rect(drawableStart.bounds)
             if (!bounds.isEmpty) {
                 bounds.offset(view.paddingStart, ((view.height - bounds.height()) / 2))
@@ -94,7 +120,7 @@ internal class TextMapper(
         }
 
         // top
-        view.compoundDrawables[1]?.let { drawableTop ->
+        drawables[1]?.let { drawableTop ->
             val bounds = Rect(drawableTop.bounds)
             if (!bounds.isEmpty) {
                 bounds.offset((view.width - bounds.width()) / 2, view.paddingTop)
@@ -104,7 +130,7 @@ internal class TextMapper(
         }
 
         // end
-        view.compoundDrawables[2]?.let { drawableEnd ->
+        drawables[2]?.let { drawableEnd ->
             val bounds = Rect(drawableEnd.bounds)
             if (!bounds.isEmpty) {
                 bounds.offset(view.width - view.paddingEnd - bounds.width(), ((view.height - bounds.height()) / 2))
@@ -114,7 +140,7 @@ internal class TextMapper(
         }
 
         // bottom
-        view.compoundDrawables[3]?.let { drawableBottom ->
+        drawables[3]?.let { drawableBottom ->
             val bounds = Rect(drawableBottom.bounds)
             if (!bounds.isEmpty) {
                 bounds.offset((view.width - bounds.width()) / 2, view.height - view.paddingBottom - bounds.height())
@@ -122,16 +148,6 @@ internal class TextMapper(
                 list.add(ReplayRect(ReplayType.Image, bounds.left, bounds.top, bounds.width(), bounds.height()))
             }
         }
-    }
-
-    // Retrieve the text for the given line
-    private fun retrieveLine(
-        view: TextView,
-        line: Int,
-    ): String {
-        val lineStart = view.layout.getLineStart(line)
-        val lineEnd = view.layout.getLineEnd(line)
-        return view.layout.text.substring(lineStart, lineEnd)
     }
 
     @SuppressLint("SwitchIntDef", "RtlHardcoded")

@@ -9,6 +9,7 @@ package io.bitdrift.capture.commands
 
 import io.bitdrift.capture.commands.screenshot.IScreenshotCapturer
 import io.bitdrift.capture.commands.screenshot.ScreenshotCommand
+import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
 import io.bitdrift.capture.providers.Field
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -43,11 +44,51 @@ class CommandRegistryTest {
     private val bridge = FakeCommandBridge()
     private val registry = CommandRegistry(bridge, Dispatchers.Default)
 
+    @OptIn(ExperimentalBitdriftApi::class)
+    @Test
+    fun builtinRequestFactoriesSupplyDefaultsAndPreserveExplicitValues() {
+        assertThat(BuiltinCommandRequest.stackSamplingTrace(durationMs = 0))
+            .isEqualTo(
+                BuiltinCommandRequest(
+                    BuiltinCommand.STACK_SAMPLING_TRACE.wireValue,
+                    mapOf(
+                        "duration_ms" to CommandArgument.Int64(0),
+                        "frequency_hz" to CommandArgument.Int64(100),
+                        "buffer_size_kb" to CommandArgument.Int64(2048),
+                    ),
+                ),
+            )
+        assertThat(BuiltinCommandRequest.memoryDump().arguments)
+            .containsEntry("include_heap", CommandArgument.Bool(true))
+    }
+
+    @OptIn(ExperimentalBitdriftApi::class)
+    @Test
+    fun customHandlerDelegatesRequestAndContextWithoutAnAttachment() {
+        val registry = CommandRegistry(bridge, Dispatchers.Unconfined)
+        val request = BuiltinCommandRequest.fileList(path = "thumbnails")
+        registry.register("list_thumbnail_cache") {
+            success(builtin = request, context = mapOf("caller" to "kotlin"))
+        }
+
+        registry.dispatch(1, "list_thumbnail_cache", null, "session")
+
+        val completion = bridge.awaitCompletion()
+        assertThat(completion.invocationId).isEqualTo(1L)
+        assertThat(completion.builtin).isEqualTo(request)
+        assertThat(completion.field("caller")).isEqualTo("kotlin")
+        assertThat(completion.error).isNull()
+        assertThat(completion.attachment).isNull()
+        assertThat(completion.attachmentPath).isNull()
+        assertThat(completion.attachmentContentType).isNull()
+        assertThat(bridge.pendingCompletions()).isZero()
+    }
+
     @Test
     fun failedBuiltinRegistrationPreservesOtherCommands() {
         val registry = CommandRegistry(bridge, Dispatchers.Unconfined)
         registry.register("app") { success() }
-        bridge.rejectedBuiltinTypes.add(BuiltinCommandType.TAKE_SCREENSHOT.wireValue)
+        bridge.rejectedBuiltinTypes.add(BuiltinCommand.TAKE_SCREENSHOT.wireValue)
         val installer =
             BuiltinCommandsInstaller(
                 registry,
@@ -57,14 +98,14 @@ class CommandRegistryTest {
                             override suspend fun capture() = CommandResult.Success()
                         },
                     ),
-                    builtin(BuiltinCommandType.STACK_SAMPLING_TRACE, "stack_sampling_trace", 15_000) { error("not under test") },
+                    builtin(BuiltinCommand.STACK_SAMPLING_TRACE, "stack_sampling_trace", 15_000) { error("not under test") },
                 ),
             )
 
         assertThat(installer.install(LOGGER_ID, emptySet())).containsExactly(BuiltinCommandType.TAKE_SCREENSHOT.key)
-        assertThat(bridge.builtinDispatchers.keys).containsExactly(BuiltinCommandType.STACK_SAMPLING_TRACE.wireValue)
-        assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommandType.TAKE_SCREENSHOT.wireValue, 0L)
-        assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommandType.STACK_SAMPLING_TRACE.wireValue, 15_000L)
+        assertThat(bridge.builtinDispatchers.keys).containsExactly(BuiltinCommand.STACK_SAMPLING_TRACE.wireValue)
+        assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommand.TAKE_SCREENSHOT.wireValue, 0L)
+        assertThat(bridge.builtinTimeouts).containsEntry(BuiltinCommand.STACK_SAMPLING_TRACE.wireValue, 15_000L)
         registry.dispatch(1, "app", null, "session")
         assertThat(bridge.awaitCompletion().error).isNull()
     }
@@ -75,7 +116,7 @@ class CommandRegistryTest {
         val app = registry.register("stack_sampling_trace") { success(context = mapOf("app" to "true")) }
         registry.attach(
             LOGGER_ID,
-            listOf(builtin(BuiltinCommandType.STACK_SAMPLING_TRACE, "stack_sampling_trace") { error("not implemented") }),
+            listOf(builtin(BuiltinCommand.STACK_SAMPLING_TRACE, "stack_sampling_trace") { error("not implemented") }),
         )
 
         registry.dispatch(1, "stack_sampling_trace", null, "session")
@@ -103,7 +144,7 @@ class CommandRegistryTest {
         val queued = QueuedDispatcher()
         val registry = CommandRegistry(bridge, queued.dispatcher, maxConcurrentInvocations = 1)
         registry.register("app") { awaitCancellation() }
-        registry.attach(LOGGER_ID, listOf(builtin(BuiltinCommandType.TAKE_SCREENSHOT, "screenshot") { success() }))
+        registry.attach(LOGGER_ID, listOf(builtin(BuiltinCommand.TAKE_SCREENSHOT, "screenshot") { success() }))
         registry.dispatch(1, "app", null, "session")
         queued.runAll()
 
@@ -145,14 +186,14 @@ class CommandRegistryTest {
                 registry.attach(
                     LOGGER_ID,
                     listOf(
-                        builtin(BuiltinCommandType.TAKE_SCREENSHOT, "file") {
+                        builtin(BuiltinCommand.TAKE_SCREENSHOT, "file") {
                             success(CommandAttachment.file(builtinFile, "application/octet-stream"))
                         },
                     ),
                 )
 
                 registry.dispatch(1, "file", null, "session")
-                bridge.builtinDispatchers.getValue(BuiltinCommandType.TAKE_SCREENSHOT.wireValue).dispatch(
+                bridge.builtinDispatchers.getValue(BuiltinCommand.TAKE_SCREENSHOT.wireValue).dispatch(
                     2,
                     "file",
                     null,
@@ -1830,13 +1871,13 @@ class CommandRegistryTest {
 
     /** A built-in with the given handler, for driving the registry directly. */
     private fun builtin(
-        type: BuiltinCommandType,
+        command: BuiltinCommand<*>,
         artifactType: String,
         timeoutMs: Long? = null,
         handler: suspend CommandScope.() -> CommandResult,
     ): IBuiltinCommand =
         object : IBuiltinCommand {
-            override val type = type
+            override val command = command
             override val artifactType = artifactType
             override val timeoutMs = timeoutMs
 
@@ -1889,6 +1930,15 @@ class CommandRegistryTest {
             return registered.removeAll { it.second == key }
         }
 
+        override fun completeBuiltinRequest(
+            invocationId: Long,
+            fields: Array<Field>,
+            builtin: BuiltinCommandRequest,
+        ): Boolean {
+            completions.add(Completion(invocationId, null, null, fields.toList(), null, null, null, builtin))
+            return acceptCompletion
+        }
+
         override fun completeCommand(
             invocationId: Long,
             errorCode: String?,
@@ -1930,6 +1980,7 @@ class CommandRegistryTest {
         val attachment: ByteArray?,
         val attachmentPath: String?,
         val attachmentContentType: String?,
+        val builtin: BuiltinCommandRequest? = null,
     ) {
         fun field(key: String): String? = fields.firstOrNull { it.key == key }?.stringValue
     }

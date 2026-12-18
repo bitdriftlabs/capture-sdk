@@ -223,6 +223,7 @@ public final class Logger {
 
         self.underlyingLogger = CoreLogger(logger: logger)
 
+        StackCaptureBridge.prepareMainThreadID()
         let (uniqueCommands, duplicated) = commands.removingDuplicates()
         let commandBridge = CommandRegistrationBridge(logger: self.underlyingLogger)
         let disabledBuiltinTypes = Set(configuration.disabledBuiltinCommands.map(\.rawValue))

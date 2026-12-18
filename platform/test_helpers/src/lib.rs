@@ -43,7 +43,8 @@ use time::Duration;
 /// Helper to convert an `anyhow::Result` to a C string for FFI error reporting.
 /// Returns null on success, or an error string on failure.
 /// The returned pointer must be freed with `test_helpers_free_string`.
-fn result_to_c_error(result: anyhow::Result<()>) -> *const c_char {
+#[must_use]
+pub fn result_to_c_error(result: anyhow::Result<()>) -> *const c_char {
   match result {
     Ok(()) => std::ptr::null(),
     Err(e) => CString::new(e.to_string())

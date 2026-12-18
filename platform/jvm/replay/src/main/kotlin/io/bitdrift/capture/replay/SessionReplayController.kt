@@ -61,10 +61,6 @@ class SessionReplayController(
     internal object L {
         internal var logger: IReplayLogger? = null
 
-        fun v(message: String) {
-            logger?.logVerboseInternal(message)
-        }
-
         fun d(message: String) {
             logger?.logDebugInternal(message)
         }

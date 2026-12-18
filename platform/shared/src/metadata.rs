@@ -141,7 +141,7 @@ impl Mobile {
     if let Some(os_version) = self.os_version.as_ref() {
       fields.insert("os_version".into(), os_version.clone().into());
     }
-    match &self.platform_static_fields {
+    let log_os = match &self.platform_static_fields {
       PlatformStaticFields::Android(android) => {
         fields.insert("_manufacturer".into(), android.manufacturer.clone().into());
         fields.insert(
@@ -153,15 +153,12 @@ impl Mobile {
           android.os_api_level.to_string().into(),
         );
         fields.insert("_architecture".into(), android.architecture.clone().into());
+        "Android"
       },
       PlatformStaticFields::Apple(apple) => {
         fields.insert("_build_number".into(), apple.build_number.clone().into());
+        "iOS"
       },
-    }
-
-    let log_os = match self.platform {
-      Platform::Android => "Android",
-      Platform::Apple => "iOS",
     };
     fields.insert("os".into(), log_os.into());
     fields.insert("model".into(), self.model.clone().into());

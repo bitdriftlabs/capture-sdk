@@ -237,9 +237,8 @@ class StressTestRepository(
     }
 
     /**
-     * Before fix for BIT-8521, it reproduces the ConcurrentModificationException in ReplayDecorations.addDecorations on
-     * API < 29 by racing screen replay captures against rapid main-thread mutations of
-     * WindowManagerGlobal.mViews (dialogs, popups, toasts, and an injected trigger view).
+     * Races screen replay captures against rapid window changes on the main thread (dialogs,
+     * popups, toasts). It reproduced the ConcurrentModificationException of BIT-8521 on API < 29.
      */
     fun triggerScreenReplayCapture(activity: Activity) {
         val deadline = System.currentTimeMillis() + REPLAY_RACE_DURATION_MS
@@ -301,9 +300,8 @@ class StressTestRepository(
     }
 
     /**
-     * A no-op overlay View whose getRootWindowInsets() forces a synchronous main-thread
-     * addView/removeView when called off the main thread, mutating WindowManagerGlobal.mViews
-     * exactly while ReplayDecorations is iterating it on the background executor.
+     * A no-op overlay View that adds and removes a window when its root insets are read off the
+     * main thread. Replay now reads them on the main thread, so it no longer triggers.
      */
     private class RootMutationTriggerView(
         context: Context,

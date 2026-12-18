@@ -9,7 +9,6 @@ package io.bitdrift.capture.commands.settings
 
 import android.content.Context
 import android.content.SharedPreferences
-import io.bitdrift.capture.commands.CommandScope
 import io.bitdrift.capture.commands.IBuiltinCommand
 
 internal abstract class SettingsCommand(
@@ -18,6 +17,13 @@ internal abstract class SettingsCommand(
     override val artifactType: String = "settings"
     override val timeoutMs: Long? = 100
 
-    fun getSharedPreferences(scope: CommandScope): SharedPreferences =
-        scope.argument("file_name").let { context.getSharedPreferences(it, 0) }
+    /**
+     * The preferences file named [fileName], or the app's default file when it is null: the one
+     * `PreferenceManager.getDefaultSharedPreferences` returns, which AndroidX Preference also uses.
+     * The framework method is deprecated in favor of AndroidX's, but it opens the same file and
+     * spares the SDK that dependency.
+     */
+    @Suppress("DEPRECATION")
+    fun getSharedPreferences(fileName: String?): SharedPreferences =
+        fileName?.let { context.getSharedPreferences(it, 0) } ?: android.preference.PreferenceManager.getDefaultSharedPreferences(context)
 }

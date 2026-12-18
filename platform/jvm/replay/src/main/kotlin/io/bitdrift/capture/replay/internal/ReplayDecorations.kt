@@ -7,46 +7,25 @@
 
 package io.bitdrift.capture.replay.internal
 
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import io.bitdrift.capture.common.IWindowManager
-import io.bitdrift.capture.replay.ReplayType
 import io.bitdrift.capture.replay.SessionReplayController
 
-// Add the screen and keyboard layouts to the replay capture
-internal class ReplayDecorations(
-    private val displayManager: DisplayManagers,
-    private val windowManager: IWindowManager,
-) {
-    fun addDecorations(filteredCapture: FilteredCapture): FilteredCapture {
-        // Add screen size as the first element
-        val bounds = displayManager.computeDisplayRect()
+internal class ReplayDecorations {
+    /**
+     * Prepends the frame's [bounds] to [capture] and makes every rect relative to them.
+     *
+     * Views are captured in screen coordinates, but the replay player draws a canvas of the bounds'
+     * size from 0,0. The two only line up by themselves when the window fills the screen.
+     *
+     * [bounds] must be read together with the views: the window may move before this runs.
+     */
+    fun addDecorations(
+        bounds: ReplayRect,
+        capture: List<ReplayRect>,
+    ): MutableList<ReplayRect> {
         SessionReplayController.L.d("Display Screen size $bounds")
-        val screen: MutableList<ReplayRect> = mutableListOf(bounds)
-        screen.addAll(filteredCapture)
-
-        var imeBounds: ReplayRect
-        windowManager.getAllRootViews().iterator().forEach { rootView ->
-            ViewCompat.getRootWindowInsets(rootView)?.let { windowInset ->
-
-                // Add Keyboard overlay
-                val imeType = WindowInsetsCompat.Type.ime()
-                if (windowInset.isVisible(imeType)) {
-                    val insets = windowInset.getInsets(imeType)
-                    imeBounds =
-                        ReplayRect(
-                            type = ReplayType.Keyboard,
-                            x = rootView.left,
-                            y = rootView.bottom - insets.bottom,
-                            width = rootView.width,
-                            height = insets.bottom,
-                        )
-                    SessionReplayController.L.d("Keyboard IME size $imeBounds")
-                    screen.add(imeBounds)
-                }
-            }
-        }
-
-        return screen.toList()
+        val screen = ArrayList<ReplayRect>(capture.size + 1)
+        screen.add(bounds.relativeTo(bounds))
+        capture.mapTo(screen) { it.relativeTo(bounds) }
+        return screen
     }
 }

@@ -8,28 +8,26 @@
 package io.bitdrift.capture.commands.file
 
 import android.content.Context
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
-import io.bitdrift.capture.commands.typedArgument
 
 internal class FileDeleteCommand(
     context: Context,
 ) : FileCommand(context) {
-    override val type = BuiltinCommandType.FILE_DELETE
+    override val command = BuiltinCommand.FILE_DELETE
 
     override suspend fun execute(scope: CommandScope): CommandResult {
-        val path =
-            subpath(scope, pathRequired = true) ?: return CommandResult.Error("file does not exist")
+        val arguments = command.parse(scope)
+        val path = subpath(arguments.path) ?: return CommandResult.Error("file does not exist")
         if (path.isFile && path.delete()) {
             return CommandResult.Success()
         } else if (path.isDirectory) {
-            if (!scope.arguments.contains("recursive")) {
-                return CommandResult.Error(
+            val recursive =
+                arguments.recursive ?: return CommandResult.Error(
                     "did not delete file: declining to delete directory without recursive set to true",
                 )
-            }
-            if (scope.typedArgument("recursive", Boolean::class) && path.deleteRecursively()) {
+            if (recursive && path.deleteRecursively()) {
                 return CommandResult.Success()
             }
         }

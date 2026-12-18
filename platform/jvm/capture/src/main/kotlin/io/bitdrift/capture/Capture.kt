@@ -539,6 +539,10 @@ object Capture {
         /**
          * Registers a command that can be invoked remotely from the live debugger or from a workflow.
          *
+         * For a direct invocation, the SDK may run the handler on dispatch without a separate
+         * server acknowledgement. Side effects are not rolled back if the result cannot be
+         * accepted or delivered.
+         *
          * ```kotlin
          * Logger.registerCommand("flip_flag") {
          *     val flag = argument("flag")

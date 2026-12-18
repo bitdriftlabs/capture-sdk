@@ -30,6 +30,13 @@ internal interface ICommandBridge {
         key: String,
     ): Boolean
 
+    /** Completes the platform handler by delegating its result to a built-in in Rust. */
+    fun completeBuiltinRequest(
+        invocationId: Long,
+        fields: Array<Field>,
+        builtin: BuiltinCommandRequest,
+    ): Boolean
+
     /**
      * @param errorCode a [CommandErrorCode.wire] value, or null when the command succeeded.
      * @param errorMessage the failure detail; null when the command succeeded.

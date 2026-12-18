@@ -6,6 +6,7 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 @_spi(ExperimentalAPI) @testable import Capture
+import CaptureTestBridge
 import XCTest
 
 final class CommandsTargetTests: XCTestCase {
@@ -13,6 +14,73 @@ final class CommandsTargetTests: XCTestCase {
 
     override func setUp() {
         sut = CommandsTarget(registry: CommandRegistry())
+    }
+
+    func testResultSeparatesBuiltinRequestsFromCompletedAttachments() {
+        let request = BuiltinCommandRequest.fileList(path: "thumbnails")
+        let delegated = CommandResult(builtin: request, context: ["caller": "swift"])
+        XCTAssertEqual(delegated.builtin, request)
+        XCTAssertNil(delegated.attachment)
+        XCTAssertEqual(delegated.context, ["caller": "swift"])
+
+        let attachment = CommandAttachment(data: Data([1, 2, 3]), mimeType: "application/octet-stream")
+        let completed = CommandResult(attachment: attachment)
+        XCTAssertEqual(completed.attachment, attachment)
+        XCTAssertNil(completed.builtin)
+        XCTAssertNotEqual(CommandResult(), CommandResult(builtin: request))
+    }
+
+    func testBuiltInRequestFactoriesSupplyDefaultsAndPreserveExplicitValues() {
+        XCTAssertEqual(BuiltinCommandRequest.fileList(), .init(command: .fileList))
+        XCTAssertEqual(
+            BuiltinCommandRequest.fileList(path: ""),
+            .init(command: .fileList, arguments: ["path": .string("")])
+        )
+        XCTAssertEqual(
+            BuiltinCommandRequest.stackSamplingTrace(durationMs: 0),
+            .init(command: .stackSamplingTrace, arguments: [
+                "duration_ms": .int64(0),
+                "frequency_hz": .int64(100),
+                "buffer_size_kb": .int64(2048),
+            ])
+        )
+        XCTAssertEqual(BuiltinCommandRequest.stackSamplingTrace(), .stackSamplingTrace(durationMs: 3000))
+        XCTAssertEqual(BuiltinCommandRequest.memoryDump(), .memoryDump(includeHeap: true))
+        XCTAssertEqual(
+            BuiltinCommandRequest.memoryDump(includeHeap: false),
+            .init(command: .memoryDump, arguments: ["include_heap": .bool(false)])
+        )
+        XCTAssertEqual(BuiltinCommandRequest.dumpDeviceBuffer(), .init(command: .dumpDeviceBuffer))
+    }
+
+    func testCustomHandlerReturnsBuiltinRequestThroughNativeCompletion() async {
+        let registry = CommandRegistry(commands: [
+            Command(key: "builtin_attachment_bridge") { _ in
+                // Exercise every bridge type in one completion without running the selected built-in.
+                let request = BuiltinCommandRequest(command: .userSettingsSet, arguments: [
+                    "unsigned": .uint64(UInt64.max),
+                    "signed": .int64(Int64.min),
+                    "enabled": .bool(false),
+                    "text": .string("capture"),
+                    "double": .double(1.25),
+                    "bytes": .binary(Data([0, 128, 255])),
+                ])
+                return .success(CommandResult(builtin: request, context: ["caller": "swift"]))
+            },
+        ])
+        let target = CommandsTarget(registry: registry)
+        let failure: String? = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                if let error = run_builtin_attachment_completion_test(target) {
+                    let message = String(cString: error)
+                    test_helpers_free_string(UnsafeMutablePointer(mutating: error))
+                    continuation.resume(returning: message)
+                } else {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+        XCTAssertNil(failure)
     }
 
     func testParsingArgumentsReportsMissingArgumentName() {

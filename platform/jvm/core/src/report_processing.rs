@@ -7,6 +7,7 @@
 
 use crate::jni::{CachedMethod, JValueWrapper, initialize_method_handle};
 use bd_client_common::error::InvariantError;
+use bd_client_common::file_system::write_file_atomic_sync;
 use bd_error_reporter::reporter::handle_unexpected_error_with_details;
 use bd_proto::flatbuffers::report::bitdrift_public::fbs::issue_reporting::v_1::{
   AppBuildNumber,
@@ -179,7 +180,7 @@ pub(crate) fn persist_anr(
   );
 
   builder.finish(report_offset, None);
-  std::fs::write(report.destination, builder.finished_data())?;
+  write_file_atomic_sync(report.destination.as_ref(), builder.finished_data())?;
   log::trace!("persisted report from {}", report.timestamp_millis);
   Ok(())
 }

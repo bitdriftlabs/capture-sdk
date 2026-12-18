@@ -8,17 +8,18 @@
 package io.bitdrift.capture.commands.settings
 
 import android.content.Context
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
 
 internal class SettingsClearCommand(
     context: Context,
 ) : SettingsCommand(context) {
-    override val type: BuiltinCommandType = BuiltinCommandType.USER_SETTINGS_CLEAR
+    override val command = BuiltinCommand.USER_SETTINGS_CLEAR
 
     override suspend fun execute(scope: CommandScope): CommandResult {
-        getSharedPreferences(scope).edit().clear().apply()
+        val arguments = command.parse(scope)
+        getSharedPreferences(arguments.fileName).edit().clear().apply()
         return CommandResult.Success()
     }
 }

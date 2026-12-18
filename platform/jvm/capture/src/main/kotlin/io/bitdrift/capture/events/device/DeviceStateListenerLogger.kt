@@ -51,16 +51,22 @@ internal class DeviceStateListenerLogger(
         private const val THERMAL_STATE_CHANGE = "ThermalStateChange"
     }
 
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private val thermalCallback = this::logThermalStatusChanged
+    // PowerManager finds a listener by identity, so stop() has to hand back the very object that
+    // start() registered. A function reference would be wrapped in a new listener at each call.
+    private var thermalStatusListener: PowerManager.OnThermalStatusChangedListener? = null
+
+    // Whether start() registered anything, which is what stop() has to undo. The runtime flag can
+    // change in between, so stop() cannot go by it.
+    private var isRegistered = false
 
     // keep a snapshot of the current configuration in a new instance since Android updates the same reference
     private var prevConfig: AtomicReference<Configuration> = AtomicReference(Configuration(context.resources.configuration))
 
     override fun start() {
-        if (!runtime.isEnabled(RuntimeFeature.DEVICE_STATE_EVENTS)) {
+        if (isRegistered || !runtime.isEnabled(RuntimeFeature.DEVICE_STATE_EVENTS)) {
             return
         }
+        isRegistered = true
 
         val filter = IntentFilter()
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED)
@@ -71,20 +77,24 @@ internal class DeviceStateListenerLogger(
         context.registerComponentCallbacks(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            powerMonitor.powerManager?.addThermalStatusListener(executor, thermalCallback)
+            val listener = PowerManager.OnThermalStatusChangedListener(::logThermalStatusChanged)
+            powerMonitor.powerManager?.addThermalStatusListener(executor, listener)
+            thermalStatusListener = listener
         }
     }
 
     override fun stop() {
-        if (!runtime.isEnabled(RuntimeFeature.DEVICE_STATE_EVENTS)) {
+        if (!isRegistered) {
             return
         }
+        isRegistered = false
 
         context.unregisterReceiver(this)
         context.unregisterComponentCallbacks(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            powerMonitor.powerManager?.removeThermalStatusListener(thermalCallback)
+            thermalStatusListener?.let { powerMonitor.powerManager?.removeThermalStatusListener(it) }
+            thermalStatusListener = null
         }
     }
 

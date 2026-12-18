@@ -10,6 +10,7 @@
 #import "bd-report-writer/ffi.h"
 
 #import <mach/exception_types.h>
+#import <os/log.h>
 #include <stdlib.h>
 #include <stdint.h>
 #import <signal.h>
@@ -73,7 +74,6 @@ static id object_for_key(NSDictionary *dict, NSString *key, Class klass) {
 @property CAPMemoryPressureLevel memoryPressureLevel;
 @property CAPAppEnvironment appEnvironment;
 @property (nullable, strong) NSString *teamIdentifier;
-@property (nonnull, strong) NSFileManager *fileManager;
 @property (nonnull, strong) MetricKitDiagnosticParsing *parsing;
 @end
 
@@ -84,8 +84,7 @@ static id object_for_key(NSDictionary *dict, NSString *key, Class klass) {
       fileSizeOptimizationEnabled:(BOOL)fileSizeOptimizationEnabled
                memoryPressureLevel:(CAPMemoryPressureLevel)memoryPressureLevel
                     appEnvironment:(CAPAppEnvironment)appEnvironment
-                    teamIdentifier:(nullable NSString *)teamIdentifier
-                       fileManager:(NSFileManager *)fileManager {
+                    teamIdentifier:(nullable NSString *)teamIdentifier {
   if (self = [super init]) {
     self.outputDir = outputDir;
     self.sdkVersion = sdkVersion;
@@ -93,7 +92,6 @@ static id object_for_key(NSDictionary *dict, NSString *key, Class klass) {
     self.memoryPressureLevel = memoryPressureLevel;
     self.appEnvironment = appEnvironment;
     self.teamIdentifier = teamIdentifier;
-    self.fileManager = fileManager;
     self.parsing = [MetricKitDiagnosticParsing new];
   }
   return self;
@@ -623,9 +621,13 @@ static id object_for_key(NSDictionary *dict, NSString *key, Class klass) {
   NSString *identifier = [[NSUUID UUID] UUIDString];
   NSString *filename = [NSString stringWithFormat:@"%Lf_%@_%@.cap",
                           truncl(timestamp), [self.parsing nameForReportType:reportType], identifier];
-  NSString *path = [[self.outputDir URLByAppendingPathComponent:filename] path];
-  [self.fileManager createFileAtPath:path contents:data attributes:0];
   bdrw_dispose_buffer_handle(handle);
+
+  NSURL *destination = [self.outputDir URLByAppendingPathComponent:filename];
+  NSError *error = nil;
+  if (![data writeToURL:destination options:NSDataWritingAtomic error:&error]) {
+    os_log_error(OS_LOG_DEFAULT, "Failed to publish issue report (%{public}ld)", (long)error.code);
+  }
 }
 
 @end

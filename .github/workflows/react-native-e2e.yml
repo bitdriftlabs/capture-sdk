@@ -1,12 +1,9 @@
 name: React Native E2E
 on:
-  pull_request:
-    paths:
-      - 'platform/es/**'
-      - '.github/workflows/react-native-e2e.yml'
+  workflow_call:
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: react-native-e2e-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
 defaults:
@@ -44,13 +41,8 @@ jobs:
       - name: Install Hermes sample dependencies
         working-directory: platform/es/examples/HermesSample
         run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          pkg.dependencies['@bitdrift/react-native'] = process.env.RN_PACKAGE_TARBALL;
-          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
-          NODE
-          npm install --no-package-lock
+          # Use the sample lockfile, substituting the SDK tarball built by this job.
+          npm install --install-links --no-audit --no-fund "$RN_PACKAGE_TARBALL"
 
       - name: Install CocoaPods
         working-directory: platform/es/examples/HermesSample/ios
@@ -91,6 +83,8 @@ jobs:
     name: ios [new_arch = ${{ matrix.settings.new_arch }}]
     runs-on: macos-15
     timeout-minutes: 45
+    env:
+      EXPO_IOS_APP: examples/expo/ios/build/Build/Products/Debug-iphonesimulator/ExpoExample.app
     steps:
       - uses: actions/checkout@v4
 
@@ -150,33 +144,19 @@ jobs:
 
       - name: Boot iOS Simulator
         run: |
-          DEVICE_ID=$(python - <<'PY'
-          import json
-          import subprocess
-          data = subprocess.check_output([
-              "xcrun",
-              "simctl",
-              "list",
-              "devices",
-              "available",
-              "-j",
-          ])
-          devices = json.loads(data)["devices"]
-          for runtime, entries in devices.items():
-              for device in entries:
-                  if device.get("name", "").startswith("iPhone"):
-                      print(device["udid"])
-                      raise SystemExit(0)
-          raise SystemExit("No available iPhone simulators found")
-          PY
-          )
-          xcrun simctl boot "$DEVICE_ID" || true
+          if ! DEVICE_ID=$(xcrun simctl create "Capture RN E2E" \
+            com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro \
+            com.apple.CoreSimulator.SimRuntime.iOS-18-5); then
+            xcrun simctl list runtimes
+            exit 1
+          fi
+          xcrun simctl boot "$DEVICE_ID"
           xcrun simctl bootstatus "$DEVICE_ID" -b
           echo "DEVICE_ID=$DEVICE_ID" >> "$GITHUB_ENV"
 
       - name: Install app on simulator
         run: |
-          xcrun simctl install "$DEVICE_ID" examples/expo/ios/build/Build/Products/Debug-iphonesimulator/ExpoExample.app
+          xcrun simctl install "$DEVICE_ID" "$EXPO_IOS_APP"
 
       - name: Resolve Metro cache directory
         id: metro-cache-dir
@@ -198,7 +178,9 @@ jobs:
       - name: Wait for Metro bundler
         run: |
           for ((attempt = 0; attempt < 60; attempt++)); do
-            curl -sf http://localhost:8081/status | grep -q "packager-status:running" && exit 0
+            if status=$(curl -sf --max-time 2 http://localhost:8081/status) && [[ "$status" == "packager-status:running" ]]; then
+              exit 0
+            fi
             sleep 2
           done
           echo "Metro bundler did not start"
@@ -217,20 +199,41 @@ jobs:
           key: ${{ steps.metro-cache.outputs.cache-primary-key }}
 
       - name: Run Maestro tests
-        timeout-minutes: 15
+        id: maestro
+        shell: bash
+        timeout-minutes: 20
         run: |
-          cd examples/expo
-          maestro test maestro_flow.yaml
+          log="$RUNNER_TEMP/maestro-first-attempt.log"
+          if maestro --no-ansi --device "$DEVICE_ID" test examples/expo/maestro_flow.yaml 2>&1 | tee "$log"; then
+            exit 0
+          fi
+
+          # Retry only an XCTest driver startup timeout, never a flow that started.
+          if ! grep -Fq 'IOSDriverTimeoutException:' "$log" ||
+            grep -Fq 'Running on ' "$log"; then
+            exit 1
+          fi
+
+          echo "::warning::Maestro's iOS driver did not start; retrying once on a reset simulator."
+          echo "retried=true" >> "$GITHUB_OUTPUT"
+          xcrun simctl shutdown "$DEVICE_ID" || true # The simulator may already have stopped.
+          xcrun simctl erase "$DEVICE_ID"
+          xcrun simctl boot "$DEVICE_ID"
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl install "$DEVICE_ID" "$EXPO_IOS_APP"
+          maestro --no-ansi --device "$DEVICE_ID" test examples/expo/maestro_flow.yaml
         env:
           MAESTRO_CLI_NO_ANALYTICS: true
           MAESTRO_DRIVER_STARTUP_TIMEOUT: 300000
 
       - name: Upload Maestro artifacts
         uses: actions/upload-artifact@v4
-        if: failure()
+        if: failure() || steps.maestro.outputs.retried == 'true'
         with:
           name: maestro-ios-${{ matrix.settings.new_arch }}-test-results
-          path: ~/.maestro/tests/*
+          path: |
+            ~/.maestro/tests/*
+            ${{ runner.temp }}/maestro-first-attempt.log
 
       - name: Print Expo logs
         if: always()

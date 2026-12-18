@@ -23,6 +23,7 @@ swift_library(
     ) + [
         "//proto:builtin_command_swift_source",
         "//proto:log_type_swift_source",
+        "//proto:report_layout_swift_source",
     ],
     copts = [
         # Xcode 27 requires an explicit language mode when emitting module interfaces.
@@ -88,6 +89,7 @@ bitdrift_rust_library(
     visibility = ["//visibility:public"],
     deps = [
         "//platform/memory:bd_memory_dump",
+        "//platform/profiler",
         "//platform/shared:platform-shared",
     ],
 )

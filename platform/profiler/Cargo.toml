@@ -1,0 +1,14 @@
+[package]
+edition      = "2024"
+license-file = "LICENSE"
+name         = "profiler"
+publish      = false
+version      = "1.0.0"
+
+[dependencies]
+bd-proto.workspace    = true
+bd-unwind             = { path = "../unwind" }
+libc.workspace        = true
+log.workspace         = true
+parking_lot.workspace = true
+protobuf.workspace    = true

@@ -28,3 +28,6 @@ pub mod memory_dump;
 pub mod resource_utilization;
 mod session;
 pub mod session_replay;
+mod stack_capture;
+mod stack_profile;
+mod stack_profile_output;

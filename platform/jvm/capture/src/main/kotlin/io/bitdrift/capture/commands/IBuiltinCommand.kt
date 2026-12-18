@@ -13,8 +13,8 @@ package io.bitdrift.capture.commands
  * registrations with the core.
  */
 internal interface IBuiltinCommand {
-    /** The wire id and key generated from workflow_command.proto. */
-    val type: BuiltinCommandType
+    /** The generated command: its public type, wire id and typed argument parser. */
+    val command: BuiltinCommand<*>
 
     /** The artifact contract type ID of the attachment this command returns. */
     val artifactType: String

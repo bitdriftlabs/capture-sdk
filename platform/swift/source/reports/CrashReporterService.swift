@@ -29,7 +29,6 @@ private struct RuntimeFileState {
         static let KSCrashDirectory = "reports/kscrash"
         static let bitdriftCrashReporterDirectory = "reports/bitdrift_crash_reporter"
         static let configCSV = "reports/config.csv"
-        static let reportCollectionDirectory = "reports/new"
     }
 
     private let ksCrashHandler: any KSCrashHandling
@@ -248,7 +247,7 @@ private extension CrashReporterService {
         let fileSizeOptimizationEnabled = underlyingLogger.runtimeValue(.optimizeFatalIssueReportSize)
         let memoryPressureLevel = underlyingLogger.previousMemoryPressureLevel()
         let appDistribution = self.appDistributionInspector.inspect()
-        let outputDir = sdkBaseURL.appendingPathComponent(Constants.reportCollectionDirectory, isDirectory: true)
+        let outputDir = sdkBaseURL.appendingPathComponent(ReportLayout.newDirectory, isDirectory: true)
         return DiagnosticEventReporter(
             outputDir: outputDir,
             sdkVersion: capture_get_sdk_version(),
@@ -338,7 +337,7 @@ extension CrashReporterService {
         let useStackOverlapMatching = underlyingLogger.runtimeValue(.crashThreadMatchingByStackOverlap)
         let fileSizeOptimizationEnabled = underlyingLogger.runtimeValue(.optimizeFatalIssueReportSize)
         let memoryPressureLevel = underlyingLogger.previousMemoryPressureLevel()
-        let outputDir = sdkBaseURL.appendingPathComponent(Constants.reportCollectionDirectory, isDirectory: true)
+        let outputDir = sdkBaseURL.appendingPathComponent(ReportLayout.newDirectory, isDirectory: true)
         return MetricKitDiagnosticManager(
             outputDir: outputDir,
             sdkVersion: capture_get_sdk_version(),

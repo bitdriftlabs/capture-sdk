@@ -1,7 +1,7 @@
 # Change Log
 
 ## [Unreleased]
-[Unreleased]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.1...HEAD
+[Unreleased]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.53.1...HEAD
 
 ### Both
 
@@ -36,6 +36,116 @@
 **Added**
 
 - Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- Nothing yet!
+
+## [0.53.1]
+[0.53.1]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.53.0...v0.53.1
+
+### Both
+
+**Added**
+
+- Custom commands can delegate to a built-in using a typed `BuiltinCommandRequest`.
+  Dump Buffer is supported for direct commands only.
+
+**Changed**
+
+- Direct command handlers can start on dispatch without waiting for a separate server acknowledgement.
+
+**Fixed**
+
+- Issue reports are now published only after the write completes. Unreadable reports are removed
+  when they can be safely identified as corrupt. On Android and React Native iOS, the SDK clears its
+  staging files from interrupted writes at startup.
+
+### Android
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- `CommandResult` has a new experimental subtype, `CommandResult.Builtin`. When recompiling,
+  Kotlin `when` expressions that only handle `Success` and `Error` need a `Builtin` or `else` branch.
+- Session replay capture allocates fewer objects and avoids repeated text measurements.
+- Removed the `FilteredCapture` typealias. `IReplayLogger.onScreenCaptured` now declares its screen
+  parameter as `List<ReplayRect>`, which is the same type.
+
+**Fixed**
+
+- Fixed an `IllegalArgumentException` thrown when the SDK stops its platform event listeners on
+  Android 10 and above. It left the thermal status listener registered.
+- Session replay now captures a new frame when the keyboard is shown or hidden and nothing else
+  on screen changes. The keyboard is also read on the main thread, with the rest of the screen.
+- Session replay now captures a new frame when the screen changes size around a window that does not
+  fill it, such as a small dialog-style activity.
+- Session replay frames captured while the app's window is away from the screen's origin, as in
+  freeform, desktop, split-screen and letterboxed windows, no longer show blank or cut off in the
+  2D view.
+- Session replay no longer hides the screen under a `ComposeView` that draws nothing itself, such as a
+  full-screen toast host above the app's content.
+- Session replay no longer treats a Compose container without a background as opaque because it has a
+  test tag or other semantics. This needs Compose 1.10 or above.
+
+### iOS
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- Fixed a crash when the `take_screenshot` command captured a screen containing a MapKit map.
+
+## [0.53.0]
+[0.53.0]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.52.1...v0.53.0
+
+### Both
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- Nothing yet!
+
+### Android
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- `BuiltinCommandType` is now a class of constants instead of an enum.
+- The user settings commands now use the app's default SharedPreferences file when `file_name` is omitted, instead of failing with `invalid_arguments`.
+
+**Fixed**
+
+- Nothing yet!
+
+### iOS
+
+**Added**
+
+- Added the built-in `stack_sampling_trace` command to capture stack sampling profiles.
 
 **Changed**
 

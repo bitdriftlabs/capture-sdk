@@ -27,7 +27,7 @@ import io.bitdrift.capture.replay.IReplayLogger
 import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.SessionReplayConfiguration
 import io.bitdrift.capture.replay.SessionReplayController
-import io.bitdrift.capture.replay.internal.FilteredCapture
+import io.bitdrift.capture.replay.internal.ReplayRect
 import io.bitdrift.capture.threading.CaptureDispatchers
 
 // Controls the replay feature
@@ -66,7 +66,7 @@ internal class SessionReplayTarget(
 
     override fun onScreenCaptured(
         encodedScreen: ByteArray,
-        screen: FilteredCapture,
+        screen: List<ReplayRect>,
         metrics: ReplayCaptureMetrics,
     ) {
         logger.logSessionReplayScreen(

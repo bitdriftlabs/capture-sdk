@@ -8,23 +8,22 @@
 package io.bitdrift.capture.commands.settings
 
 import android.content.Context
-import io.bitdrift.capture.commands.BuiltinCommandType
+import io.bitdrift.capture.commands.BuiltinCommand
 import io.bitdrift.capture.commands.CommandArgument
 import io.bitdrift.capture.commands.CommandArgumentTypeException
 import io.bitdrift.capture.commands.CommandResult
 import io.bitdrift.capture.commands.CommandScope
-import io.bitdrift.capture.commands.MissingCommandArgumentException
 
 internal class SettingsSetCommand(
     context: Context,
 ) : SettingsCommand(context) {
-    override val type: BuiltinCommandType = BuiltinCommandType.USER_SETTINGS_SET
+    override val command = BuiltinCommand.USER_SETTINGS_SET
 
     override suspend fun execute(scope: CommandScope): CommandResult {
-        val key = scope.argument("key")
-        val value = scope.arguments["value"] ?: throw MissingCommandArgumentException("value")
-        with(getSharedPreferences(scope).edit()) {
-            when (value) {
+        val arguments = command.parse(scope)
+        val key = arguments.key
+        with(getSharedPreferences(arguments.fileName).edit()) {
+            when (val value = arguments.value) {
                 is CommandArgument.Binary -> throw invalidValue(value)
                 is CommandArgument.UInt64 -> throw invalidValue(value)
                 is CommandArgument.Bool -> putBoolean(key, value.value)

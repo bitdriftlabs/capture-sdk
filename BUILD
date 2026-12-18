@@ -1,3 +1,4 @@
+load("@aspect_bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_apple//apple:apple.bzl", "apple_static_framework_import")
 load("@rules_kotlin//kotlin:core.bzl", "define_kt_toolchain", "kt_compiler_plugin", "kt_kotlinc_options")
 load("@rules_kotlin//kotlin:jvm.bzl", "kt_javac_options")
@@ -15,6 +16,18 @@ load("//bazel:framework_imports_extractor.bzl", "framework_imports_extractor")
 load("//bazel:rustfmt.bzl", "rustfmt_runner")
 load("//bazel/android:artifacts.bzl", "android_artifacts")
 load("//bazel/ios:xcframework.bzl", "ios_xcframework_archive_breakdown", "strip_rust_metadata_xcframework")
+
+# React Native builds outside Bazel and ships these sources in its pod and npm package.
+write_source_files(
+    name = "report_layout_sources",
+    additional_update_targets = ["//platform/jvm/capture:report_layout_kt"],
+    # platform/es is ignored by Bazel globs. The diff tests still compare the named files.
+    check_that_out_file_exists = False,
+    files = {
+        "platform/es/packages/react-native/android/src/main/java/com/bdreactnative/ReportLayout.kt": "//proto:react_native_report_layout_kt_source",
+        "platform/es/packages/react-native/ios/ReportLayout.swift": "//proto:report_layout_swift_source",
+    },
+)
 
 alias(
     name = "ios_app",
@@ -60,13 +73,17 @@ set -euo pipefail
 IOS_CAPTURE_AR="$(location //bazel/ios:llvm_ar)" \
 IOS_CAPTURE_XCFRAMEWORK_ROOT="$(location :ios_xcframework_for_distribution)" \
     bash "$(location ci/check_ios_xcframework_archive_members.sh)"
+bash "$(location //bazel:check_no_proto_reflection.sh)" "$(location //bazel/ios:llvm_nm)" \
+    "$(location :ios_xcframework_for_distribution)/ios-arm64/Capture.framework/Capture"
 touch "$@"
 """,
     exec_compatible_with = ["@platforms//os:macos"],
     tags = ["manual"],
     tools = [
         "ci/check_ios_xcframework_archive_members.sh",
+        "//bazel:check_no_proto_reflection.sh",
         "//bazel/ios:llvm_ar",
+        "//bazel/ios:llvm_nm",
     ],
 )
 

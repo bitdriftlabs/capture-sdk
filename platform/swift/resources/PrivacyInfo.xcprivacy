@@ -24,6 +24,17 @@
 	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
+	  <!-- System boot time APIs: mach_absolute_time -->
+	  <dict>
+		<key>NSPrivacyAccessedAPIType</key>
+		<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+		<key>NSPrivacyAccessedAPITypeReasons</key>
+		<array>
+			<!-- Measure elapsed intervals between in-app events and enable timers -->
+			<string>35F9.1</string>
+		</array>
+	  </dict>
+
 	  <!-- File timestamp APIs: stat / fstat / lstat / fstatat -->
 	  <dict>
 		<key>NSPrivacyAccessedAPIType</key>
