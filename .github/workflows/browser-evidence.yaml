@@ -9,6 +9,7 @@ on:
       - '!platform/es/scripts/prepare_rn_ios_artifact.mjs'
       - '!platform/es/scripts/update_rn_capture_version.sh'
       - 'MODULE.bazel'
+      - 'Cargo.toml'
       - 'platform/es/buf.gen.yaml'
       - 'platform/es/nx.json'
       - 'platform/es/package*.json'

@@ -12,7 +12,7 @@
       "executor": "nx:run-commands",
       "inputs": ["production", "^production", "browserBindings"],
       "options": { "command": "npm run build -w @bitdrift/browser" },
-      "outputs": ["{projectRoot}/dist"]
+      "outputs": ["{projectRoot}/dist", "{projectRoot}/src/generated"]
     },
     "test": {
       "executor": "nx:run-commands",

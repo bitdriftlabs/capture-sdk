@@ -48,6 +48,7 @@
         sdk = await initialize({
           appId: `browser-mobile-benchmark-${marker}`,
           endpoint: location.origin,
+          webSocketUrl: null,
           apiKey: 'benchmark-key',
           maxPendingMetrics: count,
           onMetric: () => {

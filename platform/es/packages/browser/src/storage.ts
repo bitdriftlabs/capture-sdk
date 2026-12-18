@@ -830,6 +830,12 @@ export class MemoryLogStore implements LogStore {
   async acknowledgeMetric(id: string): Promise<void> {
     this.metrics.delete(id);
   }
+  async discardClaimedMetrics(claims: readonly UploadLease[]): Promise<void> {
+    for (const claim of claims) {
+      if (matchesLease(this.metrics.get(claim.id), claim))
+        this.metrics.delete(claim.id);
+    }
+  }
   async acknowledgeMetricBatch(ids: readonly string[]): Promise<void> {
     for (const id of ids) this.metrics.delete(id);
   }
@@ -1918,6 +1924,16 @@ export class IndexedDbLogStore implements LogStore {
     for (const metric of batch) store.put(metric);
     await transactionDone(tx);
     return batch;
+  }
+
+  async discardClaimedMetrics(claims: readonly UploadLease[]): Promise<void> {
+    const tx = this.database.transaction('metricOutputs', 'readwrite');
+    const store = tx.objectStore('metricOutputs');
+    for (const claim of claims) {
+      const row = await requestResult(store.get(claim.id));
+      if (matchesLease(row, claim)) store.delete(claim.id);
+    }
+    await transactionDone(tx);
   }
 
   async acknowledgeMetricBatch(ids: readonly string[]): Promise<void> {

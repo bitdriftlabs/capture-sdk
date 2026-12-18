@@ -301,7 +301,7 @@ Web Jest: sdk-transport.spec.ts, workflow-recovery.spec.ts, workflow-clock.spec.
 
 [Capability definition](../../../../docs/sdk-coverage.md#wf-02)
 
-The [conformance suite](../../packages/browser/test/workflow-conformance.spec.ts) discovers 82 fixtures from the [pinned shared-core revision](../../packages/browser/test/fixtures/shared-core-exports.json). A fresh export on December 16, 2026 passed all 187 Rust library tests and matched the SHA cache. Ordinary workflow cases compare actions and generated logs during uninterrupted execution and after checkpoint restoration. Inputs include the buffer IDs used for streaming. The fixtures cover selected native scenarios and do not establish parity for every operator.
+The [conformance suite](../../packages/browser/test/workflow-conformance.spec.ts) discovers 82 fixtures from the shared-core revision pinned in [Cargo.toml](../../../../Cargo.toml). A fresh export on December 16, 2026 passed all 187 Rust library tests and matched the SHA cache. Ordinary workflow cases compare actions and generated logs during uninterrupted execution and after checkpoint restoration. Inputs include the buffer IDs used for streaming. The fixtures cover selected native scenarios and do not establish parity for every operator.
 
 [Workflow action tests](../../packages/browser/test/workflow-actions.spec.ts) cover message, field and composition cases. [Workflow protobuf tests](../../packages/browser/test/workflow-proto.spec.ts) cover regex-triggered capture.
 

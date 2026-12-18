@@ -10,7 +10,11 @@
       "options": {
         "command": "npm run build -w @bitdrift/browser && npx esbuild tests/browser/main.ts --bundle --format=esm --platform=browser --target=es2022 --outfile=tests/browser/public/demo.js"
       },
-      "outputs": ["{projectRoot}/public/demo.js"]
+      "outputs": [
+        "{projectRoot}/public/demo.js",
+        "{workspaceRoot}/packages/browser/dist",
+        "{workspaceRoot}/packages/browser/src/generated"
+      ]
     },
     "demo": {
       "executor": "nx:run-commands",

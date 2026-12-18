@@ -35,12 +35,20 @@ runs:
         path: platform/es/cache/browser-api/${{ steps.browser-api.outputs.revision }}
         key: browser-api-${{ steps.browser-api.outputs.revision }}
 
+    - name: Read the shared-core revision
+      id: shared-core
+      shell: bash
+      working-directory: platform/es
+      run: |
+        revision="$(node packages/browser/test/support/generate-workflow-fixtures.mjs --print-revision)"
+        echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
     - name: Cache native browser workflow fixtures
       id: browser-workflow-fixtures
       uses: actions/cache@v4
       with:
-        path: platform/es/cache/browser-workflow-fixtures
-        key: browser-workflow-fixtures-${{ hashFiles('platform/es/packages/browser/test/fixtures/shared-core-exports.json', 'platform/es/packages/browser/test/support/generate-workflow-fixtures.mjs') }}
+        path: platform/es/cache/browser-workflow-fixtures/${{ steps.shared-core.outputs.revision }}
+        key: browser-workflow-fixtures-${{ steps.shared-core.outputs.revision }}-${{ hashFiles('platform/es/packages/browser/test/support/generate-workflow-fixtures.mjs') }}
 
     - name: Install native workflow fixture build dependencies
       shell: bash

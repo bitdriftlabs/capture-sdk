@@ -72,7 +72,9 @@ export class BrowserSpan {
     const normalizedEndTimeMs =
       endTimeMs !== undefined && Number.isFinite(endTimeMs)
         ? endTimeMs
-        : undefined;
+        : this.customStartTimeMs !== undefined
+          ? Date.now()
+          : undefined;
     const normalizedResult: SpanResult = [
       'success',
       'failure',

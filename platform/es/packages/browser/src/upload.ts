@@ -35,7 +35,11 @@ import type {
   SankeyOutput,
 } from './types.js';
 import { DEFAULT_MAX_WEBSOCKET_MESSAGE_BYTES } from './transport.js';
-import { encodeCaptureUpload, encodeMetricBatch } from './wire.js';
+import {
+  encodeCaptureUpload,
+  encodeMetricBatch,
+  isEncodableMetric,
+} from './wire.js';
 import { DataSchema } from './generated/bitdrift_public/protobuf/logging/v1/payload_pb.js';
 
 // The browser transport and Loop API WebSocket both cap a binary message at 1 MiB.
@@ -389,6 +393,9 @@ export class CaptureUploader {
           'metric_upload_rejected',
           upload.error || String(upload.metricsDropped),
         );
+      // A drop count can accompany a completed upload with validation drops.
+      // An error without a drop count leaves the batch eligible for retry.
+      if (upload.error && !upload.metricsDropped) return;
       try {
         await this.options
           .store()
@@ -478,21 +485,32 @@ export class CaptureUploader {
           this.inFlightMetrics.delete(id);
       while (this.canFlush && this.inFlightMetrics.size < concurrency) {
         const store = this.options.store();
-        const batch = await store.claimMetricBatch(
+        const claimed = await store.claimMetricBatch(
           this.options.owner,
           Date.now(),
           this.leaseMs,
           batchSize,
         );
-        if (!batch.length) break;
+        if (!claimed.length) break;
+        const invalid = claimed.filter((metric) => !isEncodableMetric(metric));
+        const batch = invalid.length
+          ? claimed.filter(isEncodableMetric)
+          : claimed;
+        if (invalid.length) {
+          await store.discardClaimedMetrics(invalid);
+          for (const metric of invalid)
+            this.diagnostic('metric_unencodable_dropped', metric.id);
+        }
+        if (!batch.length) continue;
         if (!this.canFlush) {
           disconnected = true;
           await store.releaseUnsent('metricOutputs', batch);
           break;
         }
         const uploadId = batch[0].uploadBatchId ?? batch[0].id;
+        const request = encodeMetricBatch(batch, uploadId);
         this.inFlightMetrics.set(uploadId, batch);
-        if (!this.options.send(encodeMetricBatch(batch, uploadId))) {
+        if (!this.options.send(request)) {
           this.inFlightMetrics.delete(uploadId);
           await store.releaseUnsent('metricOutputs', batch);
           this.diagnostic('metric_transport_backpressure', uploadId);

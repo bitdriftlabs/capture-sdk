@@ -469,7 +469,7 @@ describe('OUT-01/NET-02 durable workflow counter delivery', () => {
       sessionId: 'session',
       timestampMs: 100,
       name: 'latency',
-      value: 42,
+      value: -42,
       kind: 'histogram' as const,
       tags: { page: 'checkout' },
       status: 'pending' as const,
@@ -504,12 +504,78 @@ describe('OUT-01/NET-02 durable workflow counter delivery', () => {
           {
             metricNameType: { case: 'metricId', value: 'latency' },
             tags: { page: 'checkout' },
-            data: { case: 'inlineHistogramValues', value: { values: [42] } },
+            data: { case: 'inlineHistogramValues', value: { values: [-42] } },
           },
         ],
       },
     });
   });
+
+  it.each(['memory', 'indexeddb'])(
+    'retires an invalid stored metric and uploads its valid batch mate (%s)',
+    async (storage) => {
+      jest
+        .useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] })
+        .setSystemTime(100);
+      const store =
+        storage === 'memory'
+          ? new MemoryLogStore(10, 1000)
+          : await IndexedDbLogStore.open(crypto.randomUUID(), 1000, 1000);
+      const metric = {
+        sourceLogId: 'event',
+        workflowId: 'workflow',
+        sessionId: 'session',
+        timestampMs: 100,
+        name: 'counter',
+        status: 'pending' as const,
+      };
+      await store.commitWorkflowEvent(
+        log('event', 'session'),
+        'tab',
+        { version: 1, configurationSignature: 'test', runs: [] },
+        0,
+        [
+          { ...metric, id: 'invalid', value: -1 },
+          { ...metric, id: 'valid', value: 2 },
+        ],
+      );
+      const sent: Api.ApiRequest[] = [];
+      const diagnostics = jest.fn();
+      const uploader = new CaptureUploader({
+        store: () => store,
+        owner: 'tab',
+        bufferUuid: 'buffer',
+        send: (request) => {
+          sent.push(request);
+          return true;
+        },
+        onDiagnostic: diagnostics,
+      });
+      await uploader.flushMetric(1, 32);
+      expect(sent).toHaveLength(1);
+      const request = sent[0].requestType;
+      if (request.case !== 'statsUpload') throw new Error('missing upload');
+      expect(request.value.snapshot).toHaveLength(1);
+      expect(diagnostics).toHaveBeenCalledWith(
+        'metric_unencodable_dropped',
+        'invalid',
+      );
+      await uploader.onResponse(
+        create(Api.ApiResponseSchema, {
+          responseType: {
+            case: 'statsUpload',
+            value: create(Api.StatsUploadResponseSchema, {
+              uploadUuid: request.value.uploadUuid,
+              metricsDropped: 1,
+              error: 'invalid metric',
+            }),
+          },
+        }),
+      );
+      expect(await store.hasPendingMetrics()).toBe(false);
+      store.close();
+    },
+  );
 
   it('encodes the native stats envelope and retries one metric with a stable upload ID', async () => {
     const store = new MemoryLogStore(10, 1000);
@@ -627,11 +693,24 @@ describe('OUT-01/NET-02 durable workflow counter delivery', () => {
         },
         leaseMs: 30,
       });
-    await uploader('first').flushMetric(4, 32);
+    const first = uploader('first');
+    await first.flushMetric(4, 32);
     const original = sent[0].requestType;
     if (original.case !== 'statsUpload')
       throw new Error('missing stats upload');
     expect(original.value.snapshot).toHaveLength(3);
+    await first.onResponse(
+      create(Api.ApiResponseSchema, {
+        responseType: {
+          case: 'statsUpload',
+          value: create(Api.StatsUploadResponseSchema, {
+            uploadUuid: original.value.uploadUuid,
+            error: 'Web stats upload is already in progress',
+          }),
+        },
+      }),
+    );
+    expect(await store.hasPendingMetrics()).toBe(true);
     const retrying = uploader('second');
     await retrying.flushMetric();
     expect(sent).toHaveLength(1);

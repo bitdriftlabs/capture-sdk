@@ -161,18 +161,20 @@ export function encodeMetricBatch(
   });
 }
 
+export function isEncodableMetric(output: MetricOutput): boolean {
+  return (
+    !!output.id &&
+    !!output.name &&
+    Number.isFinite(output.value) &&
+    (output.kind === 'histogram' ||
+      (Number.isSafeInteger(output.value) && output.value >= 0)) &&
+    Number.isFinite(output.timestampMs) &&
+    output.timestampMs >= 0
+  );
+}
+
 function encodeMetricSnapshot(output: MetricOutput) {
-  if (
-    !output.id ||
-    !output.name ||
-    !Number.isFinite(output.value) ||
-    output.value < 0 ||
-    ((output.kind ?? 'counter') === 'counter' &&
-      !Number.isSafeInteger(output.value)) ||
-    !Number.isFinite(output.timestampMs) ||
-    output.timestampMs < 0
-  )
-    throw new Error('invalid workflow metric');
+  if (!isEncodableMetric(output)) throw new Error('invalid workflow metric');
   const at = create(TimestampSchema, {
     seconds: BigInt(Math.floor(output.timestampMs / 1000)),
     nanos: Math.trunc(output.timestampMs % 1000) * 1_000_000,

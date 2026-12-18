@@ -788,22 +788,21 @@ test('SESS-03 same-document hash navigation refreshes activity', async ({
     },
     baseTime + timeoutMs - 1,
   );
-  await page.evaluate(
-    (time) => {
-      Date.now = () => time;
+  const refreshAt = async (time: number) => {
+    await page.evaluate((now) => {
+      Date.now = () => now;
+      // The simulator refresh fetches data asynchronously. Make status() wait for this result.
+      document.querySelector('#status')!.textContent = '';
       (document.querySelector('#refresh') as HTMLButtonElement).click();
-    },
-    baseTime + 2 * timeoutMs - 2,
+    }, time);
+    return status(page);
+  };
+  expect((await refreshAt(baseTime + 2 * timeoutMs - 2)).sessionId).toBe(
+    original.sessionId,
   );
-  expect((await status(page)).sessionId).toBe(original.sessionId);
-  await page.evaluate(
-    (time) => {
-      Date.now = () => time;
-      (document.querySelector('#refresh') as HTMLButtonElement).click();
-    },
-    baseTime + 2 * timeoutMs - 1,
+  expect((await refreshAt(baseTime + 2 * timeoutMs - 1)).sessionId).not.toBe(
+    original.sessionId,
   );
-  expect((await status(page)).sessionId).not.toBe(original.sessionId);
 });
 
 test('BUF-06/BUF-04 capture includes two tab sessions with original attribution', async ({

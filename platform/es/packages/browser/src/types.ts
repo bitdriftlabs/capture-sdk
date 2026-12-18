@@ -331,6 +331,7 @@ export interface LogStore {
     limit: number,
   ): Promise<MetricOutput[]>;
   acknowledgeMetric(id: string): Promise<void>;
+  discardClaimedMetrics(claims: readonly UploadLease[]): Promise<void>;
   acknowledgeMetricBatch(ids: readonly string[]): Promise<void>;
   claimSankey(
     owner: string,

@@ -35,7 +35,7 @@ jobs:
               echo "$check=false" >> "$GITHUB_OUTPUT"
             fi
           }
-          select_check es MODULE.bazel platform/es/ .github/workflows/es-library.yaml .github/actions/browser-test-setup/ .github/actions/javascript-setup/ .github/workflows/react-native-checks.yml
+          select_check es Cargo.toml MODULE.bazel platform/es/ .github/workflows/es-library.yaml .github/actions/browser-test-setup/ .github/actions/javascript-setup/ .github/workflows/react-native-checks.yml
           # Keep shared workspace inputs and unknown ES paths covered.
           select_check e2e \
             platform/es/ \

@@ -19,21 +19,21 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { revision } = JSON.parse(
-  readFileSync(
-    new URL('../fixtures/shared-core-exports.json', import.meta.url),
-    'utf8',
-  ),
+// Follow the native SDK's shared-core dependency.
+const manifest = readFileSync(
+  new URL('../../../../../../Cargo.toml', import.meta.url),
+  'utf8',
 );
-if (!/^[a-f0-9]{40}$/.test(revision)) {
-  throw new Error('The shared-core fixture revision must be a full commit SHA');
-}
+const remote = 'https://github.com/bitdriftlabs/shared-core.git';
+const dependency = manifest.match(/^bd-api\s*=\s*\{([^}]+)\}/m)?.[1];
+const revision = dependency?.match(/\brev\s*=\s*"([a-f0-9]{40})"/)?.[1];
+if (!revision || dependency.match(/\bgit\s*=\s*"([^"]+)"/)?.[1] !== remote)
+  throw new Error('Expected a shared-core Git revision for bd-api in Cargo.toml');
+
 const cacheRoot = fileURLToPath(
   new URL('../../../../cache/browser-workflow-fixtures/', import.meta.url),
 );
 const fixtureDir = join(cacheRoot, revision);
-const remote = 'https://github.com/bitdriftlabs/shared-core.git';
-
 const cacheFile = join(fixtureDir, 'fixtures.json');
 
 function validate(fixtures) {
@@ -193,5 +193,6 @@ export function generatedChainBytes() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.stdout.write(JSON.stringify(workflowFixtures()));
+  if (process.argv[2] === '--print-revision') console.log(revision);
+  else process.stdout.write(JSON.stringify(workflowFixtures()));
 }

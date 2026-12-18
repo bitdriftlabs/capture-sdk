@@ -28,6 +28,9 @@
 
 **Fixed**
 
+- Web preview: Retry failed metric uploads with the original upload ID, send signed histogram
+  samples, and discard unencodable stored samples without blocking the upload queue.
+- Web preview: Report the full duration of backdated spans that end without an explicit timestamp.
 - Web preview: Match configured buffer log types exactly, including replay and span logs.
 - Web preview: Start one recorder when an idle session expires and keep queued frames in their original session.
 - Web preview: Preserve the device ID across equivalent endpoint URLs and when either browser storage API is unavailable.

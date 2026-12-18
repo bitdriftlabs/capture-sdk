@@ -111,4 +111,26 @@ describe('OUT-03 manual spans', () => {
     ).toEqual([LogType.SPAN, LogType.SPAN]);
     await sdk.shutdown();
   });
+
+  it('uses the end event time for a backdated span without an explicit end', async () => {
+    browserGlobals();
+    const sdk = await initialize({
+      appId: `span-${crypto.randomUUID()}`,
+      endpoint: 'https://example.test',
+      webSocketUrl: null,
+      apiKey: 'test-key',
+    });
+    const now = Date.now();
+    const wallClock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    try {
+      const span = sdk.startSpan('checkout', { startTimeMs: now - 5000 });
+      await span!.end('success');
+      const logs = await sdk.readCapture(await sdk.capture());
+      expect(logs.map((log) => log.timestampMs)).toEqual([now - 5000, now]);
+      expect(logs[1].fields._duration_ms).toBe('5000');
+    } finally {
+      wallClock.mockRestore();
+      await sdk.shutdown();
+    }
+  });
 });
