@@ -23,7 +23,6 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.44.0
-          cache: true
       - run: flutter pub publish --dry-run
 
   tag:
@@ -84,7 +83,6 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.44.0
-          cache: true
       - run: flutter pub get
       - name: Set up pub.dev authentication
         uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
