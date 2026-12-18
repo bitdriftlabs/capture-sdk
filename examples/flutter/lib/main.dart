@@ -4,7 +4,7 @@ import 'dart:ffi';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:capture_flutter/capture_flutter.dart';
+import 'package:bitdrift_capture/bitdrift_capture.dart';
 
 final _timeToInteractive = Completer<Duration>();
 

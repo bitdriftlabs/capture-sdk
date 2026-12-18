@@ -271,7 +271,7 @@ class CaptureFlutterPlugin : FlutterPlugin, MethodCallHandler {
     }
 
     private fun logNetworkResponse(call: MethodCall, result: MethodChannel.Result) {
-        Logger.log(call.requireArguments().toHttpRequestInfo())
+        Logger.log(call.requireArguments().toHttpResponseInfo())
         result.success(null)
     }
 

@@ -1,5 +1,5 @@
-import 'package:capture_flutter/capture_flutter.dart';
-import 'package:capture_flutter/src/error_reporter.dart';
+import 'package:bitdrift_capture/bitdrift_capture.dart';
+import 'package:bitdrift_capture/src/error_reporter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

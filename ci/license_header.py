@@ -33,7 +33,7 @@ exclude_dirs = (
 )
 exclude_files = (
     # Swift Package Manager requires swift-tools-version to be the first line.
-    './platform/capture_flutter/ios/capture_flutter/Package.swift',
+    './platform/capture_flutter/ios/bitdrift_capture/Package.swift',
 )
 
 extensions_to_check = ('.rs', '.toml', '.kt', '.java', '.swift', '.js', '.ts')

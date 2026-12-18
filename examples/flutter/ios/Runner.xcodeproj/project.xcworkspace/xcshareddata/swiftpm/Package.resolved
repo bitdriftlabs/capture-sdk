@@ -5,8 +5,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/bitdriftlabs/capture-ios.git",
       "state" : {
-        "revision" : "474d7504ef9b5cdc28ecdaebb32e6bf665e0b0ef",
-        "version" : "0.24.1"
+        "revision" : "4b8d88a539692f3b3673d359ea7e7a13f50b4110",
+        "version" : "0.53.0"
       }
     },
     {

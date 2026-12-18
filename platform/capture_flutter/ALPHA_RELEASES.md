@@ -6,7 +6,7 @@ This record tracks the immutable Git tags customers use to consume the Flutter a
 
 Before releasing, update `pubspec.yaml` with the new Flutter alpha version, move these notes to a matching versioned section, add its tag link, and restore this template.
 
-TODO: Before publishing, update the native SDK dependencies in `android/build.gradle.kts` and `ios/capture_flutter.podspec` to the latest compatible published Capture SDK releases.
+TODO: Before publishing, update the native SDK dependencies in `android/build.gradle.kts` and `ios/bitdrift_capture/Package.swift` to the latest compatible published Capture SDK releases.
 
 ## [Unreleased notes here]
 ### Both
@@ -25,6 +25,10 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
 
 ## [Unreleased]
 ### Both
+
+**Changed**
+
+- Rename the Flutter package to `bitdrift_capture`. Update the dependency name and import `package:bitdrift_capture/bitdrift_capture.dart`.
 
 **Added**
 
@@ -66,11 +70,21 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
 
 - Session replay now captures the final frame of an animation or navigation transition.
 
+### Android
+
+**Fixed**
+
+- Fixed HTTP response logging for requests made with `CaptureHttpClient` and responses logged with `Capture.logNetworkResponse`.
+
 ### iOS
 
 **Added**
 
 - Session replay support.
+
+**Changed**
+
+- The iOS plugin now requires Swift Package Manager. Apps that disabled SwiftPM must enable it before upgrading from 0.0.4.
 
 **Fixed**
 

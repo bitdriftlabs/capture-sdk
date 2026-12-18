@@ -26,7 +26,6 @@ ios/.symlinks/
 ios/Runner/GeneratedPluginRegistrant.*
 ios/Runner.xcodeproj/project.xcworkspace/xcuserdata/
 ios/Runner.xcodeproj/xcuserdata/
-ios/Runner.xcworkspace/
 
 # Force-include iOS project (overrides root *.xcodeproj ignore)
 !ios/Runner.xcodeproj/

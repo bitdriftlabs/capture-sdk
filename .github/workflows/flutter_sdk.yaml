@@ -49,3 +49,18 @@ jobs:
       #   run: |
       #     flutter pub get
       #     flutter build apk --debug
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.0'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.0
+          cache: true
+      - name: Build iOS example with Swift Package Manager
+        working-directory: examples/flutter
+        run: flutter build ios --simulator
