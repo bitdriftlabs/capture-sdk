@@ -1,0 +1,91 @@
+name: Publish Flutter to pub.dev
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Validate the package without tagging or publishing
+        type: boolean
+        default: false
+
+defaults:
+  run:
+    working-directory: platform/capture_flutter
+
+jobs:
+  validate:
+    name: Validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.0
+          cache: true
+      - run: flutter pub publish --dry-run
+
+  tag:
+    name: Tag
+    needs: validate
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Ensure release tag
+        id: release
+        run: |
+          version=$(sed -n 's/^version: //p' pubspec.yaml)
+          test -n "$version"
+          tag="flutter-v$version"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
+            echo "::error::Expected $tag for package version $version."
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$GITHUB_SHA" ]]; then
+              echo "::error::$tag already points to a different commit."
+              exit 1
+            fi
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Start publication on the tag ref
+        if: github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: gh workflow run publish_flutter_pub_dev.yaml --ref "$TAG" -f dry_run=false
+
+  publish:
+    name: Publish
+    needs: tag
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment: pub-dev
+    concurrency:
+      group: flutter-pub-dev-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.0
+          cache: true
+      - run: flutter pub get
+      - name: Set up pub.dev authentication
+        uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+      - run: flutter pub publish --force
