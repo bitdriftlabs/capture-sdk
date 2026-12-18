@@ -4,7 +4,7 @@ import 'dart:ffi';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:capture_flutter/capture_flutter.dart';
+import 'package:bitdrift_capture/bitdrift_capture.dart';
 
 final _timeToInteractive = Completer<Duration>();
 
@@ -81,7 +81,7 @@ class _HomePageState extends State<HomePage> {
         apiUrl: _apiUrl,
         enableSessionReplay: true,
         initialFields: const {'example_app': 'flutter'},
-        sessionConfiguration: SessionConfiguration(null, null, (sessionId) {
+        sessionConfiguration: SessionConfiguration(onSessionIdChanged: (sessionId) {
           print("started new session: $sessionId");
         }),
       );

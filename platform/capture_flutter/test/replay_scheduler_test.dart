@@ -1,4 +1,4 @@
-import 'package:capture_flutter/src/replay_scheduler.dart';
+import 'package:bitdrift_capture/src/replay_scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

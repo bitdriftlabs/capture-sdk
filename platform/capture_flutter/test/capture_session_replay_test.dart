@@ -1,4 +1,4 @@
-import 'package:capture_flutter/capture_flutter.dart';
+import 'package:bitdrift_capture/bitdrift_capture.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

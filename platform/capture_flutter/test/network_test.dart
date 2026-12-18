@@ -1,4 +1,4 @@
-import 'package:capture_flutter/capture_flutter.dart';
+import 'package:bitdrift_capture/bitdrift_capture.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

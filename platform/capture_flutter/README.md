@@ -1,4 +1,4 @@
-# capture_flutter
+# bitdrift_capture
 
 > Alpha prototype. This package is not yet published to pub.dev. Install an immutable Git tag as described below.
 
@@ -7,6 +7,8 @@ Official Flutter plugin for the [Bitdrift Capture SDK](https://bitdrift.io).
 Provides logging, session management, entity correlation, distributed tracing, wireframe session replay, and Dart error reporting for Flutter apps on iOS and Android.
 
 ## Installation
+
+The latest published tag (0.0.4) uses the name `capture_flutter`. For the next alpha, use `bitdrift_capture` as the dependency name and update imports as shown in Quick Start.
 
 ```yaml
 dependencies:
@@ -22,7 +24,7 @@ The Flutter package version is defined in [`pubspec.yaml`](pubspec.yaml). Each p
 ## Quick Start
 
 ```dart
-import 'package:capture_flutter/capture_flutter.dart';
+import 'package:bitdrift_capture/bitdrift_capture.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -172,7 +174,7 @@ Not supported yet:
 
 ## Platform Requirements
 
-- iOS 15.0+
+- iOS 15.0+ with Swift Package Manager enabled (the default in Flutter 3.44+)
 - Android minSdk 23
 - Flutter 3.44+ / Dart 3.12+ (required for Android's Built-in Kotlin support — see `ALPHA_RELEASES.md`)
 
@@ -182,9 +184,7 @@ The `version` in `pubspec.yaml` is the release source of truth. The matching cus
 
 Prepare a release in a PR: update `pubspec.yaml`, the installation tag above, and move the reviewed notes from `## [Next release]` to a matching versioned entry in `ALPHA_RELEASES.md`; then restore the empty `Next release` template. When that PR merges to `main`, the `Publish Flutter Alpha Release Tag` GitHub Actions workflow validates the prepared release metadata and creates `flutter-prototype-<version>` from the merge commit.
 
-The CocoaPods `capture_flutter` version follows the native iOS SDK release line and is independent of the Flutter prototype tag.
-
-Before publishing the next Flutter alpha release, update the `BitdriftCapture` dependency in `ios/capture_flutter.podspec` to the latest compatible released iOS SDK version.
+Before publishing the next alpha, verify the native iOS SDK dependency in `ios/bitdrift_capture/Package.swift`.
 
 Do not retag an existing prototype release: Git consumers depend on its commit remaining immutable.
 

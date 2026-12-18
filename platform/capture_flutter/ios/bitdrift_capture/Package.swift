@@ -9,21 +9,23 @@
 import PackageDescription
 
 let package = Package(
-    name: "capture_flutter",
+    name: "bitdrift_capture",
     platforms: [
         .iOS(.v15)
     ],
     products: [
-        .library(name: "capture-flutter", targets: ["capture_flutter"])
+        .library(name: "bitdrift-capture", targets: ["bitdrift_capture"])
     ],
     dependencies: [
-        .package(url: "https://github.com/bitdriftlabs/capture-ios.git", from: "0.24.1")
+        .package(name: "FlutterFramework", path: "../FlutterFramework"),
+        .package(url: "https://github.com/bitdriftlabs/capture-ios.git", from: "0.53.0"),
     ],
     targets: [
         .target(
-            name: "capture_flutter",
+            name: "bitdrift_capture",
             dependencies: [
-                .product(name: "Capture", package: "capture-ios")
+                .product(name: "FlutterFramework", package: "FlutterFramework"),
+                .product(name: "Capture", package: "capture-ios"),
             ]
         ),
     ]

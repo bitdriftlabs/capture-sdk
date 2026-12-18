@@ -10,7 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  capture_flutter:
+  bitdrift_capture:
     path: ../../platform/capture_flutter
   shared_preferences: ^2.2.0
 

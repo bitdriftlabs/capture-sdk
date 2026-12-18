@@ -1,4 +1,4 @@
-rootProject.name = "capture_flutter"
+rootProject.name = "bitdrift_capture"
 
 pluginManagement {
     repositories {

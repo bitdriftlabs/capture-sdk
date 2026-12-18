@@ -72,7 +72,7 @@ class LicenseHeaderTest(unittest.TestCase):
 
     def test_explicit_root_manifest_and_swift_package_exemption(self):
         (self.root / 'Cargo.toml').write_text('[workspace]\n')
-        package = self.root / 'platform/capture_flutter/ios/capture_flutter/Package.swift'
+        package = self.root / 'platform/capture_flutter/ios/bitdrift_capture/Package.swift'
         package.parent.mkdir(parents=True)
         package.write_text('// swift-tools-version: 5.9\n')
         for manifest, swift_package in (

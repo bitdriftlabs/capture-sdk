@@ -52,9 +52,15 @@ class Capture {
     Map<String, String> initialFields = const {},
   }) async {
     if (_interop != null) {
-      _interop?.setCallback(sessionConfiguration.onSessionIdChanged);
+      _interop?.setSessionUpdateCallback(
+        sessionConfiguration.onSessionIdChanged,
+      );
     } else {
-      _interop = Interop(_channel, sessionConfiguration.onSessionIdChanged);
+      _interop = Interop(
+        _channel,
+        _logInteropError,
+        sessionConfiguration.onSessionIdChanged,
+      );
     }
     final result = await _channel.invokeMethod<bool>('start', {
       'apiKey': apiKey,
@@ -382,5 +388,13 @@ class Capture {
   /// `enableDartErrorReporting`; use this for errors caught by the app.
   static void reportError(Object error, StackTrace? stack) {
     DartErrorReporter.report(error, stack);
+  }
+
+  static Future<void> _logInteropError(
+    String message,
+    Object error,
+    StackTrace stack,
+  ) async {
+    await logError(message, error: error, stackTrace: stack);
   }
 }

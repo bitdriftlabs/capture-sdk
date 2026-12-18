@@ -31,6 +31,6 @@ kotlin {
 }
 
 dependencies {
-    implementation("io.bitdrift:capture:0.24.1")
+    implementation("io.bitdrift:capture:0.53.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
