@@ -1,7 +1,52 @@
 # Change Log
 
 ## [Unreleased]
-[Unreleased]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.53.0...HEAD
+[Unreleased]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.53.1...HEAD
+
+### Both
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- Nothing yet!
+
+### Android
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- Nothing yet!
+
+### iOS
+
+**Added**
+
+- Nothing yet!
+
+**Changed**
+
+- Nothing yet!
+
+**Fixed**
+
+- Nothing yet!
+
+## [0.53.1]
+[0.53.1]: https://github.com/bitdriftlabs/capture-sdk/compare/v0.53.0...v0.53.1
 
 ### Both
 
@@ -30,6 +75,7 @@
 
 - `CommandResult` has a new experimental subtype, `CommandResult.Builtin`. When recompiling,
   Kotlin `when` expressions that only handle `Success` and `Error` need a `Builtin` or `else` branch.
+- Session replay capture allocates fewer objects and avoids repeated text measurements.
 - Removed the `FilteredCapture` typealias. `IReplayLogger.onScreenCaptured` now declares its screen
   parameter as `List<ReplayRect>`, which is the same type.
 
