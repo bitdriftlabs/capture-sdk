@@ -42,6 +42,28 @@ class IssueReporterStoreTest {
     }
 
     @Test
+    fun onlyExplicitCleanupRemovesStagingFiles() {
+        val directories = listOf("reports/new", "reports/watcher/current_session", "reports/watcher/previous_session")
+        for (path in directories) {
+            val reports = dir.resolve(path).toFile().apply { mkdirs() }
+            reports.resolve("abandoned.bitdrift-partial").writeText("incomplete")
+            reports.resolve("published.cap").writeText("complete")
+        }
+
+        IssueReporterStore(dir.pathString).generateNonFatalIssueFilePath()
+
+        for (path in directories) {
+            assertThat(dir.resolve(path).toFile().list()).containsExactlyInAnyOrder("abandoned.bitdrift-partial", "published.cap")
+        }
+
+        IssueReporterStore.removeAbandonedStagingFiles(dir.pathString)
+
+        for (path in directories) {
+            assertThat(dir.resolve(path).toFile().list()).containsExactly("published.cap")
+        }
+    }
+
+    @Test
     fun persistFatalIssue_whenAnr_shouldAddTypeToFileName() {
         assertFileWithExpectedType(
             reportType = ReportType.AppNotResponding,
@@ -78,6 +100,7 @@ class IssueReporterStoreTest {
         assertFileWithExpectedType(
             reportType = ReportType.JavaScriptNonFatalError,
             "java_script_non_fatal_error",
+            isFatal = false,
         )
     }
 
@@ -86,6 +109,7 @@ class IssueReporterStoreTest {
         assertFileWithExpectedType(
             reportType = ReportType.StrictModeViolation,
             "strict_mode_violation",
+            isFatal = false,
         )
     }
 
@@ -134,6 +158,7 @@ class IssueReporterStoreTest {
         assertThat(files).isNotNull()
         assertThat(files!!.size).isNotEqualTo(0)
         val datafile = files[0]
+        assertThat(datafile.name).startsWith("${timestamp}_").endsWith(".cap")
         val data = ByteBuffer.wrap(datafile.readBytes())
         val parsed = Report.getRootAsReport(data)
 
@@ -152,21 +177,19 @@ class IssueReporterStoreTest {
     private fun assertFileWithExpectedType(
         reportType: Byte,
         expectedTypeInFileName: String,
+        isFatal: Boolean = true,
     ) {
         val terminationTimeStampInMilli = System.currentTimeMillis()
         val reportData = byteArrayOf()
-
-        storage.persistFatalIssue(
-            terminationTimeStampInMilli,
-            reportData,
-            reportType,
-        )
-
-        val reportsDir = dir.resolve("reports/new").toFile()
-        val generatedFile = reportsDir.listFiles()?.first()
-        assertThat(generatedFile).isNotNull()
-        generatedFile?.let {
-            assertThat(it.name.contains(expectedTypeInFileName)).isTrue()
-        }
+        val reportsDir =
+            if (isFatal) {
+                storage.persistFatalIssue(terminationTimeStampInMilli, reportData, reportType)
+                dir.resolve("reports/new")
+            } else {
+                storage.persistNonFatalIssue(terminationTimeStampInMilli, reportData, reportType)
+                dir.resolve("reports/watcher/current_session")
+            }
+        val generatedFile = checkNotNull(reportsDir.toFile().listFiles()).single()
+        assertThat(generatedFile.name).startsWith("${terminationTimeStampInMilli}_${expectedTypeInFileName}_").endsWith(".cap")
     }
 }

@@ -21,8 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
       fileSizeOptimizationEnabled:(BOOL)fileSizeOptimizationEnabled
                memoryPressureLevel:(CAPMemoryPressureLevel)memoryPressureLevel
                     appEnvironment:(CAPAppEnvironment)appEnvironment
-                    teamIdentifier:(nullable NSString *)teamIdentifier
-                       fileManager:(NSFileManager *)fileManager;
+                    teamIdentifier:(nullable NSString *)teamIdentifier;
 
 - (void)writeCrashReportWithType:(ReportType)reportType
                              dict:(NSDictionary *)crashDict

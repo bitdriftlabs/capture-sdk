@@ -11,6 +11,14 @@ mod tests;
 
 mod builtin_attachments;
 
+use bd_client_common::report_layout::{
+  CURRENT_SESSION_DIRECTORY,
+  NEW_DIRECTORY,
+  PREVIOUS_SESSION_DIRECTORY,
+  REPORTS_DIRECTORY,
+  STAGING_SUFFIX,
+  WATCHER_DIRECTORY,
+};
 use bd_proto::protos::logging::payload::data::Data_type;
 use bd_proto::protos::platform::platform::Platform;
 use bd_proto::protos::workflow::workflow_command::WellKnownCommandType;
@@ -231,14 +239,7 @@ fn pascal_case(name: &str) -> String {
   first.to_ascii_uppercase().to_string() + chars.as_str()
 }
 
-fn generate_builtin_commands(language: &str) {
-  let platform = match language {
-    "kotlin" => Platform::ANDROID,
-    "swift" => Platform::APPLE,
-    _ => panic!("invalid language"),
-  };
-  let commands = builtin_commands(platform);
-  // The Kotlin output is checked in for Gradle, so it carries the repository license header.
+fn print_license_header() {
   for line in [
     "// capture-sdk - bitdrift's client SDK",
     "// Copyright Bitdrift, Inc. All rights reserved.",
@@ -250,6 +251,61 @@ fn generate_builtin_commands(language: &str) {
   ] {
     println!("{line}");
   }
+}
+
+fn generate_report_layout(language: &str) {
+  let watcher = format!("{REPORTS_DIRECTORY}/{WATCHER_DIRECTORY}");
+  let constants = [
+    (
+      "NEW_DIRECTORY",
+      format!("{REPORTS_DIRECTORY}/{NEW_DIRECTORY}"),
+    ),
+    (
+      "CURRENT_SESSION_DIRECTORY",
+      format!("{watcher}/{CURRENT_SESSION_DIRECTORY}"),
+    ),
+    (
+      "PREVIOUS_SESSION_DIRECTORY",
+      format!("{watcher}/{PREVIOUS_SESSION_DIRECTORY}"),
+    ),
+    ("WATCHER_DIRECTORY", watcher),
+    ("STAGING_SUFFIX", STAGING_SUFFIX.to_owned()),
+  ];
+
+  print_license_header();
+  println!("// Generated from bd_client_common::report_layout; do not edit.");
+  match language {
+    "swift" => {
+      println!("enum ReportLayout {{");
+      for (name, value) in constants {
+        println!("    static let {} = {value:?}", camel_case(name));
+      }
+    },
+    "kotlin" | "react-native-kotlin" => {
+      let package = if language == "kotlin" {
+        "io.bitdrift.capture.reports"
+      } else {
+        "com.bdreactnative"
+      };
+      println!("package {package}\n\ninternal object ReportLayout {{");
+      for (name, value) in constants {
+        println!("    const val {name} = {value:?}");
+      }
+    },
+    _ => panic!("invalid language"),
+  }
+  println!("}}");
+}
+
+fn generate_builtin_commands(language: &str) {
+  let platform = match language {
+    "kotlin" => Platform::ANDROID,
+    "swift" => Platform::APPLE,
+    _ => panic!("invalid language"),
+  };
+  let commands = builtin_commands(platform);
+  // The Kotlin output is checked in for Gradle, so it carries the repository license header.
+  print_license_header();
   println!("// Generated from workflow_command.proto; do not edit.");
   match language {
     "kotlin" => {
@@ -358,13 +414,17 @@ public enum BuiltinCommandType: Int32, CaseIterable, Sendable {{"
   }
 }
 
-// Expected usage: ./main descriptor.json|builtin kotlin|swift > output
+// Expected usage: ./main descriptor.json|builtin|report-layout kotlin|swift|react-native-kotlin
 fn main() {
   static LOG_TYPE_FQN: &str = "bitdrift_public_fbs_logging_v1_LogType";
   let descriptor_json_file = std::env::args().nth(1).expect("invalid usage");
   let language = std::env::args().nth(2).expect("invalid usage");
   if descriptor_json_file == "builtin" {
     generate_builtin_commands(&language);
+    return;
+  }
+  if descriptor_json_file == "report-layout" {
+    generate_report_layout(&language);
     return;
   }
   let data = std::fs::read(descriptor_json_file).expect("failed to read descriptor file");

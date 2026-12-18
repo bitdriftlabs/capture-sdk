@@ -73,6 +73,14 @@ write_source_file(
     out_file = "src/main/kotlin/io/bitdrift/capture/commands/BuiltinCommandType.kt",
 )
 
+write_source_file(
+    name = "report_layout_kt",
+    in_file = "//proto:report_layout_kt_source",
+    out_file = "src/main/kotlin/io/bitdrift/capture/reports/ReportLayout.kt",
+    suggested_update_target = "//:report_layout_sources",
+    visibility = ["//:__pkg__"],
+)
+
 bitdrift_kt_android_library(
     name = "capture_logger_lib",
     srcs = glob(
@@ -81,12 +89,16 @@ bitdrift_kt_android_library(
         exclude = [
             "src/main/**/BuildConstants.kt",
             "src/main/**/BuiltinCommandType.kt",
+            "src/main/**/ReportLayout.kt",
         ],
     ),
     custom_package = "io.bitdrift.capture",
     # Compiled here rather than in :gen_sources: it uses CommandScope and declares internal classes
     # this library uses, which a separate Kotlin module could neither see nor expose.
-    generated_srcs = ["//proto:builtin_command_kt_source"],
+    generated_srcs = [
+        "//proto:builtin_command_kt_source",
+        "//proto:report_layout_kt_source",
+    ],
     tags = ["maven_coordinates=io.bitdrift:capture:$(pom_version)"],
     visibility = ["//visibility:public"],
     # Exported dependencies will appear as dependencies in the generated .pom xml.

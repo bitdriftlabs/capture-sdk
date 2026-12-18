@@ -9,40 +9,30 @@ import Foundation
 
 enum ReportDirectory {
     private static let fileManager = FileManager.default
-    private static let watcherDirPath = "reports/watcher"
-    
-    static func sdkBaseDirectory() -> URL? {
-        return try? fileManager.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-    }
-    
-    static func ensureSDKDirectory() -> URL? {
-        guard let baseDir = sdkBaseDirectory() else {
+
+    // Run once, before returning a path to either SDK startup or an early JS report.
+    private static let sdkDirectory: URL? = {
+        guard let baseDir = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
             return nil
         }
-        
         let sdkDir = baseDir.appendingPathComponent("bitdrift_capture", isDirectory: true)
-        
-        if !fileManager.fileExists(atPath: sdkDir.path) {
-            try? fileManager.createDirectory(at: sdkDir, withIntermediateDirectories: true)
+        for path in [ReportLayout.newDirectory, ReportLayout.currentSessionDirectory, ReportLayout.previousSessionDirectory] {
+            let directory = sdkDir.appendingPathComponent(path, isDirectory: true)
+            let files = try? fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey])
+            for file in files ?? [] where file.pathExtension == ReportLayout.stagingSuffix.dropFirst() {
+                if (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+                    try? fileManager.removeItem(at: file)
+                }
+            }
         }
-        
         return sdkDir
-    }
-    
-    static func getWatcherDirectory() -> URL? {
-        return ensureSDKDirectory()?.appendingPathComponent(watcherDirPath, isDirectory: true)
-    }
+    }()
     
     static func setupWatcherDirectory(enableJsErrors: Bool) {
-        guard let sdkDir = ensureSDKDirectory() else {
+        guard let sdkDir = sdkDirectory else {
             return
         }
-        let watcherDir = sdkDir.appendingPathComponent(watcherDirPath, isDirectory: true)
+        let watcherDir = sdkDir.appendingPathComponent(ReportLayout.watcherDirectory, isDirectory: true)
         
         if enableJsErrors {
             if !fileManager.fileExists(atPath: watcherDir.path) {
@@ -55,19 +45,13 @@ enum ReportDirectory {
         }
     }
     
-    static func reportsDirectory(isFatal: Bool) -> URL? {
-        guard let sdkDir = ensureSDKDirectory() else {
+    private static func reportsDirectory(isFatal: Bool) -> URL? {
+        guard let sdkDir = sdkDirectory else {
             return nil
         }
-        
-        let reportsDir: URL
-        if isFatal {
-            reportsDir = sdkDir.appendingPathComponent("reports/new", isDirectory: true)
-        } else if let watcherDir = getWatcherDirectory() {
-            reportsDir = watcherDir.appendingPathComponent("current_session", isDirectory: true)
-        } else {
-            return nil
-        }
+
+        let path = isFatal ? ReportLayout.newDirectory : ReportLayout.currentSessionDirectory
+        let reportsDir = sdkDir.appendingPathComponent(path, isDirectory: true)
         
         if !fileManager.fileExists(atPath: reportsDir.path) {
             try? fileManager.createDirectory(at: reportsDir, withIntermediateDirectories: true)
