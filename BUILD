@@ -399,6 +399,17 @@ py_test(
 )
 
 py_test(
+    name = "ci_changes_test",
+    size = "small",
+    srcs = [
+        "ci/ci_changes.py",
+        "ci/ci_changes_test.py",
+    ],
+    imports = ["ci"],
+    main = "ci/ci_changes_test.py",
+)
+
+py_test(
     name = "license_header_test",
     size = "small",
     srcs = [

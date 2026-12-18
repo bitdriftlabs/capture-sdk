@@ -28,7 +28,7 @@ jobs:
           select_check() {
             local check="$1"
             shift
-            git diff --name-only "$BASE_SHA...$HEAD_SHA" -- "$@" > "$RUNNER_TEMP/rn-changes"
+            git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA" -- "$@" > "$RUNNER_TEMP/rn-changes"
             if [[ -s "$RUNNER_TEMP/rn-changes" ]]; then
               echo "$check=true" >> "$GITHUB_OUTPUT"
             else
@@ -36,7 +36,21 @@ jobs:
             fi
           }
           select_check es platform/es/ .github/workflows/es-library.yaml .github/actions/javascript-setup/ .github/workflows/react-native-checks.yml
-          select_check e2e platform/es/ .github/workflows/react-native-e2e.yml .github/actions/javascript-setup/ .github/workflows/react-native-checks.yml
+          # Keep shared workspace inputs and unknown ES paths covered while skipping browser-only changes.
+          select_check e2e \
+            platform/es/ \
+            .github/workflows/react-native-e2e.yml \
+            .github/actions/javascript-setup/ \
+            .github/workflows/react-native-checks.yml \
+            ':(exclude)platform/es/packages/browser/' \
+            ':(exclude)platform/es/examples/browser/' \
+            ':(exclude)platform/es/tests/browser/' \
+            ':(exclude)platform/es/scripts/browser-*' \
+            ':(exclude)platform/es/scripts/regex-lite-reference/' \
+            ':(exclude)platform/es/scripts/generate-browser-bindings.mjs' \
+            ':(exclude)platform/es/scripts/normalize-browser-protos.mjs' \
+            ':(exclude)platform/es/buf.gen.yaml' \
+            ':(exclude)platform/es/playwright.config.ts'
           select_check versions \
             platform/es/packages/react-native/package.json \
             platform/es/packages/react-native/BdReactNative.podspec \
