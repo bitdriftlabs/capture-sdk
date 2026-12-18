@@ -1,0 +1,37 @@
+{
+  "device_command": {
+    "command_id": "db50add1-0022-4018-9535-98dad290c31c",
+    "device_id": "bfd79ad8-d1a2-4790-83c2-6efe62fe15c2",
+    "command": {
+      "registered_command": {
+        "registered_command_id": "browser-demo.echo"
+      },
+      "arguments": {
+        "message": {
+          "string_data": "hello-web"
+        }
+      }
+    },
+    "created_at": "2026-10-30T23:52:11.979670000Z",
+    "expires_at": "2026-10-31T23:52:11.979670000Z",
+    "invoked_by": {
+      "email": "api-key-user@bitdrift.invalid",
+      "id": "api-key-user/bitdrift"
+    },
+    "retained_until": "2026-11-29T23:52:11.979670000Z"
+  },
+  "progress": {
+    "persisted_result_bytes": "0"
+  },
+  "succeeded": {
+    "output_truncated": false,
+    "succeeded_at": "2026-10-30T23:52:12.005842000Z",
+    "context": {
+      "fields": {
+        "echo": {
+          "string_data": "hello-web"
+        }
+      }
+    }
+  }
+}

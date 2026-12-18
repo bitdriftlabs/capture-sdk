@@ -24,6 +24,15 @@ else
   while IFS= read -r -d '' path; do
     case "$path" in
       *.md | docs/*) continue ;;
+      # ES packages and their CI jobs do not build into the native APK or AAR.
+      platform/es/* | \
+        .github/actions/javascript-setup/* | \
+        .github/actions/browser-test-setup/* | \
+        .github/workflows/browser-evidence.yaml | \
+        .github/workflows/es-library.yaml | \
+        .github/workflows/react-native-checks.yml | \
+        .github/workflows/react-native-e2e.yml | \
+        .github/workflows/verify-sdk-versions.yml) continue ;;
     esac
     artifacts=true
 

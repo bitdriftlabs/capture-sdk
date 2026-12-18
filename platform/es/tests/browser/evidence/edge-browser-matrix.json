@@ -1,0 +1,21 @@
+{
+  "date": "2026-10-31",
+  "captureEsRevision": "a6ed823",
+  "playwrightVersion": "1.46.1",
+  "edgeVersion": "156.0.4314.50",
+  "environment": "macOS local simulator at 127.0.0.1:4176; task-owned Playwright web server stopped after each run",
+  "commands": [
+    "BROWSER_TEST_EDGE=1 npx playwright test --config=playwright.config.ts --project=edge",
+    "npx playwright test --config=playwright.config.ts"
+  ],
+  "results": {
+    "edge": { "passed": 33, "skipped": 0, "failed": 0 },
+    "chromiumFirefoxWebkit": { "passed": 96, "skipped": 3, "failed": 0 },
+    "total": { "passed": 129, "skipped": 3, "failed": 0 }
+  },
+  "existingSkips": [
+    "WebKit persistent-profile restart launcher segfaults before page creation on this host",
+    "Firefox and WebKit do not prove same-tab command handoff after full navigation"
+  ],
+  "limitations": "Simulator acceptance is separate from the local Loop API query probes and physical Safari/iOS Safari release smoke."
+}

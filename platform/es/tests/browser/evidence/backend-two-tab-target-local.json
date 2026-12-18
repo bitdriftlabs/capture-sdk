@@ -1,0 +1,30 @@
+{
+  "date": "2026-10-31",
+  "capabilities": ["BUF-04", "BUF-06", "NET-02"],
+  "target": "browser-demo:backend-two-tab",
+  "environment": "Headless Chromium, existing backend-mode demo, local Loop API and Timeline hydration",
+  "marker": "backend-two-tab-94d0074a-8ff8-43d4-bb8a-df57f0e6c0c8",
+  "firstSessionId": "527fbcb5-6171-4e8c-a3e4-1f35c218962f",
+  "secondSessionId": "fb997df9-68af-40d0-8d61-f17ae5edef8e",
+  "firstLogs": [
+    {
+      "message": "retained",
+      "eventId": "22165532-6e15-4228-9bf9-78ed4f425c8e",
+      "tabId": "345bc90e-840b-4c94-a32e-cdf2e569cda1"
+    },
+    {
+      "message": "trigger",
+      "eventId": "ba350497-60fb-4644-8d8d-ab8d5bc7fff1",
+      "tabId": "345bc90e-840b-4c94-a32e-cdf2e569cda1"
+    }
+  ],
+  "secondLogs": [
+    {
+      "message": "retained",
+      "eventId": "710e33f9-b84a-4093-8b83-f722fad8882d",
+      "tabId": "6f6ff905-6869-4177-ba69-470f59e8c347"
+    }
+  ],
+  "queryable": true,
+  "limitations": "Local Chromium and deployed workflow only; production rollout and physical Safari remain separate."
+}

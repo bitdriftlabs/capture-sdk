@@ -27,8 +27,18 @@ jobs:
       - name: Setup Javascript
         uses: ./.github/actions/javascript-setup
 
+      - name: Setup browser SDK test dependencies
+        uses: ./.github/actions/browser-test-setup
+
       - name: Test
-        run: npm run test
+        run: |
+          # These schema and fixture pins sit outside the Nx workspace.
+          if git diff --quiet "$NX_BASE" "$NX_HEAD" -- ../../MODULE.bazel ../../Cargo.toml; then
+            npm run test
+          else
+            npm run test -- --exclude=@bitdrift/browser
+            npm run test -w @bitdrift/browser
+          fi
 
   lint:
     name: ES lint

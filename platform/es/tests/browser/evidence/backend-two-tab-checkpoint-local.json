@@ -1,0 +1,47 @@
+{
+  "date": "2026-10-31",
+  "capabilities": [
+    "SES-01",
+    "BUF-04",
+    "BUF-06",
+    "NET-02"
+  ],
+  "environment": "Chromium headless, existing backend-mode demo at 127.0.0.1:4175, local Loop API through Envoy and Timeline hydration",
+  "workflowId": "uyK9",
+  "marker": "6c6d589f-2b5f-4cfd-bdc1-303ec42e74c8",
+  "browserStatus": {
+    "distinctTabIds": true,
+    "distinctSessionIds": true,
+    "persistence": "indexeddb",
+    "backendMode": true,
+    "retainedAndTriggerCommitted": true,
+    "metricUploadAcknowledgements": 2
+  },
+  "timeline": {
+    "first": {
+      "sessionId": "1fd4cd20-82c7-4c59-a4c1-d00a62d0bb4d",
+      "messages": [
+        "retained",
+        "trigger"
+      ],
+      "eventIds": [
+        "e643bd87-450f-4b09-bfd5-1118515dfdee",
+        "6b92bf80-c903-4eff-a81c-bb9286b2594d"
+      ],
+      "timelineLogCount": 2
+    },
+    "second": {
+      "sessionId": "b1509bd4-3bd4-4df5-8e0b-c3e3468ff88a",
+      "messages": [
+        "retained"
+      ],
+      "eventIds": [
+        "01d457e4-9c0c-4222-99d2-8b64500509dd"
+      ],
+      "timelineLogCount": 1
+    }
+  },
+  "query": "just local-dev::bd timeline logs <sessionId> -ojson",
+  "verified": true,
+  "limitations": "Chromium local POC; does not establish physical Safari or authenticated Explorations UI rendering."
+}

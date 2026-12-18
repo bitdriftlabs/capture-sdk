@@ -1,0 +1,12 @@
+{
+  "sessionId": "7f6356c2-0199-42de-86cc-413127143982",
+  "installationId": "afb2b88e-ee95-49a1-a9f4-1d1171390848",
+  "sdkStatus": {
+    "sdkVersion": "0.0.0-web-preview",
+    "connection": "connected",
+    "persistence": "indexeddb",
+    "sleeping": false
+  },
+  "metricEvents": ["PE3BaG-HwHWZwPPZzmWjEbEBjYIMeYIxZLNP87EeGH0=1"],
+  "diagnostics": ["buffer_size_override_not_applied: "]
+}

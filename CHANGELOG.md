@@ -7,15 +7,38 @@
 
 **Added**
 
-- Nothing yet!
+- Web preview: Warn about WebSocket connection failures and report server-side log drops through diagnostics.
+- Web preview: Stream matching browser logs to `bd tail` using the installation ID.
+- Web preview: Send first-class JavaScript issue reports for handled errors, uncaught exceptions, and unhandled promise rejections.
+- Web preview: Session replay requires a registered recorder. The SDK schedules frame callbacks and
+  logs replay events. The DOM wireframe recorder is available as a standalone example.
+- Web preview: Wait for queued workflow metric uploads with `flushMetrics()` before closing short-lived pages.
+- Web preview: Request temporary device codes and report live workflow debugger step counts.
+- Web preview: Configure an initial tab session ID and opt out of inactivity-based session rotation.
+- Web preview: Opt in to the upstream MUX configuration version required to test direct commands.
 
 **Changed**
 
-- Nothing yet!
+- Web preview: Remove `setApplicationState` and `clearApplicationState` to align with the shared API.
+  Feature flag exposures and persistent log fields remain supported.
+- Web preview: Derive the MUX WebSocket URL from the API endpoint. Set `webSocketUrl` to `null` for local-only logging.
+- Web preview: Report the Web platform and connect with origin-bound Web SDK keys.
+- Web preview: Apply runtime controls to registered replay recorders and prefer recent single-record
+  rrweb events during size-based eviction.
 
 **Fixed**
 
-- Nothing yet!
+- Web preview: Retry failed metric uploads with the original upload ID, send signed histogram
+  samples, and discard unencodable stored samples without blocking the upload queue.
+- Web preview: Report the full duration of backdated spans that end without an explicit timestamp.
+- Web preview: Match configured buffer log types exactly, including replay and span logs.
+- Web preview: Start one recorder when an idle session expires and keep queued frames in their original session.
+- Web preview: Preserve the device ID across equivalent endpoint URLs and when either browser storage API is unavailable.
+- Web preview: Request strict IndexedDB durability for captures and retry aborted capture writes once.
+- Web preview: Run configured regexes in a time-limited worker, bound log and capture queues, and reduce host-page work during input, idle upload, and replay.
+- Web preview: Isolate regex failures to the affected routing or workflow decision and support a same-origin worker under strict CSP. Bound capture writes before admission, preserve pending captures during pruning, and recover unsent claims after reconnect. Avoid repeated field snapshots and unnecessary replay layout reads.
+- Web preview: Recheck retained logs after filtering, keep backlog redaction moving past incompatible buffer tags, and avoid repeated IndexedDB scans when pending captures fill storage.
+- Web preview: Retire captures with unencodable records so later uploads can proceed, give hosted regex workers a separate startup deadline, and bound shutdown while detaching host activity listeners.
 
 ### Android
 

@@ -1,0 +1,93 @@
+name: Browser evidence
+on:
+  pull_request:
+    paths:
+      - 'platform/es/packages/browser/**'
+      - 'platform/es/tests/browser/**'
+      - 'platform/es/examples/browser/**'
+      - 'platform/es/scripts/**'
+      - '!platform/es/scripts/prepare_rn_ios_artifact.mjs'
+      - '!platform/es/scripts/update_rn_capture_version.sh'
+      - 'MODULE.bazel'
+      - 'Cargo.toml'
+      - 'platform/es/buf.gen.yaml'
+      - 'platform/es/nx.json'
+      - 'platform/es/package*.json'
+      - 'platform/es/playwright.config.ts'
+      - 'platform/es/.nvmrc'
+      - 'ci/license_header.py'
+      - '.github/actions/browser-test-setup/**'
+      - '.github/actions/javascript-setup/**'
+      - '.github/workflows/browser-evidence.yaml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: browser-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: platform/es
+env:
+  NX_DAEMON: 'false'
+  NX_ISOLATE_PLUGINS: 'false'
+
+jobs:
+  collect:
+    name: Collect browser evidence
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare evidence directory
+        run: |
+          evidence_dir="$RUNNER_TEMP/capture-web-evidence"
+          mkdir -p "$evidence_dir"
+          git rev-parse HEAD > "$evidence_dir/revision.txt"
+
+      - name: Setup Javascript
+        uses: ./.github/actions/javascript-setup
+
+      - name: Setup browser SDK test dependencies
+        uses: ./.github/actions/browser-test-setup
+
+      - name: Build browser test harness
+        id: harness
+        run: npm exec -- nx run browser-demo:build
+
+      - name: Measure bundle size
+        run: node scripts/browser-size.mjs > "$RUNNER_TEMP/capture-web-evidence/size.json"
+
+      - name: Install test browsers
+        id: browsers
+        if: ${{ !cancelled() && steps.harness.outcome == 'success' }}
+        run: npm exec -- playwright install --with-deps chromium firefox webkit
+
+      - name: Measure browser performance
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        env:
+          BROWSER_BENCHMARK_WORKFLOW: '1'
+          BROWSER_BENCHMARK_FILTER: '1'
+        run: node scripts/browser-performance.mjs > "$RUNNER_TEMP/capture-web-evidence/performance.json"
+
+      - name: Generate native workflow fixtures
+        id: fixtures
+        if: ${{ !cancelled() && steps.browsers.outcome == 'success' }}
+        run: node packages/browser/test/support/generate-workflow-fixtures.mjs > /dev/null
+
+      - name: Run browser integration tests
+        if: ${{ !cancelled() && steps.fixtures.outcome == 'success' }}
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/capture-web-evidence/browser-integration.json
+        run: npm exec -- playwright test --config=playwright.config.ts --reporter=line,json
+
+      - name: Upload browser evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: capture-web-evidence
+          path: ${{ runner.temp }}/capture-web-evidence/
+          if-no-files-found: warn

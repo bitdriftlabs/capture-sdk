@@ -1,0 +1,40 @@
+{
+  "capabilities": ["OUT-02", "WF-01", "INT-02"],
+  "workflowId": "F5t2",
+  "workflowName": "Capture Web funnel local probe 3ece0b306cbc",
+  "appId": "browser-demo",
+  "platform": "web",
+  "sessionId": "173fbf06-7fac-427c-8679-1a3b7ec94f57",
+  "messages": [
+    "web-funnel-start-3ece0b306cbc",
+    "web-funnel-done-3ece0b306cbc"
+  ],
+  "serverGeneratedMetricIds": [
+    "f1joaaSJQw7WNnP7Mnuwz0jpcglBhwFWUbeKME8vBPA",
+    "00IRo3lOBFS75FVJ0oDJ8P3QTGmjyB0BcTNoWrePbCk"
+  ],
+  "browserConfigurationIncludedBothIds": true,
+  "browserMetricActions": [
+    "f1joaaSJQw7WNnP7Mnuwz0jpcglBhwFWUbeKME8vBPA:1",
+    "00IRo3lOBFS75FVJ0oDJ8P3QTGmjyB0BcTNoWrePbCk:1"
+  ],
+  "metricUploadAcknowledgements": 2,
+  "chartQuery": {
+    "last": "24h",
+    "platform": "web",
+    "appId": "browser-demo",
+    "error": null,
+    "steps": [
+      {
+        "id": "f1joaaSJQw7WNnP7Mnuwz0jpcglBhwFWUbeKME8vBPA",
+        "value": "1"
+      },
+      {
+        "id": "00IRo3lOBFS75FVJ0oDJ8P3QTGmjyB0BcTNoWrePbCk",
+        "value": "1"
+      }
+    ]
+  },
+  "taskOwnedWorkflowRemoved": true,
+  "verified": true
+}

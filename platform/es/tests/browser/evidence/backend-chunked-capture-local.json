@@ -1,0 +1,63 @@
+{
+  "date": "2026-10-31",
+  "endpoint": "local Loop API via Envoy at 127.0.0.1:8001",
+  "sdkRevision": "9099dfe",
+  "appId": "browser-demo",
+  "marker": "chunked-f7e5c903-0c41-45aa-b324-1f31f6eeaf1e",
+  "sessionId": "503e68c4-54c0-483b-9994-bab0d99e3245",
+  "captureId": "a6821fad-629f-423f-af6f-1c638478d781",
+  "expectedLogs": 40,
+  "firstConnection": [
+    {
+      "id": "a6821fad-629f-423f-af6f-1c638478d781",
+      "bytes": 241958
+    }
+  ],
+  "lostAckId": "a6821fad-629f-423f-af6f-1c638478d781",
+  "retryConnectionChunks": [
+    {
+      "id": "a6821fad-629f-423f-af6f-1c638478d781",
+      "logs": 6,
+      "bytes": 241958
+    },
+    {
+      "id": "a6821fad-629f-423f-af6f-1c638478d781:1",
+      "logs": 6,
+      "bytes": 241962
+    },
+    {
+      "id": "a6821fad-629f-423f-af6f-1c638478d781:2",
+      "logs": 6,
+      "bytes": 241966
+    },
+    {
+      "id": "a6821fad-629f-423f-af6f-1c638478d781:3",
+      "logs": 6,
+      "bytes": 241966
+    },
+    {
+      "id": "a6821fad-629f-423f-af6f-1c638478d781:4",
+      "logs": 6,
+      "bytes": 241966
+    },
+    {
+      "id": "a6821fad-629f-423f-af6f-1c638478d781:5",
+      "logs": 6,
+      "bytes": 241966
+    },
+    {
+      "id": "a6821fad-629f-423f-af6f-1c638478d781:6",
+      "logs": 4,
+      "bytes": 161338
+    }
+  ],
+  "maxFrameBytes": 241966,
+  "timeline": {
+    "totalLogs": 40,
+    "matchingLogs": 40,
+    "uniqueEventIds": 40,
+    "uniqueMessages": 40
+  },
+  "diagnostics": [],
+  "method": "Node WebSocketTransport and CaptureUploader; first server ACK withheld from uploader, second transport retried the same first upload ID; bd timeline logs hydrated and queried the exact session"
+}

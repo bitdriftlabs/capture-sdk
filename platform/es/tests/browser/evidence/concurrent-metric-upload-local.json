@@ -1,0 +1,21 @@
+{
+  "date": "2026-10-30",
+  "environment": "task-owned local universe; WebSocket through Envoy; Web ingest flag enabled",
+  "backendRevision": "f973e739b",
+  "appId": "browser-demo",
+  "workflowId": "uyK9",
+  "metricActionId": "KJIp_f2xPUyX-n11Bo5YmVXGvA6IlDHmwQT70jII5a4",
+  "sessionId": "5632aa9c-c122-48a1-b9b6-74e9075bfc90",
+  "uploadId": "711ed3e2-d713-4512-a8d0-33b624a30d60",
+  "initialResponses": ["ack", "Web stats upload is already in progress"],
+  "stableIdRetryResponses": ["ack"],
+  "chartQuery": "bd workflow charts uyK9 --last 30m --platform web --app-id browser-demo",
+  "beforeQueryTimeSeries": [],
+  "afterQueryMatchingPoint": {
+    "timestamp": "2026-10-31T01:24:00Z",
+    "value": 1
+  },
+  "expectedMetricCount": 1,
+  "actualMetricCount": 1,
+  "limitations": "The 30-minute chart window is relative and will not retain this point indefinitely. Does not cover Redis completion-marker write failure after Kafka, claim expiry during prolonged ingestion, or partial multi-snapshot retries."
+}

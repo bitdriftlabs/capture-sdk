@@ -1,0 +1,56 @@
+{
+  "verifiedAt": "2026-11-20",
+  "monorepoRevision": "e8b7caa12",
+  "captureEsRevision": "ad20ff3 with browser mux working-tree changes",
+  "route": "/v1/mux/ws",
+  "appId": "browser-demo",
+  "workflowTarget": "android",
+  "workflowId": "Tr24",
+  "input": {
+    "retainedLogs": 2,
+    "matchingTriggers": 1,
+    "latencyMs": 42.5
+  },
+  "expectedCaptureActionReceived": true,
+  "browser": "Microsoft Edge",
+  "timeline": {
+    "marker": "backend-two-tab-da8fc7fa-128a-4bab-82d0-a5f1cd73f0d2",
+    "firstSessionId": "a777dee5-5e88-45a7-a5ed-384b53892572",
+    "secondSessionId": "47b18436-9148-4925-af61-9c32f11d6cda",
+    "firstLogs": [
+      {
+        "message": "retained",
+        "eventId": "c778aaa9-1c24-4db5-8f80-7eb516f829ec",
+        "tabId": "bb1a3d94-9a62-46d0-ae32-95d04fccdca2"
+      },
+      {
+        "message": "trigger",
+        "eventId": "d28783e8-a77c-4536-86fe-40efa39bfd0c",
+        "tabId": "bb1a3d94-9a62-46d0-ae32-95d04fccdca2"
+      }
+    ],
+    "secondLogs": [
+      {
+        "message": "retained",
+        "eventId": "0cdf4f68-5d71-4c1c-acbb-c3f8eaf44a23",
+        "tabId": "ded5a548-dd79-4078-87da-fe0a38c1a22c"
+      }
+    ],
+    "queryable": true,
+    "capturedSessionsVerified": true
+  },
+  "capturedSessionLogCounts": {
+    "a777dee5-5e88-45a7-a5ed-384b53892572": 2,
+    "47b18436-9148-4925-af61-9c32f11d6cda": 1
+  },
+  "counter": {
+    "timestamp": "2026-11-20T20:48:00.000000000Z",
+    "value": 1.0
+  },
+  "histogram": {
+    "percentile": "0.1",
+    "timestamp": "2026-11-20T20:48:00.000000000Z",
+    "value": 42.11056866554879
+  },
+  "temporaryWorkflowDeleted": true
+}

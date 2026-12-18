@@ -1,0 +1,121 @@
+{
+  "date": "2026-10-31",
+  "capabilities": [
+    "NET-02",
+    "OUT-01"
+  ],
+  "environment": "existing local universe; WebSocket via Envoy; real Redis, Kafka, and ClickHouse; browser_websocket_ingest enabled",
+  "backendRevisions": {
+    "webInsightSchema": "5ee0dd0d0",
+    "webInsightRouting": "499871985"
+  },
+  "workflowId": "uyK9",
+  "appId": "browser-demo",
+  "method": "Send each metric through two concurrent authenticated WebSockets; delete only its own completed Redis stats_upload_dedup key; replay the same session/device/upload/timestamp/metric tuple through two new sockets; wait for the minute rollup; query ClickHouse FINAL, union views, and Web workflow charts.",
+  "counter": {
+    "first": {
+      "sessionId": "79bbfb77-2f70-4c50-bd1d-7632211378e3",
+      "deviceId": "6d62c9a9-05a8-4c61-a426-5baea1b94033",
+      "timestampMs": 1793461228871,
+      "uploadId": "609fcfdd-2df2-4d90-be9f-5e9cb3b8127e",
+      "metricId": "KJIp_f2xPUyX-n11Bo5YmVXGvA6IlDHmwQT70jII5a4",
+      "metricKind": "counter",
+      "metricValue": 1,
+      "responses": [
+        "ack",
+        "Web stats upload is already in progress"
+      ],
+      "retries": [
+        "ack"
+      ]
+    },
+    "replay": {
+      "sessionId": "79bbfb77-2f70-4c50-bd1d-7632211378e3",
+      "deviceId": "6d62c9a9-05a8-4c61-a426-5baea1b94033",
+      "timestampMs": 1793461228871,
+      "uploadId": "609fcfdd-2df2-4d90-be9f-5e9cb3b8127e",
+      "metricId": "KJIp_f2xPUyX-n11Bo5YmVXGvA6IlDHmwQT70jII5a4",
+      "metricKind": "counter",
+      "metricValue": 1,
+      "responses": [
+        "ack",
+        "Web stats upload is already in progress"
+      ],
+      "retries": [
+        "ack"
+      ]
+    },
+    "redisMarkerDeleted": "bitdrift/stats_upload_dedup/609fcfdd-2df2-4d90-be9f-5e9cb3b8127e",
+    "sourceId": "609fcfdd-2df2-4d90-be9f-5e9cb3b8127e/metric/0",
+    "queryTime": "2026-10-31T15:40:00Z",
+    "webInsightsCountersFinal": {
+      "rows": 1,
+      "sumValue": 1
+    },
+    "explorationInsights8_60": {
+      "matchingRows": 1,
+      "sumValue": 1
+    },
+    "workflowChart": {
+      "chartRuleId": "browser-count",
+      "pointValue": 1
+    }
+  },
+  "histogram": {
+    "first": {
+      "sessionId": "fcb4a876-45a2-477f-b444-09e8d31c930f",
+      "deviceId": "65d072b6-4dcb-4489-b9ee-898367c4f49b",
+      "timestampMs": 1793461351729,
+      "uploadId": "ef08d003-f13c-4ee5-a05b-b4e045322631",
+      "metricId": "w67GIaa2kWoF1eMC_cTmH6T6ykHrHKrHV7I6hgqmqTk",
+      "metricKind": "histogram",
+      "metricValue": 42.5,
+      "responses": [
+        "Web stats upload is already in progress",
+        "ack"
+      ],
+      "retries": [
+        "ack"
+      ]
+    },
+    "replay": {
+      "sessionId": "fcb4a876-45a2-477f-b444-09e8d31c930f",
+      "deviceId": "65d072b6-4dcb-4489-b9ee-898367c4f49b",
+      "timestampMs": 1793461351729,
+      "uploadId": "ef08d003-f13c-4ee5-a05b-b4e045322631",
+      "metricId": "w67GIaa2kWoF1eMC_cTmH6T6ykHrHKrHV7I6hgqmqTk",
+      "metricKind": "histogram",
+      "metricValue": 42.5,
+      "responses": [
+        "ack",
+        "Web stats upload is already in progress"
+      ],
+      "retries": [
+        "ack"
+      ]
+    },
+    "redisMarkerDeleted": "bitdrift/stats_upload_dedup/ef08d003-f13c-4ee5-a05b-b4e045322631",
+    "sourceId": "ef08d003-f13c-4ee5-a05b-b4e045322631/metric/0",
+    "queryTime": "2026-10-31T15:42:00Z",
+    "webInsightsHistogramsFinal": {
+      "rows": 1,
+      "decodedBucketCount": 1,
+      "sampleRange": [
+        41.284871,
+        42.969968
+      ]
+    },
+    "workflowChart": {
+      "chartRuleId": "browser-latency",
+      "approximateP10": 42.11056866554879
+    },
+    "decoder": "//loop-api/loop-api-insights:decode_clickhouse_sketch"
+  },
+  "localDemo": {
+    "url": "http://127.0.0.1:4175",
+    "mode": "backend",
+    "httpReachable": true
+  },
+  "limitations": "This is a local proof of concept. It does not establish production deployment, workflow-debug source deduplication, prolonged claim-expiry behavior, authenticated UI rendering, or physical Safari smoke.",
+  "verified": true
+}

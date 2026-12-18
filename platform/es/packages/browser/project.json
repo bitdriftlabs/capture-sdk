@@ -1,0 +1,33 @@
+{
+  "name": "@bitdrift/browser",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/browser/src",
+  "projectType": "library",
+  "targets": {
+    "generate-bindings": {
+      "executor": "nx:run-commands",
+      "options": { "command": "npm run generate:browser-bindings" }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "inputs": ["production", "^production", "browserBindings"],
+      "options": { "command": "npm run build -w @bitdrift/browser" },
+      "outputs": ["{projectRoot}/dist", "{projectRoot}/src/generated"]
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "inputs": ["default", "^production", "browserBindings"],
+      "options": { "command": "npm run test -w @bitdrift/browser" }
+    },
+    "conformance": {
+      "executor": "nx:run-commands",
+      "inputs": ["default", "^production", "browserBindings"],
+      "options": { "command": "npm run test:conformance -w @bitdrift/browser" }
+    },
+    "consumer-smoke": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": { "command": "node scripts/browser-consumer-smoke.mjs" }
+    }
+  }
+}
