@@ -36,7 +36,7 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
  load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
  load(":common.bzl", "COMMON_PROVIDERS", "rust_common")
 -load(":macos_host_xcode.bzl", "macos_rust_host")
-+load(":macos_host_xcode.bzl", "APPLE_CROSS_TRANSITION_OPTIONS", "macos_rust_host", "prefer_linux_exec_for_rust")
++load(":macos_host_xcode.bzl", "APPLE_CROSS_TRANSITION_INPUTS", "APPLE_CROSS_TRANSITION_OPTIONS", "macos_rust_host", "prefer_linux_exec_for_rust")
  load(
      ":per_crate_flag_trim.bzl",
      "per_crate_flag_trim_transition",
@@ -56,7 +56,7 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
      doc = dedent("""\
          Builds a Rust library crate.
  
-@@ -1267,29 +1273,35 @@
+@@ -1267,29 +1273,34 @@
      return {
          "//command_line_option:platforms": _resolve_platform(settings, attr),
          _PER_CRATE_FLAG_SETTING: per_crate_flags,
@@ -66,10 +66,10 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
  _rust_static_library_transition = transition(
      implementation = _rust_static_library_transition_impl,
      inputs = [
-         "//command_line_option:platforms",
+-        "//command_line_option:platforms",
          _PER_CRATE_FLAG_SETTING,
 -    ],
-+    ] + APPLE_CROSS_TRANSITION_OPTIONS,
++    ] + APPLE_CROSS_TRANSITION_INPUTS,
      outputs = [
          "//command_line_option:platforms",
          _PER_CRATE_FLAG_SETTING,
@@ -304,7 +304,7 @@ diff --git a/rust/private/per_crate_flag_trim.bzl b/rust/private/per_crate_flag_
      `skip_per_crate_rustc_flags = True` on generated rust_library targets.
  """
  
-+load(":macos_host_xcode.bzl", "APPLE_CROSS_TRANSITION_OPTIONS", "prefer_linux_exec_for_rust")
++load(":macos_host_xcode.bzl", "APPLE_CROSS_TRANSITION_INPUTS", "APPLE_CROSS_TRANSITION_OPTIONS", "prefer_linux_exec_for_rust")
 +
  _PER_CRATE_FLAG_SETTING = "@rules_rust//rust/settings:per_crate_rustc_flag"
  
@@ -339,35 +339,49 @@ diff --git a/rust/private/per_crate_flag_trim.bzl b/rust/private/per_crate_flag_
      implementation = _per_crate_flag_trim_transition_impl,
 -    inputs = [_PER_CRATE_FLAG_SETTING],
 -    outputs = [_PER_CRATE_FLAG_SETTING],
-+    inputs = [_PER_CRATE_FLAG_SETTING] + APPLE_CROSS_TRANSITION_OPTIONS,
++    inputs = [_PER_CRATE_FLAG_SETTING] + APPLE_CROSS_TRANSITION_INPUTS,
 +    outputs = [_PER_CRATE_FLAG_SETTING] + APPLE_CROSS_TRANSITION_OPTIONS,
  )
 diff --git a/rust/private/macos_host_xcode.bzl b/rust/private/macos_host_xcode.bzl
 --- a/rust/private/macos_host_xcode.bzl
 +++ b/rust/private/macos_host_xcode.bzl
-@@ -7,13 +7,32 @@
+@@ -7,13 +7,46 @@
      "//command_line_option:ios_simulator_version",
  ]
  _MACOS_EXECUTOR = Label("@@//bazel/platforms:buildbuddy_macos_arm64")
 +_MACOS_EXECUTOR_STR = "//bazel/platforms:buildbuddy_macos_arm64"
  _LINUX_EXECUTOR = "//bazel/platforms:buildbuddy_linux_x86_64"
++_APPLE_PLATFORM_TYPE = "//command_line_option:apple_platform_type"
  
 +APPLE_CROSS_TRANSITION_OPTIONS = [_EXTRA_EXECUTION_PLATFORMS] + _APPLE_TEST_OPTIONS
++APPLE_CROSS_TRANSITION_INPUTS = APPLE_CROSS_TRANSITION_OPTIONS + [_APPLE_PLATFORM_TYPE, _PLATFORMS]
 +
 +def prefer_linux_exec_for_rust(settings):
-+    """Promote Linux ahead of macOS for pure-Rust cross-compilation and drop Xcode splits."""
++    """Promote Linux ahead of macOS for pure-Rust iOS targets; keep macOS targets on macOS."""
 +    exec_platforms = settings[_EXTRA_EXECUTION_PLATFORMS]
 +    if _LINUX_EXECUTOR not in exec_platforms or _MACOS_EXECUTOR_STR not in exec_platforms:
 +        return {option: settings[option] for option in APPLE_CROSS_TRANSITION_OPTIONS}
-+    return {
-+        _EXTRA_EXECUTION_PLATFORMS: [_LINUX_EXECUTOR] + [
-+            platform
-+            for platform in exec_platforms
-+            if platform != _LINUX_EXECUTOR
-+        ],
-+        "//command_line_option:xcode_version": None,
-+        "//command_line_option:ios_simulator_version": None,
-+    }
++    if settings[_APPLE_PLATFORM_TYPE] == "ios" and _MACOS_EXECUTOR not in settings[_PLATFORMS]:
++        return {
++            _EXTRA_EXECUTION_PLATFORMS: [_LINUX_EXECUTOR] + [
++                platform
++                for platform in exec_platforms
++                if platform != _LINUX_EXECUTOR
++            ],
++            "//command_line_option:xcode_version": None,
++            "//command_line_option:ios_simulator_version": None,
++        }
++    if _MACOS_EXECUTOR in settings[_PLATFORMS]:
++        return {
++            _EXTRA_EXECUTION_PLATFORMS: [_MACOS_EXECUTOR_STR] + [
++                platform
++                for platform in exec_platforms
++                if platform != _MACOS_EXECUTOR_STR
++            ],
++            "//command_line_option:xcode_version": settings["//command_line_option:xcode_version"],
++            "//command_line_option:ios_simulator_version": settings["//command_line_option:ios_simulator_version"],
++        }
++    return {option: settings[option] for option in APPLE_CROSS_TRANSITION_OPTIONS}
 +
  def _macos_host_xcode_impl(settings, _attr):
      # The executor's default Xcode is sufficient for host tools. The iOS

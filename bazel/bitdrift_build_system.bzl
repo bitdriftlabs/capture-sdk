@@ -21,7 +21,7 @@ def bitdrift_rust_binary(name, srcs = None, deps = [], proc_macro_deps = [], tag
         edition = "2024",
         rustc_flags = _rustc_flags(),
         tags = _clippy_tags(tags),
-        **args,
+        **args
     )
 
     ci_clippy_check(
@@ -52,7 +52,7 @@ def bitdrift_rust_shared_library(name, srcs = None, deps = [], proc_macro_deps =
         edition = "2024",
         rustc_flags = rustc_flags + _rustc_flags(),
         tags = _clippy_tags(tags),
-        **args,
+        **args
     )
 
     ci_clippy_check(
@@ -83,7 +83,7 @@ def bitdrift_rust_test(name, deps = [], proc_macro_deps = [], tags = [], **args)
         proc_macro_deps = proc_macro_deps,
         aliases = _crate_aliases(),
         tags = _clippy_tags(tags),
-        **args,
+        **args
     )
 
     ci_clippy_check(
@@ -100,7 +100,7 @@ def bitdrift_rust_integration_test(name, **args):
         srcs = native.glob(["tests/**/*.rs"]),
         crate_root = "tests/{}.rs".format(name),
         testonly = True,
-        **args,
+        **args
     )
 
 def bitdrift_rust_library_only(name, srcs, deps = [], tags = []):
@@ -169,7 +169,7 @@ def bitdrift_rust_library(
         edition = "2024",
         tags = clippy_tags,
         data = data,
-        **args,
+        **args
     )
 
     rust_test(
