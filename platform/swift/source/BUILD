@@ -192,6 +192,31 @@ apple_static_xcframework(
     ],
 )
 
+apple_static_xcframework(
+    name = "Capture_arm64_only",
+    bundle_name = "Capture",
+    ios = {
+        "device": [
+            "arm64",
+        ],
+        "simulator": [
+            "arm64",
+        ],
+    },
+    minimum_os_versions = {
+        "ios": MINIMUM_IOS_VERSION,
+    },
+    tags = [
+        "macos_only",
+        "manual",
+    ],
+    target_compatible_with = APPLE_TARGET_COMPATIBILITY,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ios_lib",
+    ],
+)
+
 swift_header_collector(
     name = "capture_ios_lib_headers",
     library = ":ios_lib",
