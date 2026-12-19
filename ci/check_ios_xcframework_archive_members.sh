@@ -16,10 +16,21 @@ if [[ ! -f "$archive" ]]; then
   exit 1
 fi
 
-for interface in \
-  "$framework_root/ios-arm64/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface" \
-  "$framework_root/ios-arm64_x86_64-simulator/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface" \
-  "$framework_root/ios-arm64_x86_64-simulator/Capture.framework/Modules/Capture.swiftmodule/x86_64.private.swiftinterface"; do
+simulator_archs="${IOS_CAPTURE_SIMULATOR_ARCHS:-arm64 x86_64}"
+if [[ "$simulator_archs" == "arm64" ]]; then
+  interfaces=(
+    "$framework_root/ios-arm64/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface"
+    "$framework_root/ios-arm64-simulator/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface"
+  )
+else
+  interfaces=(
+    "$framework_root/ios-arm64/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface"
+    "$framework_root/ios-arm64_x86_64-simulator/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface"
+    "$framework_root/ios-arm64_x86_64-simulator/Capture.framework/Modules/Capture.swiftmodule/x86_64.private.swiftinterface"
+  )
+fi
+
+for interface in "${interfaces[@]}"; do
   if [[ ! -f "$interface" ]]; then
     echo "no private Swift interface found at $interface" >&2
     exit 1
