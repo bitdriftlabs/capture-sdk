@@ -89,8 +89,8 @@ build:release-android --linkopt=-fuse-ld=lld
 # Investigate what this is and track when we can use it.
 # build:release-android --linkopt=-Wl,--use-android-relr-tags
 
-# Use the hermetic LLVM toolchain for Linux CI's LLD linker.
-build:linux-hermetic-llvm --extra_toolchains=@llvm//toolchain:all
+# Use the hermetic LLVM toolchain for Linux CI's LLD linker without overriding Apple's Xcode toolchain.
+build:linux-hermetic-llvm --extra_toolchains=@llvm//toolchain:linux_x86_64_to_linux_x86_64,@llvm//toolchain:cc_runtimes_linux
 build:linux-hermetic-llvm --define=capture_linux_schema_codegen=true
 
 # BuildBuddy Workflows runners keep their disk between runs, so a local repository cache only grows
@@ -150,8 +150,10 @@ build:mixed-rbe --remote_download_minimal
 
 # Apple-only CI builds use the same remote executor and fetch their final
 # products for simulator launch, measurement, or upload on the caller.
+# Pure-Rust iOS libraries, proc-macros, and build scripts cross-compile on Linux RBE.
 build:apple-rbe-base --config=apple-rbe-common
-build:apple-rbe-base --extra_execution_platforms=//bazel/platforms:buildbuddy_macos_arm64
+build:apple-rbe-base --config=linux-hermetic-llvm
+build:apple-rbe-base --extra_execution_platforms=//bazel/platforms:buildbuddy_macos_arm64,//bazel/platforms:buildbuddy_linux_x86_64
 build:apple-rbe-base --platforms=//bazel/platforms:buildbuddy_macos_arm64
 build:apple-rbe-base --remote_download_outputs=toplevel
 build:apple-rbe --config=apple-rbe-base

@@ -99,6 +99,11 @@ rust_static_library(
     srcs = ["capture_rust.rs"],
     crate_root = "capture_rust.rs",
     edition = "2024",
+    proc_macro_deps = all_crate_deps(
+        cargo_only = True,
+        normal = True,
+    ),
+    skip_deps_verification = True,
     tags = ["macos_only"],
     target_compatible_with = APPLE_TARGET_COMPATIBILITY,
     deps = [

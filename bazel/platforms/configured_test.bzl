@@ -7,8 +7,6 @@ _XCODE_VERSION = "//command_line_option:xcode_version"
 _SIMULATOR_VERSION = "//command_line_option:ios_simulator_version"
 _PLATFORMS = "//command_line_option:platforms"
 _EXECUTION_PLATFORMS = "//command_line_option:extra_execution_platforms"
-_EXTRA_TOOLCHAINS = "//command_line_option:extra_toolchains"
-_LINUX_LLVM_TOOLCHAIN = "@llvm//toolchain:all"
 _MACOS_EXEC_CONSTRAINTS = ["@platforms//os:macos"]
 _RUSTC_FLAGS = "@rules_rust//rust/settings:extra_rustc_flag"
 
@@ -21,28 +19,22 @@ def _macos_configuration(settings, attr):
         return config | {
             _PLATFORMS: settings[_PLATFORMS],
             _EXECUTION_PLATFORMS: settings[_EXECUTION_PLATFORMS],
-            _EXTRA_TOOLCHAINS: settings[_EXTRA_TOOLCHAINS],
         }
     return config | {
         _PLATFORMS: [_MACOS_PLATFORM],
-        # Apple toolchain helpers also use exec transitions of their own.
+        # Keep macOS first for Apple/Xcode rules; pure-Rust library and staticlib
+        # transitions promote Linux first to cross-compile on Linux RBE.
         _EXECUTION_PLATFORMS: [_MACOS_PLATFORM] + [
             platform
             for platform in settings[_EXECUTION_PLATFORMS]
             if platform != _MACOS_PLATFORM
         ],
-        # Use the Xcode toolchain for Apple targets and their exec dependencies.
-        _EXTRA_TOOLCHAINS: [
-            toolchain
-            for toolchain in settings[_EXTRA_TOOLCHAINS]
-            if toolchain != _LINUX_LLVM_TOOLCHAIN
-        ],
     }
 
 _macos_transition = transition(
     implementation = _macos_configuration,
-    inputs = [_EXECUTION_PLATFORMS, _EXTRA_TOOLCHAINS, _PLATFORMS, _XCODE_VERSION, _SIMULATOR_VERSION],
-    outputs = [_EXECUTION_PLATFORMS, _EXTRA_TOOLCHAINS, _PLATFORMS, _XCODE_VERSION, _SIMULATOR_VERSION],
+    inputs = [_EXECUTION_PLATFORMS, _PLATFORMS, _XCODE_VERSION, _SIMULATOR_VERSION],
+    outputs = [_EXECUTION_PLATFORMS, _PLATFORMS, _XCODE_VERSION, _SIMULATOR_VERSION],
 )
 
 def _macos_clippy_impl(ctx):

@@ -4,4 +4,5 @@ exports_files([
     "backtrace_apple_dyld.patch",
     "rules_rust_allocator_library_dedup.patch",
     "rules_rust_clippy_in_compile.patch",
+    "rules_rust_linux_ios_cross_compile.patch",
 ])
