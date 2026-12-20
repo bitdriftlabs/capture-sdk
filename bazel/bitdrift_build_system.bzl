@@ -154,11 +154,14 @@ def bitdrift_rust_library(
     launcher_name = test_name + "_launcher" if run_on_macos else test_name
     raw_test_name = test_name + "_binary" if configure_java_home or run_on_macos else test_name
 
+    crate_deps = all_crate_deps(normal = True, cargo_only = True)
     rust_library(
         name = name,
         clippy_in_compile = _CLIPPY_IN_COMPILE,
         target_compatible_with = target_compatible_with,
-        deps = deps + all_crate_deps(normal = True, cargo_only = True),
+        deps = deps + crate_deps,
+        proc_macro_deps = crate_deps,
+        skip_deps_verification = True,
         srcs = srcs if srcs else native.glob(["src/**/*.rs"]),
         disable_pipelining = True,
         aliases = crate_aliases,
