@@ -387,7 +387,7 @@ jobs:
     - name: Check Licenses for modules
       if: needs.pre_check.outputs.licenses == 'true'
       working-directory: ./platform/jvm
-      run: ./gradlew replay:checkLicense common:checkLicense capture:checkLicense
+      run: ./gradlew replay:checkLicense common:checkLicense capture:checkLicense --build-cache
     - name: Instrumentation Tests
       if: needs.pre_check.outputs.instrumentation == 'true'
       uses: reactivecircus/android-emulator-runner@e89f39f1abbbd05b1113a29cf4db69e7540cae5a # pin@v2.37.0
@@ -437,6 +437,9 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
+          # Restoring a ~2.1 GB AVD snapshot archive takes as long as cold-booting API 35 (~24s)
+          # and breaks whenever the latest stable emulator upgrades across major/minor versions.
+          use-avd-snapshot: "false"
       - name: run tests
         uses: reactivecircus/android-emulator-runner@e89f39f1abbbd05b1113a29cf4db69e7540cae5a # pin@v2.37.0
         timeout-minutes: 15
@@ -449,7 +452,7 @@ jobs:
           arch: x86_64
           disk-size: 6144M
           profile: Nexus 6
-          emulator-options: -no-snapshot-save -no-window -accel on -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot -no-window -accel on -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: ./ci/verify_android.sh
       - name: Cache hint on hello world failure
         if: ${{ failure() }}
