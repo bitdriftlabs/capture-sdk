@@ -681,4 +681,10 @@ crate.annotation_select(
     crate_features = ["static"],
     triples = ["x86_64-unknown-linux-gnu"],
 )
+crate.annotation(
+    crate = "serde_core",
+    rustc_flags = [
+        "-Cmetadata=ci_bench_sim",
+    ],
+)
 use_repo(crate, "crates")
