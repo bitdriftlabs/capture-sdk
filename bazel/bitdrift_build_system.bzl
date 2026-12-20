@@ -11,13 +11,13 @@ _CLIPPY_IN_COMPILE = select({
     "//conditions:default": False,
 })
 
-def bitdrift_rust_binary(name, srcs = None, deps = [], proc_macro_deps = [], tags = [], **args):
+def bitdrift_rust_binary(name, srcs = None, deps = [], proc_macro_deps = [], tags = [], include_cargo_deps = True, **args):
     rust_binary(
         name = name,
         srcs = srcs if srcs else native.glob(["src/**/*.rs"]),
-        deps = all_crate_deps(normal = True, cargo_only = True) + deps,
+        deps = (all_crate_deps(normal = True, cargo_only = True) if include_cargo_deps else []) + deps,
         proc_macro_deps = proc_macro_deps,
-        aliases = _crate_aliases(),
+        aliases = _crate_aliases() if include_cargo_deps else {},
         edition = "2024",
         rustc_flags = _rustc_flags(),
         tags = _clippy_tags(tags),
@@ -137,6 +137,8 @@ def bitdrift_rust_library(
         test_crate_aliases = None,
         configure_java_home = False,
         run_on_macos = False,
+        create_test = True,
+        create_ci_clippy_check = True,
         target_compatible_with = [],
         **args):
     if crate_aliases == None:
@@ -172,53 +174,57 @@ def bitdrift_rust_library(
         **args
     )
 
-    rust_test(
-        name = raw_test_name,
-        clippy_in_compile = _CLIPPY_IN_COMPILE,
-        target_compatible_with = target_compatible_with,
-        crate = name,
-        tags = _clippy_tags(test_tags) + (["manual"] if run_on_macos else []),
-        rustc_flags = _rustc_flags(),
-        aliases = test_crate_aliases,
-        data = data + test_data,
-        deps = all_crate_deps(
-            normal_dev = True,
-            cargo_only = True,
-        ) + test_deps,
-        edition = "2024",
-    )
-
-    if configure_java_home:
-        _java_runtime_test(
-            name = launcher_name,
+    if create_test:
+        rust_test(
+            name = raw_test_name,
+            clippy_in_compile = _CLIPPY_IN_COMPILE,
             target_compatible_with = target_compatible_with,
-            test_binary = ":" + raw_test_name,
-            tags = test_tags + (["manual"] if run_on_macos else []),
+            crate = name,
+            tags = _clippy_tags(test_tags) + (["manual"] if run_on_macos else []),
+            rustc_flags = _rustc_flags(),
+            aliases = test_crate_aliases,
+            data = data + test_data,
+            deps = all_crate_deps(
+                normal_dev = True,
+                cargo_only = True,
+            ) + test_deps,
+            edition = "2024",
         )
 
-    if run_on_macos:
-        macos_test(name = test_name, test = ":" + (launcher_name if configure_java_home else raw_test_name), tags = test_tags)
-        _macos_test_clippy_alias(test_name, raw_test_name, test_tags)
+        if configure_java_home:
+            _java_runtime_test(
+                name = launcher_name,
+                target_compatible_with = target_compatible_with,
+                test_binary = ":" + raw_test_name,
+                tags = test_tags + (["manual"] if run_on_macos else []),
+            )
+
+        if run_on_macos:
+            macos_test(name = test_name, test = ":" + (launcher_name if configure_java_home else raw_test_name), tags = test_tags)
+            _macos_test_clippy_alias(test_name, raw_test_name, test_tags)
 
     if "macos_only" in tags:
-        macos_clippy(name = name + "_macos_clippy", deps = [":" + name, ":" + raw_test_name])
+        macos_clippy_deps = [":" + name] + ([":" + raw_test_name] if create_test else [])
+        macos_clippy(name = name + "_macos_clippy", deps = macos_clippy_deps)
 
-    ci_clippy_check(
-        name = name,
-        deps = [":" + name],
-        in_compile = True,
-        macos = "macos_only" in tags,
-        tags = tags,
-        target_compatible_with = [] if "macos_only" in tags else target_compatible_with,
-    )
-    ci_clippy_check(
-        name = raw_test_name,
-        deps = [":" + raw_test_name],
-        in_compile = True,
-        macos = "macos_only" in test_tags,
-        tags = test_tags,
-        target_compatible_with = [] if "macos_only" in test_tags else target_compatible_with,
-    )
+    if create_ci_clippy_check:
+        ci_clippy_check(
+            name = name,
+            deps = [":" + name],
+            in_compile = True,
+            macos = "macos_only" in tags,
+            tags = tags,
+            target_compatible_with = [] if "macos_only" in tags else target_compatible_with,
+        )
+    if create_test:
+        ci_clippy_check(
+            name = raw_test_name,
+            deps = [":" + raw_test_name],
+            in_compile = True,
+            macos = "macos_only" in test_tags,
+            tags = test_tags,
+            target_compatible_with = [] if "macos_only" in test_tags else target_compatible_with,
+        )
 
     rust_clippy(
         name = "_{}_rust_clippy".format(name),
