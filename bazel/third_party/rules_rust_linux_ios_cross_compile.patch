@@ -31,15 +31,6 @@ diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
 diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
 --- a/rust/private/rust.bzl
 +++ b/rust/private/rust.bzl
-@@ -17,7 +17,7 @@
- load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
- load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
- load(":common.bzl", "COMMON_PROVIDERS", "rust_common")
--load(":macos_host_xcode.bzl", "macos_rust_host")
-+load(":macos_host_xcode.bzl", "APPLE_CROSS_TRANSITION_INPUTS", "APPLE_CROSS_TRANSITION_OPTIONS", "macos_rust_host", "prefer_linux_exec_for_rust")
- load(
-     ":per_crate_flag_trim.bzl",
-     "per_crate_flag_trim_transition",
 @@ -1126,8 +1126,14 @@
      fragments = ["cpp"],
      toolchains = [
@@ -56,37 +47,12 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
      doc = dedent("""\
          Builds a Rust library crate.
  
-@@ -1267,29 +1273,34 @@
-     return {
-         "//command_line_option:platforms": _resolve_platform(settings, attr),
-         _PER_CRATE_FLAG_SETTING: per_crate_flags,
--    }
-+    } | prefer_linux_exec_for_rust(settings)
- 
- _rust_static_library_transition = transition(
-     implementation = _rust_static_library_transition_impl,
-     inputs = [
--        "//command_line_option:platforms",
-         _PER_CRATE_FLAG_SETTING,
--    ],
-+    ] + APPLE_CROSS_TRANSITION_INPUTS,
-     outputs = [
-         "//command_line_option:platforms",
-         _PER_CRATE_FLAG_SETTING,
--    ],
-+    ] + APPLE_CROSS_TRANSITION_OPTIONS,
- )
- 
- rust_static_library = rule(
-     implementation = _rust_static_library_impl,
-     attrs = _COMMON_ATTRS | _PLATFORM_ATTRS,
-     fragments = ["cpp"],
+@@ -1282,8 +1288,14 @@
      cfg = _rust_static_library_transition,
      toolchains = [
          str(Label("//rust:toolchain_type")),
 -        config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
--    ],
-+    ],
+     ],
 +    exec_groups = {
 +        "cc": exec_group(
 +            toolchains = [
@@ -140,10 +106,60 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
              if output_dir:
                  use_pic = should_use_pic(
                      cc_toolchain = cc_toolchain,
+diff --git a/rust/private/macos_host_xcode.bzl b/rust/private/macos_host_xcode.bzl
+--- a/rust/private/macos_host_xcode.bzl
++++ b/rust/private/macos_host_xcode.bzl
+@@ -20,4 +20,31 @@
+     outputs = _APPLE_TEST_OPTIONS,
+ )
+ 
+-macos_rust_host = config.exec().and_then(macos_host_xcode)
++def _match_exec_platform_impl(settings, _attr):
++    # Keep exec-configured Rust tools and proc-macros on their own host OS so
++    # host rustc never loads cross-host proc-macro dylibs.
++    target_platforms = settings[_PLATFORMS]
++    exec_platforms = settings[_EXTRA_EXECUTION_PLATFORMS]
++    if not target_platforms:
++        return {}
++    target = target_platforms[0]
++    target_full = str(target)
++    target_short = "//{}:{}".format(target.package, target.name) if target.repo_name == "" else target_full
++    matched = [p for p in exec_platforms if p == target_full or p == target_short]
++    if not matched:
++        return {}
++    return {
++        _EXTRA_EXECUTION_PLATFORMS: matched + [
++            p
++            for p in exec_platforms
++            if p not in matched
++        ],
++    }
++
++match_exec_platform = transition(
++    implementation = _match_exec_platform_impl,
++    inputs = [_PLATFORMS, _EXTRA_EXECUTION_PLATFORMS],
++    outputs = [_EXTRA_EXECUTION_PLATFORMS],
++)
++
++macos_rust_host = config.exec().and_then(macos_host_xcode).and_then(match_exec_platform)
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 --- a/cargo/private/cargo_build_script.bzl
 +++ b/cargo/private/cargo_build_script.bzl
-@@ -900,13 +900,7 @@
+@@ -7,7 +7,7 @@
+ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+ load("//cargo/private:cargo_toolchain.bzl", "cargo_version_mismatch", "find_cargo")
+ load("//rust:defs.bzl", "rust_common")
+-load("//rust/private:macos_host_xcode.bzl", "macos_host_xcode")
++load("//rust/private:macos_host_xcode.bzl", "macos_host_xcode", "macos_rust_host", "match_exec_platform")
+ load("//rust:rust_common.bzl", "BuildInfo", "DepInfo")
+ 
+ # buildifier: disable=bzl-visibility
+@@ -895,17 +895,12 @@
+     if hasattr(build_script_cfg, "and_then"):
+         build_script_cfg = build_script_cfg.and_then(_cargo_build_script_compilation_mode_transition)
+         build_script_cfg = build_script_cfg.and_then(macos_host_xcode)
++        build_script_cfg = build_script_cfg.and_then(match_exec_platform)
+     return build_script_cfg
  
  _cargo_build_script_cfg = _get_cargo_build_script_cfg()
  
@@ -158,7 +174,17 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
          "allow_build_script_to_detect_nonhermetic_paths": attr.bool(
              default = False,
              doc = "Allow build scripts to emit absolute host-system paths in rustc-link-search, rustc-env, or metadata directives.",
-@@ -1065,11 +1059,33 @@
+@@ -1039,8 +1034,8 @@
+         "_cargo_build_script_runner": attr.label(
+             executable = True,
+             allow_files = True,
+             default = Label("//cargo/private/cargo_build_script_runner:runner"),
+-            cfg = "exec",
++            cfg = macos_rust_host,
+         ),
+         "_cargo_manifest_dir_filename_suffixes_to_retain": attr.label(
+             default = Label("//cargo/settings:cargo_manifest_dir_filename_suffixes_to_retain"),
+@@ -1065,11 +1060,33 @@
          "_out_dir_volatile_file_basenames": attr.label(
              default = Label("//cargo/settings:out_dir_volatile_file_basenames"),
          ),
@@ -296,100 +322,3 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
 +            "skip_deps_verification": attr.bool(default = False, configurable = False),
          },
      )
- 
-diff --git a/rust/private/per_crate_flag_trim.bzl b/rust/private/per_crate_flag_trim.bzl
---- a/rust/private/per_crate_flag_trim.bzl
-+++ b/rust/private/per_crate_flag_trim.bzl
-@@ -29,33 +29,19 @@
-     `skip_per_crate_rustc_flags = True` on generated rust_library targets.
- """
- 
-+load(":macos_host_xcode.bzl", "APPLE_CROSS_TRANSITION_INPUTS", "APPLE_CROSS_TRANSITION_OPTIONS", "prefer_linux_exec_for_rust")
-+
- _PER_CRATE_FLAG_SETTING = "@rules_rust//rust/settings:per_crate_rustc_flag"
- 
- def _per_crate_flag_trim_transition_impl(settings, attr):
--    """Clear per_crate_rustc_flag for targets marked to skip it.
--
--    Args:
--        settings: A dict of current build settings.
--        attr: The attributes of the target being configured.
--
--    Returns:
--        A dict with the per_crate_rustc_flag setting (cleared or preserved).
--    """
--
--    # If this target is marked to skip per-crate flags, clear the setting
--    # to return it to a canonical configuration
--    if getattr(attr, "skip_per_crate_rustc_flags", False):
--        return {
--            _PER_CRATE_FLAG_SETTING: [],
--        }
--
--    # Otherwise, keep the current value
-+    """Clear per_crate_rustc_flag for targets marked to skip it, and prefer Linux exec in mixed RBE."""
-+    per_crate_flags = [] if getattr(attr, "skip_per_crate_rustc_flags", False) else settings[_PER_CRATE_FLAG_SETTING]
-     return {
--        _PER_CRATE_FLAG_SETTING: settings[_PER_CRATE_FLAG_SETTING],
--    }
-+        _PER_CRATE_FLAG_SETTING: per_crate_flags,
-+    } | prefer_linux_exec_for_rust(settings)
- 
- per_crate_flag_trim_transition = transition(
-     implementation = _per_crate_flag_trim_transition_impl,
--    inputs = [_PER_CRATE_FLAG_SETTING],
--    outputs = [_PER_CRATE_FLAG_SETTING],
-+    inputs = [_PER_CRATE_FLAG_SETTING] + APPLE_CROSS_TRANSITION_INPUTS,
-+    outputs = [_PER_CRATE_FLAG_SETTING] + APPLE_CROSS_TRANSITION_OPTIONS,
- )
-diff --git a/rust/private/macos_host_xcode.bzl b/rust/private/macos_host_xcode.bzl
---- a/rust/private/macos_host_xcode.bzl
-+++ b/rust/private/macos_host_xcode.bzl
-@@ -7,13 +7,46 @@
-     "//command_line_option:ios_simulator_version",
- ]
- _MACOS_EXECUTOR = Label("@@//bazel/platforms:buildbuddy_macos_arm64")
-+_MACOS_EXECUTOR_STR = "//bazel/platforms:buildbuddy_macos_arm64"
- _LINUX_EXECUTOR = "//bazel/platforms:buildbuddy_linux_x86_64"
-+_APPLE_PLATFORM_TYPE = "//command_line_option:apple_platform_type"
- 
-+APPLE_CROSS_TRANSITION_OPTIONS = [_EXTRA_EXECUTION_PLATFORMS] + _APPLE_TEST_OPTIONS
-+APPLE_CROSS_TRANSITION_INPUTS = APPLE_CROSS_TRANSITION_OPTIONS + [_APPLE_PLATFORM_TYPE, _PLATFORMS]
-+
-+def prefer_linux_exec_for_rust(settings):
-+    """Promote Linux ahead of macOS for pure-Rust iOS targets; keep macOS targets on macOS."""
-+    exec_platforms = settings[_EXTRA_EXECUTION_PLATFORMS]
-+    if _LINUX_EXECUTOR not in exec_platforms or _MACOS_EXECUTOR_STR not in exec_platforms:
-+        return {option: settings[option] for option in APPLE_CROSS_TRANSITION_OPTIONS}
-+    if settings[_APPLE_PLATFORM_TYPE] == "ios" and _MACOS_EXECUTOR not in settings[_PLATFORMS]:
-+        return {
-+            _EXTRA_EXECUTION_PLATFORMS: [_LINUX_EXECUTOR] + [
-+                platform
-+                for platform in exec_platforms
-+                if platform != _LINUX_EXECUTOR
-+            ],
-+            "//command_line_option:xcode_version": None,
-+            "//command_line_option:ios_simulator_version": None,
-+        }
-+    if _MACOS_EXECUTOR in settings[_PLATFORMS]:
-+        return {
-+            _EXTRA_EXECUTION_PLATFORMS: [_MACOS_EXECUTOR_STR] + [
-+                platform
-+                for platform in exec_platforms
-+                if platform != _MACOS_EXECUTOR_STR
-+            ],
-+            "//command_line_option:xcode_version": settings["//command_line_option:xcode_version"],
-+            "//command_line_option:ios_simulator_version": settings["//command_line_option:ios_simulator_version"],
-+        }
-+    return {option: settings[option] for option in APPLE_CROSS_TRANSITION_OPTIONS}
-+
- def _macos_host_xcode_impl(settings, _attr):
-     # The executor's default Xcode is sufficient for host tools. The iOS
-     # target keeps its own Xcode and simulator settings.
-     # Only the mixed CI configuration declares both executor platforms.
--    if _MACOS_EXECUTOR not in settings[_PLATFORMS] or _LINUX_EXECUTOR not in settings[_EXTRA_EXECUTION_PLATFORMS]:
-+    exec_platforms = settings[_EXTRA_EXECUTION_PLATFORMS]
-+    if _LINUX_EXECUTOR not in exec_platforms or _MACOS_EXECUTOR_STR not in exec_platforms:
-         return {}
-     return {option: None for option in _APPLE_TEST_OPTIONS}
- 

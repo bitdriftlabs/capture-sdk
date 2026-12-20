@@ -9,6 +9,7 @@ load("@sdk_version//:sdk_version.bzl", "SDK_VERSION")
 load("//bazel:bitdrift_build_system.bzl", "bitdrift_rust_library")
 load("//bazel:config.bzl", "APPLE_TARGET_COMPATIBILITY", "MINIMUM_IOS_VERSION")
 load("//bazel:swift_header_collector.bzl", "swift_header_collector")
+load("//bazel/ios:linux_rust_cross_compile.bzl", "linux_ios_rust_cc_library")
 
 swift_library(
     name = "ios_lib",
@@ -95,7 +96,7 @@ bitdrift_rust_library(
 )
 
 rust_static_library(
-    name = "capture_rust",
+    name = "capture_rust_raw",
     srcs = ["capture_rust.rs"],
     crate_root = "capture_rust.rs",
     edition = "2024",
@@ -113,6 +114,13 @@ rust_static_library(
         cargo_only = True,
         normal = True,
     ),
+)
+
+linux_ios_rust_cc_library(
+    name = "capture_rust",
+    dep = ":capture_rust_raw",
+    tags = ["macos_only"],
+    target_compatible_with = APPLE_TARGET_COMPATIBILITY,
 )
 
 objc_library(
