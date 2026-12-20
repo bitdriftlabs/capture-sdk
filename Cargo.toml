@@ -10,6 +10,8 @@ members = [
   "platform/test_helpers",
   "platform/unwind",
   "proto",
+  "proto/log_enum",
+  "proto/report_layout",
   "test/benchmark",
   "test/platform/jvm",
   "test/platform/swift/bridging",
