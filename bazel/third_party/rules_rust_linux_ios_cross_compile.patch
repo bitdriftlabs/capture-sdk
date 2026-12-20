@@ -106,60 +106,10 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
              if output_dir:
                  use_pic = should_use_pic(
                      cc_toolchain = cc_toolchain,
-diff --git a/rust/private/macos_host_xcode.bzl b/rust/private/macos_host_xcode.bzl
---- a/rust/private/macos_host_xcode.bzl
-+++ b/rust/private/macos_host_xcode.bzl
-@@ -20,4 +20,31 @@
-     outputs = _APPLE_TEST_OPTIONS,
- )
- 
--macos_rust_host = config.exec().and_then(macos_host_xcode)
-+def _match_exec_platform_impl(settings, _attr):
-+    # Keep exec-configured Rust tools and proc-macros on their own host OS so
-+    # host rustc never loads cross-host proc-macro dylibs.
-+    target_platforms = settings[_PLATFORMS]
-+    exec_platforms = settings[_EXTRA_EXECUTION_PLATFORMS]
-+    if not target_platforms:
-+        return {}
-+    target = target_platforms[0]
-+    target_full = str(target)
-+    target_short = "//{}:{}".format(target.package, target.name) if target.repo_name == "" else target_full
-+    matched = [p for p in exec_platforms if p == target_full or p == target_short]
-+    if not matched:
-+        return {}
-+    return {
-+        _EXTRA_EXECUTION_PLATFORMS: matched + [
-+            p
-+            for p in exec_platforms
-+            if p not in matched
-+        ],
-+    }
-+
-+match_exec_platform = transition(
-+    implementation = _match_exec_platform_impl,
-+    inputs = [_PLATFORMS, _EXTRA_EXECUTION_PLATFORMS],
-+    outputs = [_EXTRA_EXECUTION_PLATFORMS],
-+)
-+
-+macos_rust_host = config.exec().and_then(macos_host_xcode).and_then(match_exec_platform)
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 --- a/cargo/private/cargo_build_script.bzl
 +++ b/cargo/private/cargo_build_script.bzl
-@@ -7,7 +7,7 @@
- load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
- load("//cargo/private:cargo_toolchain.bzl", "cargo_version_mismatch", "find_cargo")
- load("//rust:defs.bzl", "rust_common")
--load("//rust/private:macos_host_xcode.bzl", "macos_host_xcode")
-+load("//rust/private:macos_host_xcode.bzl", "macos_host_xcode", "macos_rust_host", "match_exec_platform")
- load("//rust:rust_common.bzl", "BuildInfo", "DepInfo")
- 
- # buildifier: disable=bzl-visibility
-@@ -895,17 +895,12 @@
-     if hasattr(build_script_cfg, "and_then"):
-         build_script_cfg = build_script_cfg.and_then(_cargo_build_script_compilation_mode_transition)
-         build_script_cfg = build_script_cfg.and_then(macos_host_xcode)
-+        build_script_cfg = build_script_cfg.and_then(match_exec_platform)
-     return build_script_cfg
+@@ -899,13 +899,7 @@
  
  _cargo_build_script_cfg = _get_cargo_build_script_cfg()
  
@@ -174,17 +124,7 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
          "allow_build_script_to_detect_nonhermetic_paths": attr.bool(
              default = False,
              doc = "Allow build scripts to emit absolute host-system paths in rustc-link-search, rustc-env, or metadata directives.",
-@@ -1039,8 +1034,8 @@
-         "_cargo_build_script_runner": attr.label(
-             executable = True,
-             allow_files = True,
-             default = Label("//cargo/private/cargo_build_script_runner:runner"),
--            cfg = "exec",
-+            cfg = macos_rust_host,
-         ),
-         "_cargo_manifest_dir_filename_suffixes_to_retain": attr.label(
-             default = Label("//cargo/settings:cargo_manifest_dir_filename_suffixes_to_retain"),
-@@ -1065,11 +1060,33 @@
+@@ -1065,11 +1059,33 @@
          "_out_dir_volatile_file_basenames": attr.label(
              default = Label("//cargo/settings:out_dir_volatile_file_basenames"),
          ),

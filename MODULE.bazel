@@ -502,7 +502,10 @@ rust.toolchain(
         target_triple
         for target_triple in MOBILE_RUST_TARGET_TRIPLES
     ] + [
-        # Register Linux->macOS Rust 1.100.0 so Bazel never falls back to rules_rs's default 1.92.0.
+        # Register Linux->macOS Rust at RUST_VERSION so pure-Rust deps of macOS
+        # cargo_build_script_cc targets inside linux_ios_rust_cc_library never
+        # fall back to rules_rs's default 1.92.0 toolchain. See the proc-macro
+        # E0463 caveat in bazel/ios/linux_rust_cross_compile.bzl.
         "aarch64-apple-darwin",
     ],
     rustfmt_version = "nightly/2026-08-20",

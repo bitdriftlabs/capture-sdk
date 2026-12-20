@@ -5,7 +5,30 @@
 # LICENSE file or at:
 # https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-"""Transition iOS Rust entry points to cross-compile pure Rust on Linux RBE."""
+"""Transition iOS Rust entry points to cross-compile pure Rust on Linux RBE.
+
+Inside this transition, `--extra_execution_platforms` puts Linux ahead of macOS
+so pure-Rust iOS crates, proc-macros, and pure-Rust build scripts run on Linux
+RBE, while C-compiling build scripts (`cargo_build_script_cc`, e.g. `ring`,
+`libz-sys`) and Apple `cc_library` deps still resolve to macOS.
+
+Caveat for `cargo_build_script_cc` build-dependencies:
+  Because `cargo_build_script_cc` executes on macOS, its `cfg = "exec"` build
+  script binary targets `aarch64-apple-darwin` while still inheriting
+  `[linux, macos]` execution platforms. Pure-Rust build-script dependencies
+  (such as `cc` and `pkg-config`) therefore cross-compile Linux -> macOS using
+  the `"aarch64-apple-darwin"` `extra_target_triples` toolchain in
+  `MODULE.bazel`.
+
+  None of those build-script dependencies currently use proc-macros. If a
+  future C-compiling iOS build script adds a proc-macro build-dependency (e.g.
+  `bindgen` or `serde_derive`), macOS `rustc` will fail with `E0463` because
+  the proc-macro compiles as a Linux `.so`. To fix that if it arises, either
+  reorder `--extra_execution_platforms` to match the target platform on
+  `cargo_build_script_cc`'s `script` and `_cargo_build_script_runner`
+  attributes, or disable Linux -> macOS toolchain resolution for that build
+  script.
+"""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
