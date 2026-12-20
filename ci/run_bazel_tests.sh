@@ -46,7 +46,7 @@ run_bazel_tests() {
     bazel_args+=(--config linux-hermetic-llvm)
   fi
   if [[ "$use_ios_test_environment" == "true" ]]; then
-    bazel_args+=(--test_env=REUSE_GLOBAL_SIMULATOR=1 --test_env=STARTUP_TIMEOUT_SEC=300)
+    bazel_args+=(--config force-xcode-version --test_env=REUSE_GLOBAL_SIMULATOR=1 --test_env=STARTUP_TIMEOUT_SEC=300)
     env -u ANDROID_NDK_HOME ./bazelw "${bazel_args[@]}" "$@"
   else
     ./bazelw "${bazel_args[@]}" "$@"

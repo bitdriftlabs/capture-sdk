@@ -16,10 +16,16 @@ _XCODE_VERSION = "//command_line_option:xcode_version"
 _SIMULATOR_VERSION = "//command_line_option:ios_simulator_version"
 
 def _linux_configuration(settings, _attr):
-    # The Mac test transition removes Linux LLVM. Restore it for portable tools.
+    # The Mac test transition removes Linux LLVM. Restore it for portable tools, and keep
+    # secondary execution platforms intact (putting Linux first) so the resulting exec
+    # configuration hash matches top-level mixed-rbe / rbe Linux exec tools.
     return {
         _PLATFORMS: [_LINUX_PLATFORM],
-        _EXECUTION_PLATFORMS: [_LINUX_PLATFORM],
+        _EXECUTION_PLATFORMS: [_LINUX_PLATFORM] + [
+            platform
+            for platform in settings[_EXECUTION_PLATFORMS]
+            if platform != _LINUX_PLATFORM
+        ],
         # Xcode 26 and 27 consume the same generated sources.
         _XCODE_VERSION: None,
         _SIMULATOR_VERSION: None,
@@ -32,7 +38,7 @@ def _linux_configuration(settings, _attr):
 
 _linux_transition = transition(
     implementation = _linux_configuration,
-    inputs = [_EXTRA_TOOLCHAINS],
+    inputs = [_EXECUTION_PLATFORMS, _EXTRA_TOOLCHAINS],
     outputs = [_PLATFORMS, _EXECUTION_PLATFORMS, _EXTRA_TOOLCHAINS, _XCODE_VERSION, _SIMULATOR_VERSION],
 )
 
