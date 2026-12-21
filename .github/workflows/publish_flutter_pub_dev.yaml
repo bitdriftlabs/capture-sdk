@@ -1,6 +1,10 @@
 name: Publish Flutter to pub.dev
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - platform/capture_flutter/CHANGELOG.md
   workflow_dispatch:
     inputs:
       dry_run:
@@ -42,6 +46,19 @@ jobs:
         run: |
           version=$(sed -n 's/^version: //p' pubspec.yaml)
           test -n "$version"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            release=$(sed -nE 's/^## \[([0-9][^]]*)\].*$/\1/p' CHANGELOG.md | head -n 1)
+            if [[ -z "$release" ]] ||
+               git show-ref --verify --quiet "refs/tags/flutter-v$release" ||
+               git show-ref --verify --quiet "refs/tags/flutter-prototype-$release"; then
+              echo "No new Flutter release in CHANGELOG.md."
+              exit 0
+            fi
+            if [[ "$release" != "$version" ]]; then
+              echo "::error::CHANGELOG.md lists $release but pubspec.yaml declares $version."
+              exit 1
+            fi
+          fi
           tag="flutter-v$version"
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$tag" ]]; then
             echo "::error::Expected $tag for package version $version."
@@ -58,7 +75,7 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Start publication on the tag ref
-        if: github.ref_type == 'branch'
+        if: github.ref_type == 'branch' && steps.release.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
