@@ -1,50 +1,47 @@
 # Change Log
 
-## [Unreleased]
-[Unreleased]: https://github.com/bitdriftlabs/capture-sdk/compare/flutter-prototype-0.0.4...HEAD
+## [0.0.5]
+[0.0.5]: https://github.com/bitdriftlabs/capture-sdk/compare/flutter-prototype-0.0.4...flutter-prototype-0.0.5
+
+First pub.dev release of `bitdrift_capture`. Changes since the 0.0.4 Git alpha follow.
 
 ### Both
 
 **Added**
 
-- Uncaught Dart errors are logged automatically. Use `Capture.reportError` to report caught errors.
+- Log HTTP requests and responses with `CaptureHttpClient` for `package:http`, or record them manually with `Capture.logNetworkRequest` and `Capture.logNetworkResponse`.
+- Uncaught Dart errors are logged automatically. Pass `enableDartErrorReporting: false` to opt out, or use `Capture.reportError` to report a caught error.
+- Record app launch time and feature flag exposures, read previous run information, and change sleep mode at runtime.
 
 **Changed**
 
-- **Breaking:** Rename the package to `bitdrift_capture`. Update the dependency name and import `package:bitdrift_capture/bitdrift_capture.dart`.
-- **Breaking:** Replace `sessionStrategy` in `Capture.start()` with `sessionConfiguration`. Use `SessionConfiguration` to set the initial session ID, inactivity timeout, and new-session callback.
+- **Breaking:** The package was renamed from `capture_flutter` to `bitdrift_capture`. Update the dependency name and import `package:bitdrift_capture/bitdrift_capture.dart`.
+- **Breaking:** `Capture.start()` now takes `sessionConfiguration` instead of `sessionStrategy`. For a fixed session, omit the inactivity timeout. For activity-based sessions, set `SessionConfiguration(inactivityTimeout: 30 * 60)` for a 30-minute timeout. You can also supply an initial session ID and a session-change callback.
+- Updated the native Capture SDK dependencies to 0.53.0.
 
 **Fixed**
 
-- Session replay now captures the final frame of animations and navigation transitions.
+- Session replay captures the final frame of animations and navigation transitions.
 
 ### Android
 
-**Added**
-
-- Nothing yet!
-
-**Changed**
-
-- Nothing yet!
-
 **Fixed**
 
-- Fixed HTTP response logging for `CaptureHttpClient` and `Capture.logNetworkResponse`.
+- HTTP response logs include the response data when using `CaptureHttpClient` or `Capture.logNetworkResponse`.
 
 ### iOS
 
 **Added**
 
-- Added session replay support.
+- Added wireframe session replay for Flutter views.
 
 **Changed**
 
-- The plugin now requires Swift Package Manager. Apps that disabled SwiftPM must enable it before upgrading.
+- The plugin requires Swift Package Manager. Enable SwiftPM if your app previously disabled it.
 
 **Fixed**
 
-- Fixed `setEntityId` and `clearEntityId` when integrating with Swift Package Manager.
+- `Capture.setEntityId` and `Capture.clearEntityId` are available when integrating through Swift Package Manager.
 
 ## [0.0.4]
 [0.0.4]: https://github.com/bitdriftlabs/capture-sdk/compare/flutter-prototype-0.0.3...flutter-prototype-0.0.4

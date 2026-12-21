@@ -1,21 +1,25 @@
 # bitdrift_capture
 
-> Alpha prototype. This package is not yet published to pub.dev. Install an immutable Git tag as described below.
-
 Official Flutter plugin for the [Bitdrift Capture SDK](https://bitdrift.io).
 
 Provides logging, session management, entity correlation, distributed tracing, wireframe session replay, and Dart error reporting for Flutter apps on iOS and Android.
 
 ## Installation
 
-The latest published tag (0.0.4) uses the name `capture_flutter`. For the next alpha, use `bitdrift_capture` as the dependency name and update imports as shown in Quick Start.
+Install from pub.dev:
+
+```sh
+flutter pub add bitdrift_capture
+```
+
+To pin the Git alpha instead:
 
 ```yaml
 dependencies:
-  capture_flutter:
+  bitdrift_capture:
     git:
       url: https://github.com/bitdriftlabs/capture-sdk.git
-      ref: flutter-prototype-0.0.4
+      ref: flutter-prototype-0.0.5
       path: platform/capture_flutter
 ```
 
@@ -145,7 +149,7 @@ This is a first step: Dart errors are regular logs, so they appear in session ti
 
 | Area | Android | iOS | Notes |
 | :-- | :-- | :-- | :-- |
-| SDK start | ✅ | ✅ | `apiKey`, `apiUrl`, `sessionStrategy`, `enableSessionReplay`, `enableDartErrorReporting` |
+| SDK start | ✅ | ✅ | `apiKey`, `apiUrl`, `sessionConfiguration`, `enableSessionReplay`, `enableDartErrorReporting` |
 | Logging | ✅ | ✅ | All levels; fields are `Map<String, String>` |
 | Screen views | ✅ | ✅ | Manual `logScreenView` |
 | Sessions, session URL, device ID | ✅ | ✅ | |

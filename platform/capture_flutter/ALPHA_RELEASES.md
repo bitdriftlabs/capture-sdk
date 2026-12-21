@@ -1,29 +1,14 @@
 # Flutter Alpha Releases
 
-This record tracks the immutable Git tags customers use to consume the Flutter alpha. It is separate from the root `CHANGELOG.md`, which tracks standard Capture SDK releases. The package changelog for pub.dev is [CHANGELOG.md](CHANGELOG.md).
+This file tracks immutable Git alpha tags. See the [package changelog](CHANGELOG.md) for pub.dev releases.
 
 ## [Next release]
 
-Before releasing, update `pubspec.yaml` with the new Flutter alpha version, move these notes to a matching versioned section, add its tag link, and restore this template.
+Add customer-facing changes here before tagging the next alpha.
 
-TODO: Before publishing, update the native SDK dependencies in `android/build.gradle.kts` and `ios/bitdrift_capture/Package.swift` to the latest compatible published Capture SDK releases.
+## [0.0.5]
+[0.0.5]: https://github.com/bitdriftlabs/capture-sdk/tree/flutter-prototype-0.0.5
 
-## [Unreleased notes here]
-### Both
-
-**Added**
-
-- Add customer-facing changes here.
-
-**Changed**
-
-- Add customer-facing changes here.
-
-**Fixed**
-
-- Add customer-facing changes here.
-
-## [Unreleased]
 ### Both
 
 **Changed**
@@ -39,7 +24,7 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
 
   ```dart
   await Capture.start(
-    apiKey: `my-api-key`,
+    apiKey: 'my-api-key',
     sessionConfiguration: SessionConfiguration(
       initialSessionId: 'first-session-id', // initial session ID or null to automatically generate
       inactivityTimeout: 30 * 60, // set inactivity timeout to 30 minutes
@@ -58,7 +43,7 @@ TODO: Before publishing, update the native SDK dependencies in `android/build.gr
 
   ```diff
     await Capture.start(
-      apiKey: `my-api-key`,
+      apiKey: 'my-api-key',
   -   sessionStrategy: SessionStrategy.activityBased,
   +   sessionConfiguration: SessionConfiguration(inactivityTimeout: 30 * 60),
     )
