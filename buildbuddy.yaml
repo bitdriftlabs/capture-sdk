@@ -6,6 +6,8 @@
 
 actions:
   - name: Test
+    allow_concurrent_runs: false
+    allow_concurrent_runs_on_branches: []
     triggers:
       push:
         branches:
@@ -30,6 +32,8 @@ actions:
 
   # GitHub Actions may dispatch this while Test is still running; both share the Mac executor.
   - name: iOS CI artifacts
+    allow_concurrent_runs: false
+    allow_concurrent_runs_on_branches: []
     triggers: {}
     container_image: ubuntu-24.04
     steps:
@@ -55,6 +59,8 @@ actions:
             ios_capture_archive_breakdown.json
 
   - name: Android CI artifacts
+    allow_concurrent_runs: false
+    allow_concurrent_runs_on_branches: []
     triggers: {}
     container_image: ubuntu-24.04
     steps:
