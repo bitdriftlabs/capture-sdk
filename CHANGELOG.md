@@ -21,7 +21,7 @@
 
 **Added**
 
-- Nothing yet!
+- Add `AppLaunchTTID` and `AppLaunchTTFD` lifecycle logs on Android 15+ for every cold, warm and hot launch from the launcher or another activity. They carry the time from the launch intent to the first frame and to `reportFullyDrawn()` in `_duration_ms`, as logcat reports them, plus the `startup_*` fields. `AppLaunchTTFD` needs the app to report fully drawn through an androidx `ComponentActivity`, including Compose's `ReportDrawn`. Controlled by the `client_feature.android.app_launch_times_reporting` runtime flag.
 
 **Changed**
 
@@ -29,7 +29,7 @@
 
 **Fixed**
 
-- Nothing yet!
+- Fix the `startup_*` fields on `AppCreate` on Android 15+, which could describe a later launch instead of the start that created the process. `startup_time_to_initial_display_ms` is now only sent for launcher and activity launches with a positive value; it was negative for many launches.
 
 ### iOS
 

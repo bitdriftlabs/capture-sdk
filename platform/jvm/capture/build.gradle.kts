@@ -28,6 +28,7 @@ dependencies {
     api(libs.flatbuffers)
 
     implementation(project(":common"))
+    implementation(libs.androidx.activity)
     implementation(libs.androidx.core)
     implementation(libs.androidx.startup.runtime)
     implementation(libs.jsr305)

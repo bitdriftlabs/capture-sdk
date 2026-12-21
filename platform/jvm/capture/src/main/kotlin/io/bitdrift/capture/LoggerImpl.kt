@@ -48,6 +48,7 @@ import io.bitdrift.capture.events.SessionReplayTarget
 import io.bitdrift.capture.events.common.PowerMonitor
 import io.bitdrift.capture.events.device.DeviceStateListenerLogger
 import io.bitdrift.capture.events.lifecycle.AppExitLogger
+import io.bitdrift.capture.events.lifecycle.AppLaunchTimesListenerLogger
 import io.bitdrift.capture.events.lifecycle.AppLifecycleListenerLogger
 import io.bitdrift.capture.events.lifecycle.EventsListenerTarget
 import io.bitdrift.capture.events.lifecycle.WindowFocusFlushLogger
@@ -348,6 +349,7 @@ internal class LoggerImpl(
                 eventListenerDispatcher.executorService,
             ),
         )
+        addAppLaunchTimesTarget(context, activityManager)
 
         eventsListenerTarget.add(
             DeviceStateListenerLogger(
@@ -914,6 +916,23 @@ internal class LoggerImpl(
             if (result is CaptureResult.Success) {
                 Log.i("capture", "Temporary device code: ${result.value}")
             }
+        }
+    }
+
+    private fun addAppLaunchTimesTarget(
+        context: Context,
+        activityManager: ActivityManager,
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && context is Application) {
+            eventsListenerTarget.add(
+                AppLaunchTimesListenerLogger(
+                    context,
+                    this,
+                    activityManager,
+                    runtime,
+                    eventListenerDispatcher.executorService,
+                ),
+            )
         }
     }
 

@@ -4,6 +4,7 @@ androidGradlePlugin  = "8.13.2"
 androidxCollection   = "1.4.5"
 androidxCore         = "1.15.0"
 androidxTestCore     = "1.6.1"
+androidxActivity     = "1.7.0"
 androidxWebkit       = "1.14.0"
 apollo               = "4.1.0"
 appcompat            = "1.7.0"
@@ -44,6 +45,7 @@ androidx-startup-runtime   = { module = "androidx.startup:startup-runtime", vers
 androidx-test-core         = { module = "androidx.test:core", version.ref = "androidxTestCore" }
 androidx-ui                = { module = "androidx.compose.ui:ui", version.ref = "ui" }
 androidx-ui-android        = { module = "androidx.compose.ui:ui-android", version.ref = "ui" }
+androidx-activity          = { module = "androidx.activity:activity", version.ref = "androidxActivity" }
 androidx-webkit            = { module = "androidx.webkit:webkit", version.ref = "androidxWebkit" }
 apollo-runtime             = { module = "com.apollographql.apollo:apollo-runtime", version.ref = "apollo" }
 assertj-core               = { module = "org.assertj:assertj-core", version.ref = "assertjCore" }

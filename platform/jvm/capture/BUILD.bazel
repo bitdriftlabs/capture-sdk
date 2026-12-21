@@ -117,6 +117,7 @@ bitdrift_kt_android_library(
         ":tombstone_proto_java_lite",
         "//platform/jvm/common:lib",
         "//platform/jvm/replay:lib",
+        artifact("androidx.activity:activity"),
         artifact("androidx.lifecycle:lifecycle-common"),
         artifact("androidx.lifecycle:lifecycle-process"),
         artifact("androidx.startup:startup-runtime"),
