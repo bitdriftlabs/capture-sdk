@@ -45,6 +45,7 @@ actions:
             --config=workflows \
             --config=release-ios \
             --config=apple-device-rbe \
+            --//bazel:ios_xcframework_include_x86_64=false \
             --nobuild_tests_only \
             --define=ios_produce_framework_plist=true \
             --build_event_json_file="$events" \

@@ -1,3 +1,17 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+
+bool_flag(
+    name = "ios_xcframework_include_x86_64",
+    build_setting_default = True,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "ios_xcframework_arm64_only",
+    flag_values = {":ios_xcframework_include_x86_64": "False"},
+    visibility = ["//visibility:public"],
+)
+
 config_setting(
     name = "dbg_build",
     values = {"compilation_mode": "dbg"},
