@@ -37,11 +37,12 @@ platform-shared.workspace    = true
 profiler.workspace           = true
 protobuf.workspace           = true
 time.workspace               = true
-tokio.workspace              = true
+tokio                        = { workspace = true, features = ["macros", "sync", "time"] }
 uuid.workspace               = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio              = { workspace = true, features = ["rt", "test-util"] }
 
 [features]
 cargo-clippy = []
