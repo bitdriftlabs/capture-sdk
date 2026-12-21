@@ -117,6 +117,7 @@ bazel_dep(name = "grpc-java", version = "1.82.0")
 bazel_dep(name = "rules_rs", version = "0.2.4")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "xz", version = "5.4.5.bcr.9")
+bazel_dep(name = "zlib", version = "1.3.1.bcr.5")
 bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
 bazel_dep(name = "aspect_bazel_lib", version = "2.22.5")
 bazel_dep(name = "aspect_rules_esbuild", version = "0.25.0")
@@ -682,17 +683,34 @@ crate.annotation(
     ],
 )
 
-# Android's NDK and Apple's SDK provide zlib dynamically. Keep libz-sys's build script enabled
-# so those targets emit their platform-native `-lz` directive. On Linux, enable libz-sys's
-# `static` feature so its build script compiles the crate's bundled zlib through Bazel's
-# hermetic C/C++ toolchain instead of probing the host system.
+# Android's NDK and Apple's SDK provide zlib dynamically. Disable libz-sys's build script and
+# emit `-lz` directly so iOS builds do not run a C-probing build script on macOS. On Linux,
+# link BCR's hermetic `@zlib` C library instead of probing the host system.
 crate.annotation(
     crate = "libz-sys",
-    gen_build_script = "on",
+    gen_build_script = "off",
 )
 crate.annotation_select(
     crate = "libz-sys",
-    crate_features = ["static"],
+    rustc_flags = [
+        "-l",
+        "z",
+    ],
+    triples = [
+        "aarch64-apple-darwin",
+        "aarch64-apple-ios-sim",
+        "aarch64-apple-ios",
+        "aarch64-linux-android",
+        "armv7-linux-androideabi",
+        "i686-linux-android",
+        "x86_64-apple-darwin",
+        "x86_64-apple-ios",
+        "x86_64-linux-android",
+    ],
+)
+crate.annotation_select(
+    crate = "libz-sys",
     triples = ["x86_64-unknown-linux-gnu"],
+    deps = ["@zlib"],
 )
 use_repo(crate, "crates")

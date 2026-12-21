@@ -112,7 +112,7 @@ Maven dependencies are pinned in `maven_install.json`. After changing a `maven.i
 
 In mixed RBE CI, pure-Rust iOS targets cross-compile on Linux via `linux_ios_rust_cc_library`
 (`bazel/ios/linux_rust_cross_compile.bzl`). C-compiling iOS build scripts (`cargo_build_script_cc`,
-e.g. `ring` and `libz-sys`) stay on macOS, while their pure-Rust build-dependencies cross-compile
+e.g. `ring`) stay on macOS, while their pure-Rust build-dependencies cross-compile
 Linux -> macOS (`aarch64-apple-darwin`). If a future C-compiling iOS build script adds a proc-macro
 build-dependency and fails with `E0463` (macOS `rustc` cannot load a Linux `.so` proc-macro), see
 the caveat and fix documented at the top of `bazel/ios/linux_rust_cross_compile.bzl`.

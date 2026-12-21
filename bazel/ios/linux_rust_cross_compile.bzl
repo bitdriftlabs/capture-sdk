@@ -9,8 +9,8 @@
 
 Inside this transition, `--extra_execution_platforms` puts Linux ahead of macOS
 so pure-Rust iOS crates, proc-macros, and pure-Rust build scripts run on Linux
-RBE, while C-compiling build scripts (`cargo_build_script_cc`, e.g. `ring`,
-`libz-sys`) and Apple `cc_library` deps still resolve to macOS.
+RBE, while C-compiling build scripts (`cargo_build_script_cc`, e.g. `ring`)
+and Apple `cc_library` deps still resolve to macOS.
 
 Caveat for `cargo_build_script_cc` build-dependencies:
   Because `cargo_build_script_cc` executes on macOS, its `cfg = "exec"` build
