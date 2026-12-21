@@ -55,15 +55,15 @@ _linux_schema_output = rule(
     },
 )
 
-def schema_codegen(name, out, tool, args, srcs = []):
+def schema_genrule(name, outs, cmd, srcs = [], tools = [], visibility = ["//visibility:public"]):
     generator = name + "_generate"
     native.genrule(
         name = generator,
         srcs = srcs,
-        outs = [out],
-        cmd = "$(location {}) {} > $@".format(tool, args),
+        outs = outs,
+        cmd = cmd,
         tags = ["manual"],
-        tools = [tool],
+        tools = tools,
     )
     _linux_schema_output(
         name = name + "_on_linux",
@@ -76,5 +76,14 @@ def schema_codegen(name, out, tool, args, srcs = []):
             ":linux_schema_codegen": ":" + name + "_on_linux",
             "//conditions:default": ":" + generator,
         }),
-        visibility = ["//visibility:public"],
+        visibility = visibility,
+    )
+
+def schema_codegen(name, out, tool, args, srcs = []):
+    schema_genrule(
+        name = name,
+        srcs = srcs,
+        outs = [out],
+        cmd = "$(location {}) {} > $@".format(tool, args),
+        tools = [tool],
     )
