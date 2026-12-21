@@ -485,6 +485,8 @@ rules_rust.patch(
         "//bazel/third_party:rules_rust_macos_host_xcode.patch",
         # Allow pure-Rust iOS/macOS libraries and build scripts to cross-compile on Linux.
         "//bazel/third_party:rules_rust_linux_ios_cross_compile.patch",
+        # Keep rustc in charge of link inputs when compiling native macOS tests on Linux.
+        "//bazel/third_party:rules_rust_macos_split_test_link.patch",
     ],
     strip = 1,
 )

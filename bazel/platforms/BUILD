@@ -72,3 +72,10 @@ xcode_config(
     ],
     visibility = ["//visibility:public"],
 )
+
+config_setting(
+    name = "mixed_macos_rbe",
+    constraint_values = ["@platforms//os:macos"],
+    define_values = {"capture_mixed_rbe": "true"},
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,199 @@
+diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
+--- a/rust/private/rust.bzl
++++ b/rust/private/rust.bzl
+@@ -1717,15 +1717,27 @@
+ rust_test = rule(
+     implementation = _rust_test_impl,
+     provides = COMMON_PROVIDERS,
+-    attrs = _COMMON_ATTRS | _RUST_TEST_ATTRS | _PLATFORM_ATTRS,
++    attrs = _COMMON_ATTRS | _RUST_TEST_ATTRS | _PLATFORM_ATTRS | {
++        "split_macos_link": attr.bool(),
++    },
+     executable = True,
+     fragments = ["cpp"],
+     cfg = _rust_test_transition,
+     test = True,
+     toolchains = [
+         str(Label("//rust:toolchain_type")),
+-        config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
+-    ],
++    ],
++    exec_groups = {
++        "cc": exec_group(toolchains = [
++            config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
++        ]),
++        "macos_link": exec_group(
++            toolchains = [
++                str(Label("//rust:toolchain_type")),
++                config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
++            ],
++        ),
++    },
+     doc = dedent("""\
+         Builds a Rust test crate.
+
+diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
+--- a/rust/private/rustc.bzl
++++ b/rust/private/rustc.bzl
+@@ -1176,7 +1176,8 @@
+         link_std_dylib = None,
+         runtime_libs = None,
+         linker_plugin_lto = False,
+-        bin_link_flags = None):
++        bin_link_flags = None,
++        link_only = None):
+     """Builds an Args object containing common rustc flags
+
+     Args:
+@@ -1224,6 +1225,7 @@
+             the returned `env` dict themselves.
+         build_env_files (list): Files containing rustc environment variables, for instance from `cargo_build_script` actions.
+         build_flags_files (depset): The output files of a `cargo_build_script` actions containing rustc build flags
++        link_only (File, optional): Link plan to consume in place of the Rust source.
+         tool_file (File): The tool to invoke (for example `toolchain.rustc`,
+             `toolchain.rust_doc`, or `clippy_executable`). It is added to the
+             `Args` as a `File` so Bazel's path mapping
+@@ -1393,7 +1395,11 @@
+     rustc_flags = ctx.actions.args()
+     rustc_flags.set_param_file_format("multiline")
+     rustc_flags.use_param_file("@%s", use_always = always_use_param_file)
+-    rustc_flags.add_all([(crate_info.root, crate_info.root_path)], map_each = _get_crate_root_path)
++    if link_only:
++        rustc_flags.add("-Zlink-only")
++        rustc_flags.add(link_only)
++    else:
++        rustc_flags.add_all([(crate_info.root, crate_info.root_path)], map_each = _get_crate_root_path)
+     rustc_flags.add(crate_info.name, format = "--crate-name=%s")
+     rustc_flags.add(crate_info.type, format = "--crate-type=%s")
+
+@@ -2307,7 +2313,7 @@
+         rust_toolchain.channel != "nightly"
+     )
+
+-    args, env_from_args = construct_arguments(
++    compile_args = dict(
+         ctx = ctx,
+         attr = attr,
+         file = file,
+@@ -2340,6 +2346,8 @@
+         runtime_libs = runtime_libs,
+         linker_plugin_lto = distributed_thin_lto,
+     )
++
++    args, env_from_args = construct_arguments(**compile_args)
+
+     args_metadata = None
+     if build_metadata:
+@@ -2450,33 +2458,93 @@
+     if not rust_toolchain._bootstrapping:
+         # Search code-generating rustc outputs for the resolved action working
+         # directory. RustcMetadata has separate arguments and no object code.
++        split_macos_link = getattr(attr, "split_macos_link", False)
+         checked_outputs = [output_o] if scan_msvc_archive_object else [outputs[0]]
+         if output_o and output_o != checked_outputs[0]:
+             checked_outputs.append(output_o)
+         args.process_wrapper_flags.add_all(
+-            checked_outputs,
++            [] if split_macos_link else checked_outputs,
+             before_each = "--check-output-for-working-dir",
+             expand_directories = False,
+         )
+
+-        # Run as normal
+-        ctx.actions.run(
+-            executable = process_wrapper,
+-            inputs = compile_inputs,
+-            outputs = action_outputs,
+-            env = env,
+-            arguments = args.all,
+-            mnemonic = mnemonic,
+-            progress_message = progress_message or "Compiling Rust {} %{{label}}{} ({} file{})".format(
+-                crate_info.type,
+-                formatted_version,
+-                len(srcs),
+-                "" if len(srcs) == 1 else "s",
+-            ),
+-            toolchain = toolchain,
+-            resource_set = get_rustc_resource_set(rust_toolchain),
+-            execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+-        )
++        if split_macos_link:
++            # rustc names the link plan after the crate, independent of the final output label.
++            rlink = ctx.actions.declare_file(
++                "{}-{}.rlink".format(crate_info.name, output_hash),
++                sibling = crate_info.output,
++            )
++            objects = ctx.actions.declare_directory(crate_info.output.basename + ".link_objects", sibling = crate_info.output)
++            flags = ctx.actions.args()
++            flags.add("-Zno-link")
++            # The plan embeds object paths. Both sandboxes use the same relative work
++            # directory, while Bazel transports the objects in the declared tree artifact.
++            flags.add("-Ztemps-dir=" + objects.path + ".work")
++            link_toolchain = ctx.exec_groups["macos_link"].toolchains[Label("//rust:toolchain_type")]
++            link_args, _ = construct_arguments(**(compile_args | {
++                "link_only": rlink,
++                "tool_file": link_toolchain.rustc,
++                "use_json_output": False,
++            }))
++            # rustc checks that the objects are writable and removes them after linking.
++            ctx.actions.run_shell(
++                command = """
++                    set -eu
++                    objects="$1"
++                    shift
++                    trap 'rm -rf "$objects.work"' EXIT
++                    mkdir "$objects.work"
++                    cp -RL "$objects/." "$objects.work/"
++                    chmod -R u+w "$objects.work"
++                    "$@"
++                """,
++                tools = [link_toolchain.process_wrapper],
++                inputs = depset([rlink, objects], transitive = [compile_inputs, link_toolchain.all_files]),
++                outputs = [o for o in action_outputs if o != rustc_output and o != profiling_dir],
++                env = env | {"RUSTC_BOOTSTRAP": "1"},
++                arguments = [objects.path, link_toolchain.process_wrapper.path] + link_args.all,
++                mnemonic = "RustLink",
++                exec_group = "macos_link",
++            )
++            action_outputs = [rlink, objects] + [o for o in [rustc_output, profiling_dir] if o]
++            ctx.actions.run_shell(
++                command = """
++                    set -eu
++                    objects="$1"
++                    shift
++                    trap 'rm -rf "$objects.work"' EXIT
++                    "$@"
++                    if [ -d "$objects" ]; then rmdir "$objects"; fi
++                    mv "$objects.work" "$objects"
++                """,
++                tools = [process_wrapper],
++                inputs = compile_inputs,
++                outputs = action_outputs,
++                env = env | {"RUSTC_BOOTSTRAP": "1"},
++                arguments = [objects.path, process_wrapper.path] + args.all + [flags],
++                mnemonic = mnemonic,
++                toolchain = toolchain,
++                resource_set = get_rustc_resource_set(rust_toolchain),
++            )
++        else:
++            # Run as normal
++            ctx.actions.run(
++                executable = process_wrapper,
++                inputs = compile_inputs,
++                outputs = action_outputs,
++                env = env,
++                arguments = args.all,
++                mnemonic = mnemonic,
++                progress_message = progress_message or "Compiling Rust {} %{{label}}{} ({} file{})".format(
++                    crate_info.type,
++                    formatted_version,
++                    len(srcs),
++                    "" if len(srcs) == 1 else "s",
++                ),
++                toolchain = toolchain,
++                resource_set = get_rustc_resource_set(rust_toolchain),
++                execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
++            )
+         if args_metadata:
+             ctx.actions.run(
+                 executable = process_wrapper,

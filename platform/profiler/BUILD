@@ -10,6 +10,7 @@ bitdrift_rust_library(
 # Mach capture and suspend/resume tests require an Apple ARM64 executor.
 macos_test(
     name = "profiler_apple_test",
+    linux_rust = True,
     tags = ["macos_only"],
     target_compatible_with = select({
         "//bazel/platforms:mixed_rbe": [],

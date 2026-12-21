@@ -5,4 +5,5 @@ exports_files([
     "rules_rust_allocator_library_dedup.patch",
     "rules_rust_clippy_in_compile.patch",
     "rules_rust_linux_ios_cross_compile.patch",
+    "rules_rust_macos_split_test_link.patch",
 ])

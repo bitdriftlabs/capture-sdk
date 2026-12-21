@@ -27,6 +27,13 @@ def _macos_configuration(settings, attr):
             _PLATFORMS: settings[_PLATFORMS],
             _EXECUTION_PLATFORMS: settings[_EXECUTION_PLATFORMS],
         }
+
+    # Native Rust tests split compile and link. Apple/Xcode rules need macOS first.
+    if attr.linux_rust:
+        return config | {
+            _PLATFORMS: [_MACOS_PLATFORM],
+            _EXECUTION_PLATFORMS: settings[_EXECUTION_PLATFORMS],
+        }
     return config | {
         _PLATFORMS: [_MACOS_PLATFORM],
         # Keep macOS first for Apple/Xcode rules; pure-Rust library and staticlib
@@ -54,6 +61,7 @@ _macos_clippy = rule(
     implementation = _macos_clippy_impl,
     attrs = {
         "deps": attr.label_list(aspects = [rust_clippy_aspect], cfg = _macos_transition),
+        "linux_rust": attr.bool(default = True),
         "remote": attr.bool(default = True),
         "_allowlist_function_transition": attr.label(
             default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
@@ -90,6 +98,7 @@ _ci_clippy_check_test = rule(
     attrs = {
         "compile_deps": attr.label_list(cfg = _macos_transition),
         "lint_deps": attr.label_list(aspects = [rust_clippy_aspect], cfg = _macos_transition),
+        "linux_rust": attr.bool(default = True),
         "remote": attr.bool(),
         "_allowlist_function_transition": attr.label(
             default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
@@ -174,6 +183,7 @@ def _test_attrs(configuration):
 _macos_test = rule(
     implementation = _configured_test_impl,
     attrs = _test_attrs(_macos_transition) | {
+        "linux_rust": attr.bool(),
         "remote": attr.bool(),
         "simulator": attr.string(),
         "xcode": attr.string(),
@@ -184,11 +194,12 @@ _macos_test = rule(
     test = True,
 )
 
-def macos_test(name, test, xcode = "", simulator = "", xctest = False, timeout = "moderate", tags = [], visibility = None, target_compatible_with = []):
+def macos_test(name, test, xcode = "", simulator = "", xctest = False, timeout = "moderate", tags = [], visibility = None, target_compatible_with = [], linux_rust = False):
     _macos_test(
         name = name,
         test = test,
         xcode = xcode,
+        linux_rust = linux_rust,
         simulator = simulator,
         remote = select({"//bazel/platforms:mixed_rbe": True, "//conditions:default": False}),
         runner_env = select({

@@ -9,6 +9,7 @@ bitdrift_rust_library(
 # Keep portable Linux coverage and run the same suite with Mach and PAC tests on Apple ARM64.
 macos_test(
     name = "bd_unwind_apple_test",
+    linux_rust = True,
     tags = ["macos_only"],
     target_compatible_with = select({
         "//bazel/platforms:mixed_rbe": [],

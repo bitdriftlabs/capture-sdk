@@ -180,6 +180,10 @@ def bitdrift_rust_library(
             clippy_in_compile = _CLIPPY_IN_COMPILE,
             target_compatible_with = target_compatible_with,
             crate = name,
+            split_macos_link = select({
+                "//bazel/platforms:mixed_macos_rbe": True,
+                "//conditions:default": False,
+            }),
             tags = _clippy_tags(test_tags) + (["manual"] if run_on_macos else []),
             rustc_flags = _rustc_flags(),
             aliases = test_crate_aliases,
@@ -200,7 +204,7 @@ def bitdrift_rust_library(
             )
 
         if run_on_macos:
-            macos_test(name = test_name, test = ":" + (launcher_name if configure_java_home else raw_test_name), tags = test_tags)
+            macos_test(name = test_name, test = ":" + (launcher_name if configure_java_home else raw_test_name), tags = test_tags, linux_rust = True)
             _macos_test_clippy_alias(test_name, raw_test_name, test_tags)
 
     if "macos_only" in tags:
