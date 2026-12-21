@@ -12,19 +12,6 @@ Install from pub.dev:
 flutter pub add bitdrift_capture
 ```
 
-To pin the Git alpha instead:
-
-```yaml
-dependencies:
-  bitdrift_capture:
-    git:
-      url: https://github.com/bitdriftlabs/capture-sdk.git
-      ref: flutter-prototype-0.0.5
-      path: platform/capture_flutter
-```
-
-The Flutter package version is defined in [`pubspec.yaml`](pubspec.yaml). Each published alpha is available from an immutable `flutter-prototype-<version>` Git tag; see [`ALPHA_RELEASES.md`](ALPHA_RELEASES.md) for release history and the latest tag.
-
 ## Quick Start
 
 ```dart
@@ -184,12 +171,4 @@ Not supported yet:
 
 ## Releases
 
-The `version` in `pubspec.yaml` is the release source of truth. The matching customer-facing Git tag is `flutter-prototype-<version>`.
-
-Prepare a release in a PR: update `pubspec.yaml`, the installation tag above, and move the reviewed notes from `## [Next release]` to a matching versioned entry in `ALPHA_RELEASES.md`; then restore the empty `Next release` template. When that PR merges to `main`, the `Publish Flutter Alpha Release Tag` GitHub Actions workflow validates the prepared release metadata and creates `flutter-prototype-<version>` from the merge commit.
-
-Before publishing the next alpha, verify the native iOS SDK dependency in `ios/bitdrift_capture/Package.swift`.
-
-Do not retag an existing prototype release: Git consumers depend on its commit remaining immutable.
-
-See `ALPHA_RELEASES.md` for the customer-facing history of Flutter alpha tags.
+See the [package changelog](CHANGELOG.md) for release notes and migration instructions. Starting with 0.0.5, pub.dev versions correspond to `flutter-v<version>` Git tags. The [Git alpha release history](ALPHA_RELEASES.md) covers earlier versions.

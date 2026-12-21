@@ -49,8 +49,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             release=$(sed -nE 's/^## \[([0-9][^]]*)\].*$/\1/p' CHANGELOG.md | head -n 1)
             if [[ -z "$release" ]] ||
-               git show-ref --verify --quiet "refs/tags/flutter-v$release" ||
-               git show-ref --verify --quiet "refs/tags/flutter-prototype-$release"; then
+               git show-ref --verify --quiet "refs/tags/flutter-v$release"; then
               echo "No new Flutter release in CHANGELOG.md."
               exit 0
             fi
