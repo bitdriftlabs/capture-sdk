@@ -141,6 +141,7 @@ class AppLifecycleListenerLoggerTest {
         // ACT
         mockStatic(Process::class.java).use { process ->
             process.`when`<Long>(Process::getStartRequestedUptimeMillis).thenReturn(5L)
+            process.`when`<Long>(Process::getStartUptimeMillis).thenReturn(30L)
             appLifecycleLogger.onStateChanged(processLifecycleOwner, Lifecycle.Event.ON_CREATE)
         }
 

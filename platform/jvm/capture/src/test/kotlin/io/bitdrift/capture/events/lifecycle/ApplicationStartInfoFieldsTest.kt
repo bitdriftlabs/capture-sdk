@@ -77,14 +77,27 @@ class ApplicationStartInfoFieldsTest {
         val previousProcess = startInfo(launchNs = 1_000 * MS, bindApplicationNs = 1_200 * MS)
         val activityManager = activityManager(warmLaunch, thisProcess, previousProcess)
 
-        assertThat(activityManager.currentProcessStartInfo(processStartRequestedUptimeMs = 5_000)).isSameAs(thisProcess)
+        assertThat(
+            activityManager.currentProcessStartInfo(processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300),
+        ).isSameAs(thisProcess)
+    }
+
+    @Test
+    fun testCurrentProcessStartSkipsRecordsFromBeforeAReboot() {
+        val previousBoot = startInfo(launchNs = 900_000 * MS, bindApplicationNs = 900_200 * MS)
+        val thisProcess = startInfo(launchNs = 5_000 * MS, bindApplicationNs = 5_200 * MS)
+        val activityManager = activityManager(previousBoot, thisProcess)
+
+        assertThat(
+            activityManager.currentProcessStartInfo(processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300),
+        ).isSameAs(thisProcess)
     }
 
     @Test
     fun testCurrentProcessStartIsNullWhenNoRecordWasBoundForThisProcess() {
         val activityManager = activityManager(startInfo(launchNs = 1_000 * MS, bindApplicationNs = 1_200 * MS))
 
-        assertThat(activityManager.currentProcessStartInfo(processStartRequestedUptimeMs = 5_000)).isNull()
+        assertThat(activityManager.currentProcessStartInfo(processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300)).isNull()
     }
 
     private fun activityManager(vararg records: ApplicationStartInfo): ActivityManager =
