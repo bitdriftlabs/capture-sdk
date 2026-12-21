@@ -638,26 +638,37 @@ crate.annotation(
     patches = ["//bazel/third_party:backtrace_apple_dyld.patch"],
 )
 
-# File generation must be skipped because of https://github.com/bazelbuild/rules_rust/issues/3552
+# File generation must be skipped because of https://github.com/bazelbuild/rules_rust/issues/3552.
+# Disable these build scripts completely instead of setting SKIP_* env vars so Bazel doesn't
+# compile the scripts and their heavy build-dependencies (cbindgen, protobuf-codegen, etc.).
 crate.annotation(
-    build_script_env = {"SKIP_PROTO_GEN": "1"},
     crate = "bd-grpc",
+    gen_build_script = "off",
 )
 crate.annotation(
-    build_script_env = {"SKIP_PROTO_GEN": "1"},
     crate = "bd-pgv",
+    gen_build_script = "off",
 )
 crate.annotation(
-    build_script_env = {"SKIP_PROTO_GEN": "1"},
-    crate = "bd-proto",
-)
-crate.annotation(
-    build_script_env = {"SKIP_FILE_GEN": "1"},
     crate = "bd-report-writer",
+    gen_build_script = "off",
 )
 crate.annotation(
-    build_script_env = {"SKIP_FILE_GEN": "1"},
     crate = "bd-bonjson-ffi",
+    gen_build_script = "off",
+)
+
+# bd-proto-util's build.rs only compiles a C++ FlatBuffers verifier when the `buffer-log-validate`
+# feature is enabled (unused in capture-sdk); otherwise it only prints rerun metadata.
+crate.annotation(
+    crate = "bd-proto-util",
+    gen_build_script = "off",
+)
+
+# bd-workspace-hack's build.rs is an empty `fn main() {}` placeholder.
+crate.annotation(
+    crate = "bd-workspace-hack",
+    gen_build_script = "off",
 )
 
 # A recent rustix update seems to have broken something here, so manually add in the crates we need to build under Bazel.

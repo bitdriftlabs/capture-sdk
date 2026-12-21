@@ -61,10 +61,14 @@ linux_ios_rust_cc_library(
     target_compatible_with = APPLE_TARGET_COMPATIBILITY,
 )
 
+# Pure C-FFI test bridge for iOS XCTest with no Rust #[test] functions. Skip generating an empty
+# native macOS rust_test and a duplicate macOS CI Clippy target; iOS XCTest targets already compile
+# this library with clippy-in-compile, and standalone run_clippy.sh still lints it via clippy tags.
 bitdrift_rust_library(
     name = "test_swift_bridge",
     testonly = True,
-    run_on_macos = True,
+    create_ci_clippy_check = False,
+    create_test = False,
     tags = ["macos_only"],
     target_compatible_with = APPLE_TARGET_COMPATIBILITY,
     visibility = ["//visibility:public"],

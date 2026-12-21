@@ -28,6 +28,7 @@ rust_test(
 bitdrift_rust_binary(
     name = "version_codegen",
     srcs = glob(["version_codegen/**/*.rs"]),
+    include_cargo_deps = False,
     visibility = ["//visibility:public"],
 )
 
