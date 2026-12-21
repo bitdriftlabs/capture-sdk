@@ -68,13 +68,14 @@ internal class AppLaunchTimesListenerLogger(
             resumedActivity = WeakReference(windowManager.findFirstValidActivity())
             application.registerActivityLifecycleCallbacks(this)
         }
+        listenForLaunchCompletion()
         executor.execute {
             // Starting after the launch that created this process drew its first frame: Android 15 and 16
-            // don't call a listener added after the launch completed. One still drawing is left to the listener.
+            // don't call a listener added after the launch completed. One still drawing reaches the listener,
+            // added above so it can't complete unseen in between.
             processStartInfo()
                 ?.takeIf { it.startupState == ApplicationStartInfo.STARTUP_STATE_FIRST_FRAME_DRAWN }
                 ?.let(::onLaunchCompleted)
-            listenForLaunchCompletion()
         }
     }
 
@@ -88,12 +89,13 @@ internal class AppLaunchTimesListenerLogger(
     }
 
     // Android records a launch when an activity starts in a process with no started activity, and calls
-    // a listener only once, so listen again then, before the launch's first frame. Never from the listener
-    // itself: some Android versions call a listener added after a launch completed right away with that
-    // launch, which would repeat forever.
+    // a listener only once, so listen again then, before the launch's first frame, and directly: queued
+    // behind other work on the executor it could miss the launch. Never from the listener itself: some
+    // Android versions call a listener added after a launch completed right away with that launch, which
+    // would repeat forever.
     override fun onActivityPreStarted(activity: Activity) {
         if (startedActivities++ == 0) {
-            executor.execute(::listenForLaunchCompletion)
+            listenForLaunchCompletion()
         }
     }
 

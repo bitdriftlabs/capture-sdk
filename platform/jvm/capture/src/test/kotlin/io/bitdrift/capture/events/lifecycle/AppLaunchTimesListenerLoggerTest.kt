@@ -18,6 +18,7 @@ import com.nhaarman.mockitokotlin2.anyOrNull
 import com.nhaarman.mockitokotlin2.argThat
 import com.nhaarman.mockitokotlin2.argumentCaptor
 import com.nhaarman.mockitokotlin2.atLeastOnce
+import com.nhaarman.mockitokotlin2.clearInvocations
 import com.nhaarman.mockitokotlin2.doAnswer
 import com.nhaarman.mockitokotlin2.eq
 import com.nhaarman.mockitokotlin2.mock
@@ -36,7 +37,9 @@ import io.bitdrift.capture.providers.ArrayFields
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito.mockingDetails
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.function.Consumer
 
 class AppLaunchTimesListenerLoggerTest {
@@ -129,7 +132,7 @@ class AppLaunchTimesListenerLoggerTest {
 
     @Test
     fun testLaunchThatStartedTheProcessIsLoggedWhenStartedAfterItDrew() {
-        launchTimesLogger(windowManager = mock(), processStartInfo = drawnLaunch).start()
+        launchTimesLogger(windowManager = mock(), processStartInfo = { drawnLaunch }).start()
         // Android 17 also hands the completed launch to the new listener.
         completionListener().accept(drawnLaunch)
 
@@ -140,12 +143,36 @@ class AppLaunchTimesListenerLoggerTest {
     fun testLaunchThatStartedTheProcessIsLeftToTheListenerWhileStillDrawing() {
         val drawing = startInfo(launchNs = 10 * MS)
         whenever(drawing.startupState).thenReturn(ApplicationStartInfo.STARTUP_STATE_STARTED)
-        launchTimesLogger(windowManager = mock(), processStartInfo = drawing).start()
+        launchTimesLogger(windowManager = mock(), processStartInfo = { drawing }).start()
         verifyNotLogged("AppLaunchTTID")
 
         completionListener().accept(drawnLaunch)
 
         assertThat(loggedFields("AppLaunchTTID")).hasSize(1)
+    }
+
+    @Test
+    fun testListensBeforeReadingTheLaunchThatStartedTheProcess() {
+        clearInvocations(activityManager)
+        var listeningWhenRead = false
+
+        launchTimesLogger(windowManager = mock(), processStartInfo = {
+            listeningWhenRead = mockingDetails(activityManager).invocations.isNotEmpty()
+            null
+        }).start()
+
+        assertThat(listeningWhenRead).isTrue()
+    }
+
+    @Test
+    fun testListensWithoutWaitingForTheExecutor() {
+        clearInvocations(activityManager)
+        val busyLogger = launchTimesLogger(windowManager = mock(), executor = mock())
+
+        busyLogger.start()
+        busyLogger.onActivityPreStarted(activity)
+
+        verify(activityManager, times(2)).addApplicationStartInfoCompletionListener(any(), any())
     }
 
     @Test
@@ -225,17 +252,19 @@ class AppLaunchTimesListenerLoggerTest {
 
     private fun launchTimesLogger(
         windowManager: IWindowManager,
-        processStartInfo: ApplicationStartInfo? = null,
+        executor: ExecutorService = MoreExecutors.newDirectExecutorService(),
+        processStartInfo: () -> ApplicationStartInfo? = { null },
     ) = AppLaunchTimesListenerLogger(
         application,
         logger,
         activityManager,
         runtime,
-        MoreExecutors.newDirectExecutorService(),
+        executor,
         windowManager,
         mainThreadHandler,
         PROCESS_NAME,
-    ) { processStartInfo }
+        processStartInfo,
+    )
 
     /**
      * Delivers [launch] to the listener, then starts the next launch so the logger listens again.
