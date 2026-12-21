@@ -76,9 +76,8 @@ internal class AppLaunchTimesListenerLogger(
 
     // Android records a launch when an activity starts in a process with no started activity, and calls
     // a listener only once, so listen again then, before the launch's first frame, and directly: queued
-    // behind other work on the executor it could miss the launch. Never from the listener itself: some
-    // Android versions call a listener added after a launch completed right away with that launch, which
-    // would repeat forever.
+    // behind other work on the executor it could miss the launch. Never from the listener itself: Android 17
+    // calls a listener added after a launch completed right away with that launch, which would repeat forever.
     override fun onActivityPreStarted(activity: Activity) {
         if (startedActivities++ == 0) {
             listenForLaunchCompletion()
@@ -97,7 +96,8 @@ internal class AppLaunchTimesListenerLogger(
     }
 
     // Reports a launch once, when it has drawn its first frame. Android calls every process of the app with
-    // any of its launches, and some versions hand the last launch to a listener added after it completed.
+    // any of its launches. Android 17 also hands a completed launch to each listener added after it, so when
+    // the SDK starts after its launch drew, that launch arrives at start() and on later activity starts too.
     private fun onLaunchCompleted(launch: ApplicationStartInfo) {
         val durationMs = launch.timeToInitialDisplayMs()
         if (!isStarted || launch.processName != processName || durationMs == null) {
