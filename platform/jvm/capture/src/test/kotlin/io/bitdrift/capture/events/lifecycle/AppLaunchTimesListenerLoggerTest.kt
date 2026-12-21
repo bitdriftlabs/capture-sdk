@@ -128,6 +128,27 @@ class AppLaunchTimesListenerLoggerTest {
     }
 
     @Test
+    fun testLaunchThatStartedTheProcessIsLoggedWhenStartedAfterItDrew() {
+        launchTimesLogger(windowManager = mock(), processStartInfo = drawnLaunch).start()
+        // Android 17 also hands the completed launch to the new listener.
+        completionListener().accept(drawnLaunch)
+
+        assertThat(loggedFields("AppLaunchTTID").single()["_duration_ms"]).isEqualTo("90.0")
+    }
+
+    @Test
+    fun testLaunchThatStartedTheProcessIsLeftToTheListenerWhileStillDrawing() {
+        val drawing = startInfo(launchNs = 10 * MS)
+        whenever(drawing.startupState).thenReturn(ApplicationStartInfo.STARTUP_STATE_STARTED)
+        launchTimesLogger(windowManager = mock(), processStartInfo = drawing).start()
+        verifyNotLogged("AppLaunchTTID")
+
+        completionListener().accept(drawnLaunch)
+
+        assertThat(loggedFields("AppLaunchTTID")).hasSize(1)
+    }
+
+    @Test
     fun testLaunchTimesAreNotLoggedForNonUserLaunch() {
         completeLaunch(
             startInfo(ApplicationStartInfo.START_REASON_SERVICE, launchNs = 10 * MS, firstFrameNs = 100 * MS, fullyDrawnNs = 200 * MS),
@@ -202,17 +223,19 @@ class AppLaunchTimesListenerLoggerTest {
         verifyNotLogged("AppLaunchTTID")
     }
 
-    private fun launchTimesLogger(windowManager: IWindowManager) =
-        AppLaunchTimesListenerLogger(
-            application,
-            logger,
-            activityManager,
-            runtime,
-            MoreExecutors.newDirectExecutorService(),
-            windowManager,
-            mainThreadHandler,
-            PROCESS_NAME,
-        )
+    private fun launchTimesLogger(
+        windowManager: IWindowManager,
+        processStartInfo: ApplicationStartInfo? = null,
+    ) = AppLaunchTimesListenerLogger(
+        application,
+        logger,
+        activityManager,
+        runtime,
+        MoreExecutors.newDirectExecutorService(),
+        windowManager,
+        mainThreadHandler,
+        PROCESS_NAME,
+    ) { processStartInfo }
 
     /**
      * Delivers [launch] to the listener, then starts the next launch so the logger listens again.

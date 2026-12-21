@@ -46,6 +46,7 @@ internal class AppLaunchTimesListenerLogger(
     private val windowManager: IWindowManager,
     private val mainThreadHandler: MainThreadHandler = MainThreadHandler(),
     private val processName: String = Application.getProcessName(),
+    private val processStartInfo: () -> ApplicationStartInfo? = { activityManager.currentProcessStartInfo(processName) },
 ) : IEventListenerLogger,
     Application.ActivityLifecycleCallbacks {
     private val launchCompletionListener = Consumer(::onLaunchCompleted)
@@ -67,7 +68,14 @@ internal class AppLaunchTimesListenerLogger(
             resumedActivity = WeakReference(windowManager.findFirstValidActivity())
             application.registerActivityLifecycleCallbacks(this)
         }
-        executor.execute(::listenForLaunchCompletion)
+        executor.execute {
+            // Starting after the launch that created this process drew its first frame: Android 15 and 16
+            // don't call a listener added after the launch completed. One still drawing is left to the listener.
+            processStartInfo()
+                ?.takeIf { it.startupState == ApplicationStartInfo.STARTUP_STATE_FIRST_FRAME_DRAWN }
+                ?.let(::onLaunchCompleted)
+            listenForLaunchCompletion()
+        }
     }
 
     override fun stop() {
