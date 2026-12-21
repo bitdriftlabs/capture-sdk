@@ -7,14 +7,10 @@
 
 package io.bitdrift.capture.events.lifecycle
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationStartInfo
-import android.os.Handler
-import androidx.activity.ComponentActivity
-import androidx.activity.FullyDrawnReporter
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
 import com.google.common.util.concurrent.MoreExecutors
 import com.nhaarman.mockitokotlin2.any
 import com.nhaarman.mockitokotlin2.anyOrNull
@@ -32,7 +28,6 @@ import com.nhaarman.mockitokotlin2.whenever
 import io.bitdrift.capture.IInternalLogger
 import io.bitdrift.capture.LogLevel
 import io.bitdrift.capture.LogType
-import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.common.MainThreadHandler
 import io.bitdrift.capture.common.RuntimeFeature
 import io.bitdrift.capture.fakes.FakeRuntime
@@ -50,33 +45,17 @@ class AppLaunchTimesListenerLoggerTest {
     private val logger: IInternalLogger = mock()
     private val activityManager: ActivityManager = mock()
     private val runtime = FakeRuntime()
-    private val retryDelaysMs = mutableListOf<Long>()
-    private val mainHandler: Handler =
-        mock {
-            on { postDelayed(any(), any()) } doAnswer {
-                retryDelaysMs += it.getArgument<Long>(1)
-                it.getArgument<Runnable>(0).run()
-                true
-            }
-        }
     private val mainThreadHandler: MainThreadHandler =
-        mock {
-            on { run(any()) } doAnswer { it.getArgument<() -> Unit>(0).invoke() }
-            on { mainHandler } doAnswer { mainHandler }
-        }
-    private val processLifecycleOwner: LifecycleOwner = mock { on { lifecycle } doAnswer { mock<Lifecycle>() } }
-    private val fullyDrawnReporter = FullyDrawnReporter(MoreExecutors.directExecutor()) {}
-    private val activity: ComponentActivity = mock { on { fullyDrawnReporter } doAnswer { fullyDrawnReporter } }
+        mock { on { run(any()) } doAnswer { it.getArgument<() -> Unit>(0).invoke() } }
+    private val activity: Activity = mock()
     private val drawnLaunch = startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS)
-    private val fullyDrawnLaunch = startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS, fullyDrawnNs = 1_510 * MS)
 
-    private val launchTimesLogger = launchTimesLogger(windowManager = mock())
+    private val launchTimesLogger = launchTimesLogger()
 
     @Before
     fun setUp() {
         launchTimesLogger.start()
         launchTimesLogger.onActivityPreStarted(activity)
-        launchTimesLogger.onActivityResumed(activity)
     }
 
     @Test
@@ -84,7 +63,7 @@ class AppLaunchTimesListenerLoggerTest {
         completeLaunch(startInfo(launchNs = 10 * MS, firstFrameNs = 928_500_000L))
         completeLaunch(startInfo(launchNs = 5_000 * MS, firstFrameNs = 5_100 * MS, startType = ApplicationStartInfo.START_TYPE_HOT))
 
-        val fields = loggedFields("AppLaunchTTID")
+        val fields = loggedFields()
         assertThat(fields.map { it["_duration_ms"] }).containsExactly("918.5", "100.0")
         assertThat(fields.map { it["startup_type"] }).containsExactly("COLD", "HOT")
         assertThat(fields[0]["startup_reason"]).isEqualTo("LAUNCHER")
@@ -108,76 +87,41 @@ class AppLaunchTimesListenerLoggerTest {
 
     @Test
     fun testLaunchDeliveredAgainIsLoggedOnce() {
-        completeLaunch(fullyDrawnLaunch)
-        completeLaunch(fullyDrawnLaunch)
+        completeLaunch(drawnLaunch)
+        completeLaunch(drawnLaunch)
 
-        assertThat(loggedFields("AppLaunchTTID")).hasSize(1)
-        assertThat(loggedFields("AppLaunchTTFD")).hasSize(1)
+        assertThat(loggedFields()).hasSize(1)
     }
 
     @Test
     fun testLaunchOfAnotherProcessIsIgnored() {
         completeLaunch(startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS, processName = "$PROCESS_NAME:remote"))
-        verifyNotLogged("AppLaunchTTID")
+        verifyNotLogged()
 
         completeLaunch(drawnLaunch)
 
-        assertThat(loggedFields("AppLaunchTTID")).hasSize(1)
-    }
-
-    @Test
-    fun testTimeToFullDisplayIsReadWhenStartedAfterTheScreenResumed() {
-        val lateLogger = launchTimesLogger(windowManager = mock { on { findFirstValidActivity() } doAnswer { activity } })
-        lateLogger.start()
-        lateLogger.onStateChanged(processLifecycleOwner, Lifecycle.Event.ON_RESUME)
-        val listener = argumentCaptor<Consumer<ApplicationStartInfo>>()
-        verify(activityManager, atLeastOnce()).addApplicationStartInfoCompletionListener(any<Executor>(), listener.capture())
-        listener.lastValue.accept(drawnLaunch)
-        whenever(activityManager.getHistoricalProcessStartReasons(0)).thenReturn(listOf(fullyDrawnLaunch))
-
-        fullyDrawnReporter.fullyDrawnReported()
-
-        assertThat(loggedFields("AppLaunchTTFD")).hasSize(1)
-    }
-
-    @Test
-    fun testScreenThatResumedIsKeptOverTheWindowLookup() {
-        val otherScreen: ComponentActivity =
-            mock {
-                on { fullyDrawnReporter } doAnswer
-                    { FullyDrawnReporter(MoreExecutors.directExecutor()) {} }
-            }
-        val logger = launchTimesLogger(windowManager = mock { on { findFirstValidActivity() } doAnswer { otherScreen } })
-        logger.start()
-        logger.onActivityResumed(activity)
-        logger.onStateChanged(processLifecycleOwner, Lifecycle.Event.ON_RESUME)
-        completionListener().accept(drawnLaunch)
-        whenever(activityManager.getHistoricalProcessStartReasons(0)).thenReturn(listOf(fullyDrawnLaunch))
-
-        fullyDrawnReporter.fullyDrawnReported()
-
-        assertThat(loggedFields("AppLaunchTTFD")).hasSize(1)
+        assertThat(loggedFields()).hasSize(1)
     }
 
     @Test
     fun testLaunchThatStartedTheProcessIsLoggedWhenStartedAfterItDrew() {
-        launchTimesLogger(windowManager = mock(), processStartInfo = { drawnLaunch }).start()
+        launchTimesLogger(processStartInfo = { drawnLaunch }).start()
         // Android 17 also hands the completed launch to the new listener.
         completionListener().accept(drawnLaunch)
 
-        assertThat(loggedFields("AppLaunchTTID").single()["_duration_ms"]).isEqualTo("90.0")
+        assertThat(loggedFields().single()["_duration_ms"]).isEqualTo("90.0")
     }
 
     @Test
     fun testLaunchThatStartedTheProcessIsLeftToTheListenerWhileStillDrawing() {
         val drawing = startInfo(launchNs = 10 * MS)
         whenever(drawing.startupState).thenReturn(ApplicationStartInfo.STARTUP_STATE_STARTED)
-        launchTimesLogger(windowManager = mock(), processStartInfo = { drawing }).start()
-        verifyNotLogged("AppLaunchTTID")
+        launchTimesLogger(processStartInfo = { drawing }).start()
+        verifyNotLogged()
 
         completionListener().accept(drawnLaunch)
 
-        assertThat(loggedFields("AppLaunchTTID")).hasSize(1)
+        assertThat(loggedFields()).hasSize(1)
     }
 
     @Test
@@ -185,7 +129,7 @@ class AppLaunchTimesListenerLoggerTest {
         clearInvocations(activityManager)
         var listeningWhenRead = false
 
-        launchTimesLogger(windowManager = mock(), processStartInfo = {
+        launchTimesLogger(processStartInfo = {
             listeningWhenRead = mockingDetails(activityManager).invocations.isNotEmpty()
             null
         }).start()
@@ -196,7 +140,7 @@ class AppLaunchTimesListenerLoggerTest {
     @Test
     fun testListensWithoutWaitingForTheExecutor() {
         clearInvocations(activityManager)
-        val busyLogger = launchTimesLogger(windowManager = mock(), executor = mock())
+        val busyLogger = launchTimesLogger(executor = mock())
 
         busyLogger.start()
         busyLogger.onActivityPreStarted(activity)
@@ -206,65 +150,18 @@ class AppLaunchTimesListenerLoggerTest {
 
     @Test
     fun testLaunchTimesAreNotLoggedForNonUserLaunch() {
-        completeLaunch(
-            startInfo(ApplicationStartInfo.START_REASON_SERVICE, launchNs = 10 * MS, firstFrameNs = 100 * MS, fullyDrawnNs = 200 * MS),
-        )
-        fullyDrawnReporter.fullyDrawnReported()
+        completeLaunch(startInfo(ApplicationStartInfo.START_REASON_SERVICE, launchNs = 10 * MS, firstFrameNs = 100 * MS))
 
-        verifyNotLogged("AppLaunchTTID")
-        verifyNotLogged("AppLaunchTTFD")
-        verify(activityManager, never()).getHistoricalProcessStartReasons(any())
-    }
-
-    @Test
-    fun testTimeToFullDisplayIsLoggedWhenAlreadyRecorded() {
-        completeLaunch(startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS, fullyDrawnNs = 1_010 * MS))
-
-        assertThat(loggedFields("AppLaunchTTFD").single()["_duration_ms"]).isEqualTo("1000.0")
-    }
-
-    @Test
-    fun testTimeToFullDisplayIsReadOnceReported() {
-        completeLaunch(drawnLaunch)
-        verifyNotLogged("AppLaunchTTFD")
-        whenever(activityManager.getHistoricalProcessStartReasons(0)).thenReturn(listOf(fullyDrawnLaunch))
-
-        fullyDrawnReporter.fullyDrawnReported()
-
-        assertThat(loggedFields("AppLaunchTTFD").single()["_duration_ms"]).isEqualTo("1500.0")
-        assertThat(retryDelaysMs).isEmpty()
-    }
-
-    @Test
-    fun testTimeToFullDisplayIsReadAgainUntilAndroidRecordsIt() {
-        completeLaunch(drawnLaunch)
-        whenever(activityManager.getHistoricalProcessStartReasons(0)).thenReturn(listOf(drawnLaunch), listOf(fullyDrawnLaunch))
-
-        fullyDrawnReporter.fullyDrawnReported()
-
-        assertThat(loggedFields("AppLaunchTTFD").single()["_duration_ms"]).isEqualTo("1500.0")
-        assertThat(retryDelaysMs).hasSize(1)
-    }
-
-    @Test
-    fun testTimeToFullDisplayIsSkippedWhenAndroidNeverRecordsIt() {
-        completeLaunch(drawnLaunch)
-        whenever(activityManager.getHistoricalProcessStartReasons(0)).thenReturn(listOf(drawnLaunch))
-
-        fullyDrawnReporter.fullyDrawnReported()
-
-        verifyNotLogged("AppLaunchTTFD")
-        verify(activityManager, times(retryDelaysMs.size + 1)).getHistoricalProcessStartReasons(0)
+        verifyNotLogged()
     }
 
     @Test
     fun testLaunchTimesAreNotLoggedWhenDisabled() {
         runtime.setEnabled(RuntimeFeature.APP_LAUNCH_TIMES, false)
 
-        completeLaunch(startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS, fullyDrawnNs = 200 * MS))
+        completeLaunch(drawnLaunch)
 
-        verifyNotLogged("AppLaunchTTID")
-        verifyNotLogged("AppLaunchTTFD")
+        verifyNotLogged()
     }
 
     @Test
@@ -272,25 +169,22 @@ class AppLaunchTimesListenerLoggerTest {
         val listener = completionListener()
 
         launchTimesLogger.stop()
-        listener.accept(startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS))
+        listener.accept(drawnLaunch)
 
         verify(application).unregisterActivityLifecycleCallbacks(launchTimesLogger)
         verify(activityManager).removeApplicationStartInfoCompletionListener(listener)
-        verifyNotLogged("AppLaunchTTID")
+        verifyNotLogged()
     }
 
     private fun launchTimesLogger(
-        windowManager: IWindowManager,
         executor: ExecutorService = MoreExecutors.newDirectExecutorService(),
         processStartInfo: () -> ApplicationStartInfo? = { null },
     ) = AppLaunchTimesListenerLogger(
         application,
         logger,
-        processLifecycleOwner,
         activityManager,
         runtime,
         executor,
-        windowManager,
         mainThreadHandler,
         PROCESS_NAME,
         processStartInfo,
@@ -311,7 +205,7 @@ class AppLaunchTimesListenerLoggerTest {
         return captor.lastValue
     }
 
-    private fun loggedFields(message: String): List<ArrayFields> {
+    private fun loggedFields(): List<ArrayFields> {
         val captor = argumentCaptor<ArrayFields>()
         verify(logger, atLeastOnce()).logInternal(
             eq(LogType.LIFECYCLE),
@@ -320,20 +214,12 @@ class AppLaunchTimesListenerLoggerTest {
             eq(ArrayFields.EMPTY),
             eq(null),
             eq(false),
-            argThat { i: () -> String -> i.invoke() == message },
+            argThat { i: () -> String -> i.invoke() == "AppLaunchTTID" },
         )
         return captor.allValues
     }
 
-    private fun verifyNotLogged(message: String) {
-        verify(logger, never()).logInternal(
-            any(),
-            any(),
-            any(),
-            any(),
-            anyOrNull(),
-            any(),
-            argThat { i: () -> String -> i.invoke() == message },
-        )
+    private fun verifyNotLogged() {
+        verify(logger, never()).logInternal(any(), any(), any(), any(), anyOrNull(), any(), any())
     }
 }

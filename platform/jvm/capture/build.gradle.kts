@@ -28,7 +28,6 @@ dependencies {
     api(libs.flatbuffers)
 
     implementation(project(":common"))
-    implementation(libs.androidx.activity)
     implementation(libs.androidx.core)
     implementation(libs.androidx.startup.runtime)
     implementation(libs.jsr305)
@@ -110,8 +109,6 @@ android {
         checkReleaseBuilds = true
         disable.add("GradleDependency")
         disable.add("AndroidGradlePluginVersion")
-        // The SDK depends on androidx.core, not core-ktx, which only arrives transitively.
-        disable.add("UseKtx")
     }
 }
 

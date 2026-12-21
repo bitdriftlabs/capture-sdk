@@ -23,7 +23,6 @@ internal fun startInfo(
     reason: Int = ApplicationStartInfo.START_REASON_LAUNCHER,
     launchNs: Long = 10 * MS,
     firstFrameNs: Long? = null,
-    fullyDrawnNs: Long? = null,
     bindApplicationNs: Long? = null,
     startType: Int = ApplicationStartInfo.START_TYPE_COLD,
     processName: String = PROCESS_NAME,
@@ -41,7 +40,6 @@ internal fun startInfo(
             put(ApplicationStartInfo.START_TIMESTAMP_LAUNCH, launchNs)
             bindApplicationNs?.let { put(ApplicationStartInfo.START_TIMESTAMP_BIND_APPLICATION, it) }
             firstFrameNs?.let { put(ApplicationStartInfo.START_TIMESTAMP_FIRST_FRAME, it) }
-            fullyDrawnNs?.let { put(ApplicationStartInfo.START_TIMESTAMP_FULLY_DRAWN, it) }
         },
     )
     return startInfo

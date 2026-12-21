@@ -54,16 +54,16 @@ internal fun ActivityManager.currentProcessStartInfo(
 }
 
 /**
- * Milliseconds from the launch intent to [endTimestampKey], measured as logcat's "Displayed" and
- * "Fully drawn" lines are, or null unless this is a user launch whose first frame was drawn.
+ * Milliseconds from the launch intent to the first frame, measured as logcat's "Displayed" line is, or
+ * null unless this is a user launch whose first frame was drawn.
  * see: https://developer.android.com/topic/performance/issues/launch-time#time-initial
  */
-internal fun ApplicationStartInfo.launchDurationMs(endTimestampKey: Int): Double? {
+internal fun ApplicationStartInfo.timeToInitialDisplayMs(): Double? {
     if (startupState != ApplicationStartInfo.STARTUP_STATE_FIRST_FRAME_DRAWN || reason !in USER_LAUNCH_REASONS) {
         return null
     }
     val launchNs = launchTimestampNs ?: return null
-    val endNs = startupTimestamps[endTimestampKey] ?: return null
+    val endNs = startupTimestamps[ApplicationStartInfo.START_TIMESTAMP_FIRST_FRAME] ?: return null
     return (endNs - launchNs).takeIf { it > 0 }?.let { it.toDouble() / NANOS_PER_MILLI }
 }
 
@@ -86,7 +86,7 @@ internal fun ApplicationStartInfo.processStartFields(): Map<String, String> =
     startupFields() +
         buildMap {
             put("startup_state", startupState.toStartupStateText())
-            launchDurationMs(ApplicationStartInfo.START_TIMESTAMP_FIRST_FRAME)?.let {
+            timeToInitialDisplayMs()?.let {
                 put("startup_time_to_initial_display_ms", it.toLong().toString())
             }
         }

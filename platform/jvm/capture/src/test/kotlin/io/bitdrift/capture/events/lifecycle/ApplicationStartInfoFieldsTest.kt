@@ -19,28 +19,28 @@ class ApplicationStartInfoFieldsTest {
     fun testLaunchDurationIsMeasuredFromTheLaunchIntent() {
         val launch = startInfo(launchNs = 10 * MS, firstFrameNs = 928_500_000L)
 
-        assertThat(launch.launchDurationMs(ApplicationStartInfo.START_TIMESTAMP_FIRST_FRAME)).isEqualTo(918.5)
+        assertThat(launch.timeToInitialDisplayMs()).isEqualTo(918.5)
     }
 
     @Test
     fun testLaunchDurationIsSkippedForNonUserLaunch() {
         val job = startInfo(reason = ApplicationStartInfo.START_REASON_JOB, launchNs = 10 * MS, firstFrameNs = 100 * MS)
 
-        assertThat(job.launchDurationMs(ApplicationStartInfo.START_TIMESTAMP_FIRST_FRAME)).isNull()
+        assertThat(job.timeToInitialDisplayMs()).isNull()
     }
 
     @Test
     fun testLaunchDurationIsSkippedWhenNotPositive() {
         val launch = startInfo(launchNs = 100 * MS, firstFrameNs = 10 * MS)
 
-        assertThat(launch.launchDurationMs(ApplicationStartInfo.START_TIMESTAMP_FIRST_FRAME)).isNull()
+        assertThat(launch.timeToInitialDisplayMs()).isNull()
     }
 
     @Test
     fun testLaunchDurationIsSkippedWhenTimestampIsMissing() {
-        val launch = startInfo(firstFrameNs = 100 * MS)
+        val launch = startInfo()
 
-        assertThat(launch.launchDurationMs(ApplicationStartInfo.START_TIMESTAMP_FULLY_DRAWN)).isNull()
+        assertThat(launch.timeToInitialDisplayMs()).isNull()
     }
 
     @Test

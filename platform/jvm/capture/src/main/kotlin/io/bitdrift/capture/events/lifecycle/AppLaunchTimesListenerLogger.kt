@@ -13,27 +13,21 @@ import android.app.Application
 import android.app.ApplicationStartInfo
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.FullyDrawnReporterOwner
 import androidx.annotation.RequiresApi
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
 import io.bitdrift.capture.IInternalLogger
 import io.bitdrift.capture.LogLevel
 import io.bitdrift.capture.LogType
-import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.common.MainThreadHandler
 import io.bitdrift.capture.common.Runtime
 import io.bitdrift.capture.common.RuntimeFeature
 import io.bitdrift.capture.events.IEventListenerLogger
 import io.bitdrift.capture.providers.toFields
-import java.lang.ref.WeakReference
 import java.util.concurrent.ExecutorService
 import java.util.function.Consumer
 
 /**
- * Logs how long each user launch of the app takes to show its first frame (AppLaunchTTID) and to be
- * reported fully drawn (AppLaunchTTFD), as Android measures them.
+ * Logs how long each user launch of the app takes to show its first frame (AppLaunchTTID), as Android
+ * measures it.
  * see: https://developer.android.com/topic/performance/issues/launch-time
  *
  * This will be a no-op when the `client_feature.android.app_launch_times_reporting` kill switch is
@@ -43,17 +37,14 @@ import java.util.function.Consumer
 internal class AppLaunchTimesListenerLogger(
     private val application: Application,
     private val logger: IInternalLogger,
-    private val processLifecycleOwner: LifecycleOwner,
     private val activityManager: ActivityManager,
     private val runtime: Runtime,
     private val executor: ExecutorService,
-    private val windowManager: IWindowManager,
     private val mainThreadHandler: MainThreadHandler = MainThreadHandler(),
     private val processName: String = Application.getProcessName(),
     private val processStartInfo: () -> ApplicationStartInfo? = { activityManager.currentProcessStartInfo(processName) },
 ) : IEventListenerLogger,
-    Application.ActivityLifecycleCallbacks,
-    LifecycleEventObserver {
+    Application.ActivityLifecycleCallbacks {
     private val launchCompletionListener = Consumer(::onLaunchCompleted)
 
     @Volatile
@@ -61,17 +52,13 @@ internal class AppLaunchTimesListenerLogger(
 
     // Main-thread confined.
     private var startedActivities = 0
-    private var resumedActivity = WeakReference<Activity>(null)
 
     // Executor confined: Android calls the completion listener there.
     private var lastLaunchTimestampNs: Long? = null
 
     override fun start() {
         isStarted = true
-        mainThreadHandler.run {
-            processLifecycleOwner.lifecycle.addObserver(this)
-            application.registerActivityLifecycleCallbacks(this)
-        }
+        mainThreadHandler.run { application.registerActivityLifecycleCallbacks(this) }
         listenForLaunchCompletion()
         executor.execute {
             // Starting after the launch that created this process drew its first frame: Android 15 and 16
@@ -86,7 +73,6 @@ internal class AppLaunchTimesListenerLogger(
     override fun stop() {
         isStarted = false
         mainThreadHandler.run {
-            processLifecycleOwner.lifecycle.removeObserver(this)
             application.unregisterActivityLifecycleCallbacks(this)
             startedActivities = 0
         }
@@ -102,23 +88,6 @@ internal class AppLaunchTimesListenerLogger(
         if (startedActivities++ == 0) {
             listenForLaunchCompletion()
         }
-    }
-
-    // Finds the screen that resumed before start(): the process lifecycle replays ON_RESUME to a late observer.
-    override fun onStateChanged(
-        source: LifecycleOwner,
-        event: Lifecycle.Event,
-    ) {
-        if (event == Lifecycle.Event.ON_RESUME) {
-            if (resumedActivity.get() == null) {
-                resumedActivity = WeakReference(windowManager.findFirstValidActivity())
-            }
-            processLifecycleOwner.lifecycle.removeObserver(this)
-        }
-    }
-
-    override fun onActivityResumed(activity: Activity) {
-        resumedActivity = WeakReference(activity)
     }
 
     override fun onActivityStopped(activity: Activity) {
@@ -145,58 +114,13 @@ internal class AppLaunchTimesListenerLogger(
         }
         lastLaunchTimestampNs = launchTimestampNs
 
-        if (!isEnabled() || !logLaunchTime(launch, LaunchTime.INITIAL_DISPLAY)) {
+        if (!runtime.isEnabled(RuntimeFeature.APP_LAUNCH_TIMES)) {
             return
         }
-        // The app may report fully drawn before or after the first frame; Android only records it after.
-        if (!logLaunchTime(launch, LaunchTime.FULL_DISPLAY)) {
-            mainThreadHandler.run { awaitFullyDrawn(launchTimestampNs) }
-        }
-    }
-
-    // Android records the fully drawn time without telling the app, so read it once the launched screen
-    // reports it through androidx (ComponentActivity.reportFullyDrawn(), including Compose's ReportDrawn),
-    // right away if it already did. Apps calling reportFullyDrawn() on a plain Activity aren't observed.
-    private fun awaitFullyDrawn(launchTimestampNs: Long) {
-        (resumedActivity.get() as? FullyDrawnReporterOwner)?.fullyDrawnReporter?.addOnReportDrawnListener {
-            executor.execute { readFullyDrawn(launchTimestampNs, FULLY_DRAWN_RETRY_DELAYS_MS) }
-        }
-    }
-
-    // The report is a one-way call that system_server passes to another thread before adding it to the
-    // launch's record, so the time may not be there yet.
-    private fun readFullyDrawn(
-        launchTimestampNs: Long,
-        retryDelaysMs: List<Long>,
-    ) {
-        if (!isStarted || !isEnabled()) {
-            return
-        }
-        // Android tells launches apart by their launch timestamp.
-        val launch =
-            activityManager.getHistoricalProcessStartReasons(0).firstOrNull { it.launchTimestampNs == launchTimestampNs } ?: return
-        if (logLaunchTime(launch, LaunchTime.FULL_DISPLAY)) {
-            return
-        }
-        val delayMs = retryDelaysMs.firstOrNull() ?: return
-        mainThreadHandler.mainHandler.postDelayed({
-            executor.execute { readFullyDrawn(launchTimestampNs, retryDelaysMs.drop(1)) }
-        }, delayMs)
-    }
-
-    private fun isEnabled(): Boolean = runtime.isEnabled(RuntimeFeature.APP_LAUNCH_TIMES)
-
-    /**
-     * Logs [launchTime] in the same shape as AppLaunchTTI. Returns whether it was logged.
-     */
-    private fun logLaunchTime(
-        launch: ApplicationStartInfo,
-        launchTime: LaunchTime,
-    ): Boolean {
-        val durationMs = launch.launchDurationMs(launchTime.endTimestampKey) ?: return false
+        // Logged in the same shape as AppLaunchTTI.
+        val durationMs = launch.timeToInitialDisplayMs() ?: return
         val fields = launch.startupFields() + ("_duration_ms" to durationMs.toString())
-        logger.logInternal(LogType.LIFECYCLE, LogLevel.INFO, fields.toFields()) { launchTime.message }
-        return true
+        logger.logInternal(LogType.LIFECYCLE, LogLevel.INFO, fields.toFields()) { "AppLaunchTTID" }
     }
 
     override fun onActivityCreated(
@@ -206,6 +130,8 @@ internal class AppLaunchTimesListenerLogger(
 
     override fun onActivityStarted(activity: Activity) = Unit
 
+    override fun onActivityResumed(activity: Activity) = Unit
+
     override fun onActivityPaused(activity: Activity) = Unit
 
     override fun onActivitySaveInstanceState(
@@ -214,17 +140,4 @@ internal class AppLaunchTimesListenerLogger(
     ) = Unit
 
     override fun onActivityDestroyed(activity: Activity) = Unit
-
-    private enum class LaunchTime(
-        val message: String,
-        val endTimestampKey: Int,
-    ) {
-        INITIAL_DISPLAY("AppLaunchTTID", ApplicationStartInfo.START_TIMESTAMP_FIRST_FRAME),
-        FULL_DISPLAY("AppLaunchTTFD", ApplicationStartInfo.START_TIMESTAMP_FULLY_DRAWN),
-    }
-
-    private companion object {
-        // Waits between reads while Android has not recorded the fully drawn time yet.
-        val FULLY_DRAWN_RETRY_DELAYS_MS = listOf(100L, 1_000L)
-    }
 }
