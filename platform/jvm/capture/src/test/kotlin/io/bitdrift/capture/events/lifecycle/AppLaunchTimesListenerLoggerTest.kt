@@ -28,6 +28,7 @@ import com.nhaarman.mockitokotlin2.whenever
 import io.bitdrift.capture.IInternalLogger
 import io.bitdrift.capture.LogLevel
 import io.bitdrift.capture.LogType
+import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.common.MainThreadHandler
 import io.bitdrift.capture.common.RuntimeFeature
 import io.bitdrift.capture.fakes.FakeRuntime
@@ -57,15 +58,7 @@ class AppLaunchTimesListenerLoggerTest {
     private val drawnLaunch = startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS)
     private val fullyDrawnLaunch = startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS, fullyDrawnNs = 1_510 * MS)
 
-    private val launchTimesLogger =
-        AppLaunchTimesListenerLogger(
-            application,
-            logger,
-            activityManager,
-            runtime,
-            MoreExecutors.newDirectExecutorService(),
-            mainThreadHandler,
-        )
+    private val launchTimesLogger = launchTimesLogger(windowManager = mock())
 
     @Before
     fun setUp() {
@@ -107,6 +100,30 @@ class AppLaunchTimesListenerLoggerTest {
         completeLaunch(fullyDrawnLaunch)
 
         assertThat(loggedFields("AppLaunchTTID")).hasSize(1)
+        assertThat(loggedFields("AppLaunchTTFD")).hasSize(1)
+    }
+
+    @Test
+    fun testLaunchOfAnotherProcessIsIgnored() {
+        completeLaunch(startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS, processName = "$PROCESS_NAME:remote"))
+        verifyNotLogged("AppLaunchTTID")
+
+        completeLaunch(drawnLaunch)
+
+        assertThat(loggedFields("AppLaunchTTID")).hasSize(1)
+    }
+
+    @Test
+    fun testTimeToFullDisplayIsReadWhenStartedAfterTheScreenResumed() {
+        val lateLogger = launchTimesLogger(windowManager = mock { on { findFirstValidActivity() } doAnswer { activity } })
+        lateLogger.start()
+        val listener = argumentCaptor<Consumer<ApplicationStartInfo>>()
+        verify(activityManager, atLeastOnce()).addApplicationStartInfoCompletionListener(any<Executor>(), listener.capture())
+        listener.lastValue.accept(drawnLaunch)
+        whenever(activityManager.getHistoricalProcessStartReasons(0)).thenReturn(listOf(fullyDrawnLaunch))
+
+        fullyDrawnReporter.fullyDrawnReported()
+
         assertThat(loggedFields("AppLaunchTTFD")).hasSize(1)
     }
 
@@ -184,6 +201,18 @@ class AppLaunchTimesListenerLoggerTest {
         verify(activityManager).removeApplicationStartInfoCompletionListener(listener)
         verifyNotLogged("AppLaunchTTID")
     }
+
+    private fun launchTimesLogger(windowManager: IWindowManager) =
+        AppLaunchTimesListenerLogger(
+            application,
+            logger,
+            activityManager,
+            runtime,
+            MoreExecutors.newDirectExecutorService(),
+            windowManager,
+            mainThreadHandler,
+            PROCESS_NAME,
+        )
 
     /**
      * Delivers [launch] to the listener, then starts the next launch so the logger listens again.

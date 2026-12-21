@@ -349,7 +349,7 @@ internal class LoggerImpl(
                 eventListenerDispatcher.executorService,
             ),
         )
-        addAppLaunchTimesTarget(context, activityManager)
+        addAppLaunchTimesTarget(context, activityManager, windowManager)
 
         eventsListenerTarget.add(
             DeviceStateListenerLogger(
@@ -922,6 +922,7 @@ internal class LoggerImpl(
     private fun addAppLaunchTimesTarget(
         context: Context,
         activityManager: ActivityManager,
+        windowManager: IWindowManager,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && context is Application) {
             eventsListenerTarget.add(
@@ -931,6 +932,7 @@ internal class LoggerImpl(
                     activityManager,
                     runtime,
                     eventListenerDispatcher.executorService,
+                    windowManager,
                 ),
             )
         }

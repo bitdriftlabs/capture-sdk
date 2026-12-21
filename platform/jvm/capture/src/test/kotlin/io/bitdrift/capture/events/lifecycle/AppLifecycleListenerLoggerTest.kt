@@ -8,6 +8,7 @@
 package io.bitdrift.capture.events.lifecycle
 
 import android.app.ActivityManager
+import android.app.Application
 import android.app.ApplicationStartInfo
 import android.os.Process
 import androidx.lifecycle.Lifecycle
@@ -140,9 +141,12 @@ class AppLifecycleListenerLoggerTest {
 
         // ACT
         mockStatic(Process::class.java).use { process ->
-            process.`when`<Long>(Process::getStartRequestedUptimeMillis).thenReturn(5L)
-            process.`when`<Long>(Process::getStartUptimeMillis).thenReturn(30L)
-            appLifecycleLogger.onStateChanged(processLifecycleOwner, Lifecycle.Event.ON_CREATE)
+            mockStatic(Application::class.java).use { application ->
+                application.`when`<String>(Application::getProcessName).thenReturn(PROCESS_NAME)
+                process.`when`<Long>(Process::getStartRequestedUptimeMillis).thenReturn(5L)
+                process.`when`<Long>(Process::getStartUptimeMillis).thenReturn(30L)
+                appLifecycleLogger.onStateChanged(processLifecycleOwner, Lifecycle.Event.ON_CREATE)
+            }
         }
 
         // ASSERT

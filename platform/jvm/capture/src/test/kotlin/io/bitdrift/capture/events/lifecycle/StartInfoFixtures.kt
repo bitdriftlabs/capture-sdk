@@ -13,6 +13,7 @@ import com.nhaarman.mockitokotlin2.whenever
 import org.mockito.Mockito.RETURNS_DEEP_STUBS
 
 internal const val MS = 1_000_000L
+internal const val PROCESS_NAME = "io.bitdrift.test"
 
 /**
  * A mocked [ApplicationStartInfo] whose first frame was drawn, with the given start reason and
@@ -25,8 +26,10 @@ internal fun startInfo(
     fullyDrawnNs: Long? = null,
     bindApplicationNs: Long? = null,
     startType: Int = ApplicationStartInfo.START_TYPE_COLD,
+    processName: String = PROCESS_NAME,
 ): ApplicationStartInfo {
     val startInfo = mock<ApplicationStartInfo>(defaultAnswer = RETURNS_DEEP_STUBS)
+    whenever(startInfo.processName).thenReturn(processName)
     whenever(startInfo.startType).thenReturn(startType)
     whenever(startInfo.reason).thenReturn(reason)
     whenever(startInfo.startupState).thenReturn(ApplicationStartInfo.STARTUP_STATE_FIRST_FRAME_DRAWN)

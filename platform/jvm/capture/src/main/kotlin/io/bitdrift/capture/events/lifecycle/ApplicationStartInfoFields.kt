@@ -10,6 +10,7 @@
 package io.bitdrift.capture.events.lifecycle
 
 import android.app.ActivityManager
+import android.app.Application
 import android.app.ApplicationStartInfo
 import android.os.Build
 import android.os.Process
@@ -34,18 +35,21 @@ internal val ApplicationStartInfo.launchTimestampNs: Long?
     get() = startupTimestamps[ApplicationStartInfo.START_TIMESTAMP_LAUNCH]
 
 /**
- * The record of the start that created this process: the one Android bound between requesting this
- * process and the process recording its own start, both on the uptime clock. Earlier processes were
- * bound before the request, later launches into this process are never bound, and records kept from
- * before a reboot carry the previous boot's uptime, which Android 15 still lists first.
+ * The record of the start that created this process: the one for this process name that Android bound
+ * between requesting this process and the process recording its own start, both on the uptime clock.
+ * The history covers every process of the app and, on Android 15, cold starts carry no pid. Earlier
+ * processes were bound before the request, later launches into this process are never bound, and
+ * records kept from before a reboot carry the previous boot's uptime, which Android 15 still lists first.
  */
 internal fun ActivityManager.currentProcessStartInfo(
+    processName: String = Application.getProcessName(),
     processStartRequestedUptimeMs: Long = Process.getStartRequestedUptimeMillis(),
     processStartUptimeMs: Long = Process.getStartUptimeMillis(),
 ): ApplicationStartInfo? {
     val bindWindowNs = processStartRequestedUptimeMs * NANOS_PER_MILLI until (processStartUptimeMs + 1) * NANOS_PER_MILLI
     return getHistoricalProcessStartReasons(0).firstOrNull { info ->
-        info.startupTimestamps[ApplicationStartInfo.START_TIMESTAMP_BIND_APPLICATION] in bindWindowNs
+        info.processName == processName &&
+            info.startupTimestamps[ApplicationStartInfo.START_TIMESTAMP_BIND_APPLICATION] in bindWindowNs
     }
 }
 

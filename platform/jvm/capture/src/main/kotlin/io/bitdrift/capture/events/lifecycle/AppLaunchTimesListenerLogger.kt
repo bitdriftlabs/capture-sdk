@@ -18,6 +18,7 @@ import androidx.annotation.RequiresApi
 import io.bitdrift.capture.IInternalLogger
 import io.bitdrift.capture.LogLevel
 import io.bitdrift.capture.LogType
+import io.bitdrift.capture.common.IWindowManager
 import io.bitdrift.capture.common.MainThreadHandler
 import io.bitdrift.capture.common.Runtime
 import io.bitdrift.capture.common.RuntimeFeature
@@ -42,7 +43,9 @@ internal class AppLaunchTimesListenerLogger(
     private val activityManager: ActivityManager,
     private val runtime: Runtime,
     private val executor: ExecutorService,
+    private val windowManager: IWindowManager,
     private val mainThreadHandler: MainThreadHandler = MainThreadHandler(),
+    private val processName: String = Application.getProcessName(),
 ) : IEventListenerLogger,
     Application.ActivityLifecycleCallbacks {
     private val launchCompletionListener = Consumer(::onLaunchCompleted)
@@ -59,7 +62,11 @@ internal class AppLaunchTimesListenerLogger(
 
     override fun start() {
         isStarted = true
-        mainThreadHandler.run { application.registerActivityLifecycleCallbacks(this) }
+        mainThreadHandler.run {
+            // Starting after the launched screen resumed misses that callback.
+            resumedActivity = WeakReference(windowManager.findFirstValidActivity())
+            application.registerActivityLifecycleCallbacks(this)
+        }
         executor.execute(::listenForLaunchCompletion)
     }
 
@@ -99,8 +106,13 @@ internal class AppLaunchTimesListenerLogger(
 
     private fun onLaunchCompleted(launch: ApplicationStartInfo) {
         val launchTimestampNs = launch.launchTimestampNs
-        // Android hands back the last launch again when the listener is added after it completed.
-        if (!isStarted || launchTimestampNs == null || launchTimestampNs == lastLaunchTimestampNs) {
+        // Android calls every process of the app with any of its launches, and hands back the last
+        // launch again when the listener is added after it completed.
+        if (!isStarted ||
+            launch.processName != processName ||
+            launchTimestampNs == null ||
+            launchTimestampNs == lastLaunchTimestampNs
+        ) {
             return
         }
         lastLaunchTimestampNs = launchTimestampNs

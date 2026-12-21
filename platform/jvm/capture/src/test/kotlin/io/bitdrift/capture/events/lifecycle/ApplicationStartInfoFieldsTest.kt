@@ -78,7 +78,7 @@ class ApplicationStartInfoFieldsTest {
         val activityManager = activityManager(warmLaunch, thisProcess, previousProcess)
 
         assertThat(
-            activityManager.currentProcessStartInfo(processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300),
+            activityManager.currentProcessStartInfo(PROCESS_NAME, processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300),
         ).isSameAs(thisProcess)
     }
 
@@ -89,7 +89,18 @@ class ApplicationStartInfoFieldsTest {
         val activityManager = activityManager(previousBoot, thisProcess)
 
         assertThat(
-            activityManager.currentProcessStartInfo(processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300),
+            activityManager.currentProcessStartInfo(PROCESS_NAME, processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300),
+        ).isSameAs(thisProcess)
+    }
+
+    @Test
+    fun testCurrentProcessStartSkipsOtherProcessesOfTheApp() {
+        val otherProcess = startInfo(launchNs = 5_000 * MS, bindApplicationNs = 5_250 * MS, processName = "$PROCESS_NAME:remote")
+        val thisProcess = startInfo(launchNs = 5_000 * MS, bindApplicationNs = 5_200 * MS)
+        val activityManager = activityManager(otherProcess, thisProcess)
+
+        assertThat(
+            activityManager.currentProcessStartInfo(PROCESS_NAME, processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300),
         ).isSameAs(thisProcess)
     }
 
@@ -97,7 +108,9 @@ class ApplicationStartInfoFieldsTest {
     fun testCurrentProcessStartIsNullWhenNoRecordWasBoundForThisProcess() {
         val activityManager = activityManager(startInfo(launchNs = 1_000 * MS, bindApplicationNs = 1_200 * MS))
 
-        assertThat(activityManager.currentProcessStartInfo(processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300)).isNull()
+        assertThat(
+            activityManager.currentProcessStartInfo(PROCESS_NAME, processStartRequestedUptimeMs = 5_000, processStartUptimeMs = 5_300),
+        ).isNull()
     }
 
     private fun activityManager(vararg records: ApplicationStartInfo): ActivityManager =
