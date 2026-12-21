@@ -15,6 +15,9 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.FullyDrawnReporterOwner
 import androidx.annotation.RequiresApi
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import io.bitdrift.capture.IInternalLogger
 import io.bitdrift.capture.LogLevel
 import io.bitdrift.capture.LogType
@@ -40,6 +43,7 @@ import java.util.function.Consumer
 internal class AppLaunchTimesListenerLogger(
     private val application: Application,
     private val logger: IInternalLogger,
+    private val processLifecycleOwner: LifecycleOwner,
     private val activityManager: ActivityManager,
     private val runtime: Runtime,
     private val executor: ExecutorService,
@@ -48,7 +52,8 @@ internal class AppLaunchTimesListenerLogger(
     private val processName: String = Application.getProcessName(),
     private val processStartInfo: () -> ApplicationStartInfo? = { activityManager.currentProcessStartInfo(processName) },
 ) : IEventListenerLogger,
-    Application.ActivityLifecycleCallbacks {
+    Application.ActivityLifecycleCallbacks,
+    LifecycleEventObserver {
     private val launchCompletionListener = Consumer(::onLaunchCompleted)
 
     @Volatile
@@ -64,8 +69,7 @@ internal class AppLaunchTimesListenerLogger(
     override fun start() {
         isStarted = true
         mainThreadHandler.run {
-            // Starting after the launched screen resumed misses that callback.
-            resumedActivity = WeakReference(windowManager.findFirstValidActivity())
+            processLifecycleOwner.lifecycle.addObserver(this)
             application.registerActivityLifecycleCallbacks(this)
         }
         listenForLaunchCompletion()
@@ -82,6 +86,7 @@ internal class AppLaunchTimesListenerLogger(
     override fun stop() {
         isStarted = false
         mainThreadHandler.run {
+            processLifecycleOwner.lifecycle.removeObserver(this)
             application.unregisterActivityLifecycleCallbacks(this)
             startedActivities = 0
         }
@@ -96,6 +101,19 @@ internal class AppLaunchTimesListenerLogger(
     override fun onActivityPreStarted(activity: Activity) {
         if (startedActivities++ == 0) {
             listenForLaunchCompletion()
+        }
+    }
+
+    // Finds the screen that resumed before start(): the process lifecycle replays ON_RESUME to a late observer.
+    override fun onStateChanged(
+        source: LifecycleOwner,
+        event: Lifecycle.Event,
+    ) {
+        if (event == Lifecycle.Event.ON_RESUME) {
+            if (resumedActivity.get() == null) {
+                resumedActivity = WeakReference(windowManager.findFirstValidActivity())
+            }
+            processLifecycleOwner.lifecycle.removeObserver(this)
         }
     }
 
@@ -161,9 +179,9 @@ internal class AppLaunchTimesListenerLogger(
             return
         }
         val delayMs = retryDelaysMs.firstOrNull() ?: return
-        mainThreadHandler.postDelayed(delayMs) {
+        mainThreadHandler.mainHandler.postDelayed({
             executor.execute { readFullyDrawn(launchTimestampNs, retryDelaysMs.drop(1)) }
-        }
+        }, delayMs)
     }
 
     private fun isEnabled(): Boolean = runtime.isEnabled(RuntimeFeature.APP_LAUNCH_TIMES)

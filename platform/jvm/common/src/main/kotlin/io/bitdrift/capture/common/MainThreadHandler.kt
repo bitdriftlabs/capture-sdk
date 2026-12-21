@@ -31,16 +31,6 @@ class MainThreadHandler {
     }
 
     /**
-     * Schedule the given code to run on the main thread after [delayMs] milliseconds
-     */
-    fun postDelayed(
-        delayMs: Long,
-        run: () -> Unit,
-    ) {
-        mainHandler.postDelayed(run, delayMs)
-    }
-
-    /**
      * Runs the specific action on main thread and return its results.
      */
     fun <T> runAndReturnResult(action: () -> T): T {

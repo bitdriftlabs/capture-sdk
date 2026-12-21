@@ -929,6 +929,7 @@ internal class LoggerImpl(
                 AppLaunchTimesListenerLogger(
                     context,
                     this,
+                    ProcessLifecycleOwner.get(),
                     activityManager,
                     runtime,
                     eventListenerDispatcher.executorService,

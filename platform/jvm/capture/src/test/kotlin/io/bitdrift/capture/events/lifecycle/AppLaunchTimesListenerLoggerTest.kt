@@ -10,8 +10,11 @@ package io.bitdrift.capture.events.lifecycle
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationStartInfo
+import android.os.Handler
 import androidx.activity.ComponentActivity
 import androidx.activity.FullyDrawnReporter
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.google.common.util.concurrent.MoreExecutors
 import com.nhaarman.mockitokotlin2.any
 import com.nhaarman.mockitokotlin2.anyOrNull
@@ -48,14 +51,20 @@ class AppLaunchTimesListenerLoggerTest {
     private val activityManager: ActivityManager = mock()
     private val runtime = FakeRuntime()
     private val retryDelaysMs = mutableListOf<Long>()
+    private val mainHandler: Handler =
+        mock {
+            on { postDelayed(any(), any()) } doAnswer {
+                retryDelaysMs += it.getArgument<Long>(1)
+                it.getArgument<Runnable>(0).run()
+                true
+            }
+        }
     private val mainThreadHandler: MainThreadHandler =
         mock {
             on { run(any()) } doAnswer { it.getArgument<() -> Unit>(0).invoke() }
-            on { postDelayed(any(), any()) } doAnswer {
-                retryDelaysMs += it.getArgument<Long>(0)
-                it.getArgument<() -> Unit>(1).invoke()
-            }
+            on { mainHandler } doAnswer { mainHandler }
         }
+    private val processLifecycleOwner: LifecycleOwner = mock { on { lifecycle } doAnswer { mock<Lifecycle>() } }
     private val fullyDrawnReporter = FullyDrawnReporter(MoreExecutors.directExecutor()) {}
     private val activity: ComponentActivity = mock { on { fullyDrawnReporter } doAnswer { fullyDrawnReporter } }
     private val drawnLaunch = startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS)
@@ -120,9 +129,29 @@ class AppLaunchTimesListenerLoggerTest {
     fun testTimeToFullDisplayIsReadWhenStartedAfterTheScreenResumed() {
         val lateLogger = launchTimesLogger(windowManager = mock { on { findFirstValidActivity() } doAnswer { activity } })
         lateLogger.start()
+        lateLogger.onStateChanged(processLifecycleOwner, Lifecycle.Event.ON_RESUME)
         val listener = argumentCaptor<Consumer<ApplicationStartInfo>>()
         verify(activityManager, atLeastOnce()).addApplicationStartInfoCompletionListener(any<Executor>(), listener.capture())
         listener.lastValue.accept(drawnLaunch)
+        whenever(activityManager.getHistoricalProcessStartReasons(0)).thenReturn(listOf(fullyDrawnLaunch))
+
+        fullyDrawnReporter.fullyDrawnReported()
+
+        assertThat(loggedFields("AppLaunchTTFD")).hasSize(1)
+    }
+
+    @Test
+    fun testScreenThatResumedIsKeptOverTheWindowLookup() {
+        val otherScreen: ComponentActivity =
+            mock {
+                on { fullyDrawnReporter } doAnswer
+                    { FullyDrawnReporter(MoreExecutors.directExecutor()) {} }
+            }
+        val logger = launchTimesLogger(windowManager = mock { on { findFirstValidActivity() } doAnswer { otherScreen } })
+        logger.start()
+        logger.onActivityResumed(activity)
+        logger.onStateChanged(processLifecycleOwner, Lifecycle.Event.ON_RESUME)
+        completionListener().accept(drawnLaunch)
         whenever(activityManager.getHistoricalProcessStartReasons(0)).thenReturn(listOf(fullyDrawnLaunch))
 
         fullyDrawnReporter.fullyDrawnReported()
@@ -257,6 +286,7 @@ class AppLaunchTimesListenerLoggerTest {
     ) = AppLaunchTimesListenerLogger(
         application,
         logger,
+        processLifecycleOwner,
         activityManager,
         runtime,
         executor,
