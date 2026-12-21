@@ -56,7 +56,11 @@ common --java_runtime_version=remotejdk_17
 build:clippy-in-compile --//tools/lint:clippy_in_compile
 
 # Shared configuration for all CI tasks.
-build:ci --config=force-xcode-version
+# Do not pin --xcode_version / --ios_simulator_version globally here: Bazel's exec transition
+# propagates Apple flags into Linux exec tools, splitting their configuration hash from
+# Xcode-agnostic Linux transitions (e.g. //proto:schema_codegen.bzl). Apple RBE builds rely on
+# //bazel/platforms:executor_xcodes (defaulting to Xcode 26) plus _macos_transition's simulator
+# default; release-ios and non-RBE macOS CI scripts opt into --config=force-xcode-version explicitly.
 build:ci --define build_config=ci
 
 # Ensure that the output of the `ios_static_framework` rule is a zip as opposed to an unzipped

@@ -31,6 +31,9 @@ run_clippy() {
   local bazel_configs=(--config clippy)
   if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
     bazel_configs=(--config ci "${bazel_configs[@]}")
+    if [[ "$slice" == "macos_runner" ]]; then
+      bazel_configs+=(--config force-xcode-version)
+    fi
   fi
 
   ./bazelw build "${bazel_configs[@]}" --build_tag_filters="$build_tag_filters" "$@"

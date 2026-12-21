@@ -10,10 +10,17 @@ _EXECUTION_PLATFORMS = "//command_line_option:extra_execution_platforms"
 _MACOS_EXEC_CONSTRAINTS = ["@platforms//os:macos"]
 _RUSTC_FLAGS = "@rules_rust//rust/settings:extra_rustc_flag"
 
+_DEFAULT_REMOTE_SIMULATOR_VERSION = "26.2"
+
 def _macos_configuration(settings, attr):
     config = {
         _XCODE_VERSION: getattr(attr, "xcode", "") or settings[_XCODE_VERSION],
-        _SIMULATOR_VERSION: getattr(attr, "simulator", "") or settings[_SIMULATOR_VERSION],
+        # Remote Mac RBE builds do not set --ios_simulator_version globally (to avoid splitting
+        # Linux exec configs). Without an explicit simulator version, ios_xctestrun_runner falls
+        # back to xcode_26.default_ios_sdk_version (26.0) instead of the installed 26.2 runtime.
+        _SIMULATOR_VERSION: getattr(attr, "simulator", "") or settings[_SIMULATOR_VERSION] or (
+            _DEFAULT_REMOTE_SIMULATOR_VERSION if attr.remote else None
+        ),
     }
     if not attr.remote:
         return config | {
