@@ -7,7 +7,7 @@
 
 load("@flatbuffers//:build_defs.bzl", "flatbuffer_library_public")
 load("//bazel:bitdrift_build_system.bzl", "bitdrift_rust_binary", "bitdrift_rust_test")
-load(":schema_codegen.bzl", "schema_codegen")
+load(":schema_codegen.bzl", "schema_codegen", "schema_genrule")
 
 flatbuffer_library_public(
     name = "descriptor",
@@ -113,24 +113,22 @@ schema_codegen(
     tool = "//proto/report_layout:report_layout_codegen",
 )
 
-genrule(
+schema_genrule(
     name = "report_swift",
     srcs = [":gen_report_swift"],
     outs = ["Report.swift"],
     # you'd think that the generated file would include all of the imports
     # needed, and you would be wrong.
     cmd = "echo import FlatBuffers > $(OUTS) && cat $(location :gen_report_swift) >> $(OUTS)",
-    visibility = ["//visibility:public"],
 )
 
-genrule(
+schema_genrule(
     name = "common_swift",
     srcs = [":gen_common_swift"],
     outs = ["Common.swift"],
     # you'd think that the generated file would include all of the imports
     # needed, and you would be wrong.
     cmd = "echo import FlatBuffers > $(OUTS) && cat $(location :gen_common_swift) >> $(OUTS)",
-    visibility = ["//visibility:public"],
 )
 
 filegroup(
