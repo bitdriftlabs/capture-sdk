@@ -35,6 +35,7 @@ build:android --tool_java_runtime_version=remotejdk_17
 
 build --@rules_rust//rust/settings:rustfmt.toml=//:rustfmt.toml
 build --@rules_rust//rust/settings:clippy.toml=//:.clippy.toml
+build --@rules_rust//rust/settings:pipelined_compilation
 
 build --ios_minimum_os=15.0
 

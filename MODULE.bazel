@@ -480,6 +480,7 @@ rules_rust.patch(
         "//bazel/third_party:rules_rust_allocator_library_dedup.patch",
         "//bazel/third_party:rules_rust_build_script_inputs.patch",
         "//bazel/third_party:rules_rust_clippy_in_compile.patch",
+        "//bazel/third_party:rules_rust_pipelining.patch",
         # Upstream only adds rust-objcopy to the bootstrap toolchain.
         "//bazel/third_party:rules_rust_objcopy_toolchain.patch",
         # Share macOS host tools between the iOS Xcode test configurations.
