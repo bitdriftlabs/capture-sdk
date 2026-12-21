@@ -3911,7 +3911,6 @@ dependencies = [
  "bd-report-writer",
  "bd-runtime",
  "bd-session",
- "bd-test-helpers",
  "bd-time",
  "env_logger",
  "log",

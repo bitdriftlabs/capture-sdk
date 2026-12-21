@@ -13,15 +13,18 @@ use crate::commands::{self, Target as CommandTarget};
 use crate::ffi::{convert_map, make_nsstring};
 use bd_api::PlatformNetworkStream;
 use bd_artifact_upload::UploadSource;
+use bd_error_reporter::reporter::{Reporter, UnexpectedErrorHandler};
 use bd_logger::{CommandInvocation, CommandResult, RegisteredCommandHandler};
+use bd_proto::protos::client::api::RuntimeUpdate;
+use bd_proto::protos::client::runtime::Runtime;
+use bd_proto::protos::client::runtime::runtime::{Value, value};
 use bd_runtime::runtime::FeatureFlag;
-use bd_test_helpers::RecordingErrorReporter;
-use bd_test_helpers::runtime::ValueKind;
 use objc::rc::autoreleasepool;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::future::poll_fn;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::task::Poll;
 use std::{env, fs, ptr};
 use tempfile::TempDir;
@@ -127,8 +130,18 @@ impl StreamWriter for TestWriter {
   }
 }
 
-// Setup for testing the behavior of sendData. The number of retries are verified by first
-// specifying the number of expected
+#[derive(Default)]
+struct TestErrorReporter(OnceLock<String>);
+
+impl Reporter for TestErrorReporter {
+  fn report(&self, message: &str, _: &Option<String>, _: &HashMap<Cow<'_, str>, Cow<'_, str>>) {
+    assert!(
+      self.0.set(message.to_owned()).is_ok(),
+      "multiple errors reported"
+    );
+  }
+}
+
 struct Setup {
   capacity: Arc<AtomicUsize>,
   calls: Arc<AtomicUsize>,
@@ -171,6 +184,36 @@ impl Setup {
     }
   }
 
+  async fn set_runtime_value(&self, path: &str, setting: value::Type) {
+    let mut runtime = Runtime::default();
+    runtime.values.insert(
+      path.to_owned(),
+      Value {
+        type_: Some(setting),
+        ..Default::default()
+      },
+    );
+    self
+      .runtime
+      .update_snapshot(RuntimeUpdate {
+        version_nonce: "simple".to_owned(),
+        runtime: Some(runtime).into(),
+        ..Default::default()
+      })
+      .await
+      .unwrap();
+  }
+
+  async fn send_data(&self) -> Option<String> {
+    let reporter = Arc::new(TestErrorReporter::default());
+    let mut stream = self.stream();
+    UnexpectedErrorHandler::async_with_reporter(reporter.clone(), async move {
+      assert!(stream.send_data(&[0; 100]).await.is_ok());
+    })
+    .await;
+    reporter.0.get().cloned()
+  }
+
   fn received_calls(&self) -> usize {
     self.calls.load(Ordering::SeqCst)
   }
@@ -184,12 +227,7 @@ impl Setup {
 async fn no_capacity_no_error_without_runtime() {
   let setup = Setup::new();
 
-  let mut stream = setup.stream();
-
-  let ((), error) = RecordingErrorReporter::maybe_async_record_error(async move {
-    assert!(stream.send_data(&[0; 100]).await.is_ok());
-  })
-  .await;
+  let error = setup.send_data().await;
 
   assert!(error.is_none());
   assert!(setup.timed_out());
@@ -201,20 +239,13 @@ async fn no_capacity_sends_error_with_runtime() {
   let setup = Setup::new();
 
   setup
-    .runtime
-    .update_snapshot(bd_test_helpers::runtime::make_simple_update(vec![(
+    .set_runtime_value(
       crate::bridge::flags::ReportSendDataTimeoutError::path(),
-      ValueKind::Bool(true),
-    )]))
-    .await
-    .unwrap();
+      value::Type::BoolValue(true),
+    )
+    .await;
 
-  let mut stream = setup.stream();
-
-  let ((), error) = RecordingErrorReporter::maybe_async_record_error(async move {
-    assert!(stream.send_data(&[0; 100]).await.is_ok());
-  })
-  .await;
+  let error = setup.send_data().await;
 
   assert_eq!(error.unwrap().as_str(), "send_data: timed out!");
   assert!(setup.timed_out());
@@ -226,20 +257,13 @@ async fn runtime_configured_deadline() {
   let setup = Setup::new();
 
   setup
-    .runtime
-    .update_snapshot(bd_test_helpers::runtime::make_simple_update(vec![(
+    .set_runtime_value(
       crate::bridge::flags::SendDataTimeout::path(),
-      ValueKind::Int(1),
-    )]))
-    .await
-    .unwrap();
+      value::Type::UintValue(1),
+    )
+    .await;
 
-  let mut stream = setup.stream();
-
-  let ((), error) = RecordingErrorReporter::maybe_async_record_error(async move {
-    assert!(stream.send_data(&[0; 100]).await.is_ok());
-  })
-  .await;
+  let error = setup.send_data().await;
 
   assert!(error.is_none());
   assert!(setup.timed_out());
@@ -253,12 +277,7 @@ async fn available_capacity() {
 
   setup.capacity.store(200, Ordering::SeqCst);
 
-  let mut stream = setup.stream();
-
-  let ((), error) = RecordingErrorReporter::maybe_async_record_error(async move {
-    assert!(stream.send_data(&[0; 100]).await.is_ok());
-  })
-  .await;
+  let error = setup.send_data().await;
 
   assert!(error.is_none());
   assert_eq!(setup.received_calls(), 1);
