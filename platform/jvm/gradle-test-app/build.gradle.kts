@@ -248,13 +248,24 @@ val nativeAbi =
         else -> throw GradleException("Unsupported Rust Android target: $rustTarget")
     }
 
+val bazelWorkspaceLock =
+    gradle.sharedServices.registerIfAbsent("bazelWorkspaceLock", BazelWorkspaceLock::class.java) {
+        maxParallelUsages.set(1)
+    }
+
 listOf("debug", "release", "profileable").forEach { buildType ->
     val variantName = buildType.replaceFirstChar(Char::uppercase)
     val packaged = buildType == "release"
+    val sourceDir = "bazel-bin/$bazelNativePackage" + if (packaged) "/$nativeAbi" else ""
+    val sourceFile = bazelWorkspace.resolve("$sourceDir/libgradletestapp_native.so")
+    val destinationFile =
+        layout.buildDirectory
+            .file("generated/jniLibs/$buildType/$nativeAbi/libgradletestapp_native.so")
+            .get()
+            .asFile
     val buildNative =
         tasks.register<Exec>("buildBazel${variantName}Native") {
-            // Copy the SDK output before another Bazel invocation can change bazel-bin's config.
-            dependsOn(":capture:copyBazel${variantName}Rust")
+            usesService(bazelWorkspaceLock)
             workingDir = bazelWorkspace
             commandLine(
                 "./bazelw",
@@ -279,24 +290,16 @@ listOf("debug", "release", "profileable").forEach { buildType ->
                     args("--config=android")
                 }
             }
-        }
-    val copyNative =
-        tasks.register<Copy>("copyBazel${variantName}Native") {
-            dependsOn(buildNative)
-            val sourceDir = "bazel-bin/$bazelNativePackage" + if (packaged) "/$nativeAbi" else ""
-            from(bazelWorkspace.resolve("$sourceDir/libgradletestapp_native.so"))
-            into(layout.buildDirectory.dir("generated/jniLibs/$buildType/$nativeAbi"))
-            doFirst {
-                destinationDir.resolve("libgradletestapp_native.so").setWritable(true)
+            doLast {
+                copyBazelNativeLibrary(sourceFile, destinationFile)
             }
-            filePermissions { unix("rwxr-xr-x") }
         }
     android.sourceSets
         .getByName(buildType)
         .jniLibs
         .srcDir(layout.buildDirectory.dir("generated/jniLibs/$buildType"))
     tasks.matching { it.name == "merge${variantName}JniLibFolders" }.configureEach {
-        dependsOn(copyNative)
+        dependsOn(buildNative)
     }
 }
 

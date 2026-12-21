@@ -28,7 +28,8 @@ if [[ -n "${BUILDBUDDY_INVOCATION_FILE:-}" ]]; then
 fi
 
 request="$(jq -nc --arg id "$invocation" '{selector:{invocation_id:$id},include_artifacts:true}')"
-deadline=$((SECONDS + 70 * 60))
+start_seconds=$SECONDS
+deadline=$((start_seconds + 70 * 60))
 while (( SECONDS < deadline )); do
   if result="$(buildbuddy_api GetInvocation --max-time 20 --data "$request")"; then
     state="$(jq -r '.invocation[0].invocationStatus // empty' <<< "$result")"
@@ -50,7 +51,11 @@ while (( SECONDS < deadline )); do
         ;;
     esac
   fi
-  sleep 30
+  if (( SECONDS - start_seconds < 180 )); then
+    sleep 5
+  else
+    sleep 15
+  fi
 done
 
 echo "Timed out waiting for artifacts from $action. Invocation $invocation." >&2
