@@ -60,14 +60,9 @@ internal class AppLaunchTimesListenerLogger(
         isStarted = true
         mainThreadHandler.run { application.registerActivityLifecycleCallbacks(this) }
         listenForLaunchCompletion()
-        executor.execute {
-            // Starting after the launch that created this process drew its first frame: Android 15 and 16
-            // don't call a listener added after the launch completed. One still drawing reaches the listener,
-            // added above so it can't complete unseen in between.
-            processStartInfo()
-                ?.takeIf { it.startupState == ApplicationStartInfo.STARTUP_STATE_FIRST_FRAME_DRAWN }
-                ?.let(::onLaunchCompleted)
-        }
+        // The launch that created this process may have drawn before the listener was added, which Android
+        // doesn't report to it. Added first, so a launch still drawing reaches it instead.
+        executor.execute { processStartInfo()?.let(::onLaunchCompleted) }
     }
 
     override fun stop() {
@@ -101,15 +96,15 @@ internal class AppLaunchTimesListenerLogger(
         }
     }
 
+    // Reports a launch once, when it has drawn its first frame. Android calls every process of the app with
+    // any of its launches, and some versions hand the last launch to a listener added after it completed.
     private fun onLaunchCompleted(launch: ApplicationStartInfo) {
+        val durationMs = launch.timeToInitialDisplayMs()
+        if (!isStarted || launch.processName != processName || durationMs == null) {
+            return
+        }
         val launchTimestampNs = launch.launchTimestampNs
-        // Android calls every process of the app with any of its launches, and hands back the last
-        // launch again when the listener is added after it completed.
-        if (!isStarted ||
-            launch.processName != processName ||
-            launchTimestampNs == null ||
-            launchTimestampNs == lastLaunchTimestampNs
-        ) {
+        if (launchTimestampNs == lastLaunchTimestampNs) {
             return
         }
         lastLaunchTimestampNs = launchTimestampNs
@@ -118,7 +113,6 @@ internal class AppLaunchTimesListenerLogger(
             return
         }
         // Logged in the same shape as AppLaunchTTI.
-        val durationMs = launch.timeToInitialDisplayMs() ?: return
         val fields = launch.startupFields() + ("_duration_ms" to durationMs.toString())
         logger.logInternal(LogType.LIFECYCLE, LogLevel.INFO, fields.toFields()) { "AppLaunchTTID" }
     }
