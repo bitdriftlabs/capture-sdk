@@ -41,8 +41,7 @@ tokio.workspace              = true
 uuid.workspace               = true
 
 [dev-dependencies]
-bd-test-helpers.workspace = true
-tempfile.workspace        = true
+tempfile.workspace = true
 
 [features]
 cargo-clippy = []
