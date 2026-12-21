@@ -34,12 +34,13 @@ platform-shared.workspace       = true
 protobuf.workspace              = true
 tempfile.workspace              = true
 time.workspace                  = true
-tokio.workspace                 = true
+tokio                           = { workspace = true, features = ["sync"] }
 uuid.workspace                  = true
 
 [dev-dependencies]
 # The host-JVM JNI tests start Bazel's JDK through the JNI invocation API.
-jni = { workspace = true, features = ["invocation"] }
+jni   = { workspace = true, features = ["invocation"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }
 
 [lib]
 crate-type = ["rlib"]
