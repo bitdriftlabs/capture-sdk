@@ -18,10 +18,18 @@ export interface Recording {
   stop(): void;
 }
 
-export type ReplayEmitter = (log: {
+export interface ReplayEvent {
   timestamp: number;
   fields: Fields;
-}) => void;
+}
+
+export interface ReplayEmitter {
+  (log: ReplayEvent): void;
+  /** Hand off a recording batch for ordered delivery under the SDK's staging limits. */
+  batch?(logs: Iterable<ReplayEvent>, bytes: number): void;
+  /** Maximum size of a single rrweb log, including its envelope and fields. */
+  maxLogBytes?: number;
+}
 
 /** Recorders can emit their own replay events or supply frames on the SDK timer. */
 export type ReplayRecorder = (emit: ReplayEmitter) => Recording;

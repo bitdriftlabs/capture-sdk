@@ -99,7 +99,7 @@ describe('integration: message structure validation', () => {
     describe('pageView message', () => {
         it('should have correct structure for start action', async () => {
             const collector = createMessageCollector();
-            const { startPageView } = await import('../page-view');
+            const { startPageView } = await import('./collectors');
 
             startPageView('https://example.com/page', 'initial');
 
@@ -117,7 +117,7 @@ describe('integration: message structure validation', () => {
 
         it('should have correct structure for end action', async () => {
             const collector = createMessageCollector();
-            const { startPageView, endPageView } = await import('../page-view');
+            const { startPageView, endPageView } = await import('./collectors');
 
             startPageView('https://example.com/page', 'initial');
             endPageView('hidden');
@@ -135,7 +135,7 @@ describe('integration: message structure validation', () => {
     describe('lifecycle message', () => {
         it('should have correct structure', async () => {
             const collector = createMessageCollector();
-            const { initPageViewTracking } = await import('../page-view');
+            const { initPageViewTracking } = await import('./collectors');
 
             initPageViewTracking();
 
@@ -154,7 +154,7 @@ describe('integration: message structure validation', () => {
     describe('error message', () => {
         it('should have correct structure', async () => {
             const collector = createMessageCollector();
-            const { initErrorMonitoring } = await import('../error');
+            const { initErrorMonitoring } = await import('./collectors');
 
             // Track registered handlers since jsdom ErrorEvent dispatch doesn't work reliably
             const handlers: Array<(event: Event) => void> = [];
@@ -193,7 +193,7 @@ describe('integration: message structure validation', () => {
     describe('console message', () => {
         it('should have correct structure', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
             console.warn('Warning message', { extra: 'data' });
@@ -214,7 +214,7 @@ describe('integration: message structure validation', () => {
     describe('userInteraction message', () => {
         it('should have correct structure for click', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<button id="btn" class="primary-btn">Click</button>';
             const button = document.getElementById('btn');
@@ -244,7 +244,7 @@ describe('integration: message structure validation', () => {
     describe('longTask message', () => {
         it('should have correct structure', async () => {
             const collector = createMessageCollector();
-            const { initLongTaskMonitoring } = await import('../long-tasks');
+            const { initLongTaskMonitoring } = await import('./collectors');
 
             initLongTaskMonitoring();
 
@@ -347,7 +347,7 @@ describe('integration: network interception', () => {
             const mockFetch = createFetchMock();
             mockFetch.mockResolvedValue(new Response('OK', { status: 200, statusText: 'OK' }));
 
-            const { initNetworkInterceptor } = await import('../network');
+            const { initNetworkInterceptor } = await import('./collectors');
             initNetworkInterceptor();
 
             await fetch('https://api.example.com/data');
@@ -377,8 +377,8 @@ describe('integration: network interception', () => {
                     }),
             );
 
-            const { startPageView } = await import('../page-view');
-            const { initNetworkInterceptor } = await import('../network');
+            const { startPageView } = await import('./collectors');
+            const { initNetworkInterceptor } = await import('./collectors');
 
             startPageView('https://example.com/page-1', 'navigation');
             const initiatingPageSpanId = collector.getMessagesByType('pageView')[0].spanId;
@@ -394,12 +394,52 @@ describe('integration: network interception', () => {
             expect(messages[0].parentSpanId).toBe(initiatingPageSpanId);
         });
 
+        it('deduplicates a relative fetch that finishes after its base URL changes', async () => {
+            const collector = createMessageCollector();
+            const resourceObserver = createPerformanceObserverMock();
+            const mockFetch = createFetchMock();
+            let resolveFetch!: (response: Response) => void;
+            mockFetch.mockImplementation(
+                () =>
+                    new Promise<Response>((resolve) => {
+                        resolveFetch = resolve;
+                    }),
+            );
+            const base = document.createElement('base');
+            base.href = 'https://example.com/before/';
+            document.head.appendChild(base);
+            try {
+                const { initNetworkInterceptor } = await import('./collectors');
+                initNetworkInterceptor();
+                const request = fetch('items');
+                base.href = 'https://example.com/after/';
+                resolveFetch(new Response('OK', { status: 200 }));
+                await request;
+
+                const timing: Partial<PerformanceResourceTiming> = {
+                    name: 'https://example.com/before/items',
+                    entryType: 'resource',
+                    startTime: Math.max(0, performance.now() - 1),
+                    responseEnd: performance.now(),
+                    initiatorType: 'fetch',
+                };
+                resourceObserver.triggerEntries([timing], 'resource');
+                await Promise.resolve();
+
+                const messages = collector.getMessagesByType('networkRequest') as NetworkRequestMessage[];
+                expect(messages).toHaveLength(1);
+                expect(messages[0].url).toBe('items');
+            } finally {
+                base.remove();
+            }
+        });
+
         it('should attach a late resource entry to the page where the load began', async () => {
             const collector = createMessageCollector();
             const resourceObserver = createPerformanceObserverMock();
             const now = vi.spyOn(performance, 'now').mockReturnValue(100);
-            const { startPageView } = await import('../page-view');
-            const { initNetworkInterceptor } = await import('../network');
+            const { startPageView } = await import('./collectors');
+            const { initNetworkInterceptor } = await import('./collectors');
 
             startPageView('https://example.com/page-1', 'initial');
             const initiatingPageSpanId = collector.getMessagesByType('pageView')[0].spanId;
@@ -433,7 +473,7 @@ describe('integration: network interception', () => {
             const mockFetch = createFetchMock();
             mockFetch.mockRejectedValue(new Error('Network error'));
 
-            const { initNetworkInterceptor } = await import('../network');
+            const { initNetworkInterceptor } = await import('./collectors');
             initNetworkInterceptor();
 
             await fetch('https://api.example.com/data').catch(() => {});
@@ -452,7 +492,7 @@ describe('integration: network interception', () => {
             const mockFetch = createFetchMock();
             mockFetch.mockResolvedValue(new Response('OK', { status: 200 }));
 
-            const { initNetworkInterceptor } = await import('../network');
+            const { initNetworkInterceptor } = await import('./collectors');
             initNetworkInterceptor();
 
             // Simulate a fetch with a large data URL (e.g. base64-encoded image)
@@ -472,7 +512,7 @@ describe('integration: network interception', () => {
             const mockFetch = createFetchMock();
             mockFetch.mockResolvedValue(new Response('OK', { status: 200 }));
 
-            const { initNetworkInterceptor } = await import('../network');
+            const { initNetworkInterceptor } = await import('./collectors');
             initNetworkInterceptor();
 
             await fetch('blob:https://example.com/some-uuid');
@@ -511,7 +551,7 @@ describe('integration: network interception', () => {
                 return origGetEntriesByName.call(performance, name, type);
             });
 
-            const { initNetworkInterceptor } = await import('../network');
+            const { initNetworkInterceptor } = await import('./collectors');
             initNetworkInterceptor();
 
             await fetch('https://api.example.com/data');

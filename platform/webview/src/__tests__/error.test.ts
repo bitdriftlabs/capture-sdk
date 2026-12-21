@@ -16,7 +16,7 @@ describe('error monitoring', () => {
     describe('initErrorMonitoring', () => {
         it('should register error handler and capture errors', async () => {
             const collector = createMessageCollector();
-            const { initErrorMonitoring } = await import('../error');
+            const { initErrorMonitoring } = await import('./collectors');
 
             // Track registered handlers
             const handlers: Array<(event: Event) => void> = [];
@@ -52,7 +52,7 @@ describe('error monitoring', () => {
 
         it('should handle errors without Error instance', async () => {
             const collector = createMessageCollector();
-            const { initErrorMonitoring } = await import('../error');
+            const { initErrorMonitoring } = await import('./collectors');
 
             const handlers: Array<(event: Event) => void> = [];
             const originalAddEventListener = window.addEventListener;
@@ -83,7 +83,7 @@ describe('error monitoring', () => {
 
         it('should not crash when processing error throws', async () => {
             createMessageCollector();
-            const { initErrorMonitoring } = await import('../error');
+            const { initErrorMonitoring } = await import('./collectors');
 
             initErrorMonitoring();
 
@@ -102,7 +102,7 @@ describe('error monitoring', () => {
 
         it('should skip resource errors (those with target as Element)', async () => {
             const collector = createMessageCollector();
-            const { initErrorMonitoring } = await import('../error');
+            const { initErrorMonitoring } = await import('./collectors');
 
             const handlers: Array<(event: Event) => void> = [];
             const originalAddEventListener = window.addEventListener;
@@ -136,7 +136,7 @@ describe('error monitoring', () => {
     describe('initPromiseRejectionMonitoring', () => {
         it('should capture unhandled promise rejections with Error', async () => {
             const collector = createMessageCollector();
-            const { initPromiseRejectionMonitoring } = await import('../error');
+            const { initPromiseRejectionMonitoring } = await import('./collectors');
 
             const handlers: Array<(event: Event) => void> = [];
             const originalAddEventListener = window.addEventListener;
@@ -166,7 +166,7 @@ describe('error monitoring', () => {
 
         it('should capture unhandled promise rejections with string', async () => {
             const collector = createMessageCollector();
-            const { initPromiseRejectionMonitoring } = await import('../error');
+            const { initPromiseRejectionMonitoring } = await import('./collectors');
 
             const handlers: Array<(event: Event) => void> = [];
             const originalAddEventListener = window.addEventListener;
@@ -195,7 +195,7 @@ describe('error monitoring', () => {
 
         it('should capture unhandled promise rejections with object', async () => {
             const collector = createMessageCollector();
-            const { initPromiseRejectionMonitoring } = await import('../error');
+            const { initPromiseRejectionMonitoring } = await import('./collectors');
 
             const handlers: Array<(event: Event) => void> = [];
             const originalAddEventListener = window.addEventListener;
@@ -225,7 +225,7 @@ describe('error monitoring', () => {
 
         it('should handle null/undefined rejection reason', async () => {
             const collector = createMessageCollector();
-            const { initPromiseRejectionMonitoring } = await import('../error');
+            const { initPromiseRejectionMonitoring } = await import('./collectors');
 
             const handlers: Array<(event: Event) => void> = [];
             const originalAddEventListener = window.addEventListener;
@@ -254,7 +254,7 @@ describe('error monitoring', () => {
 
         it('should safely handle circular rejection reasons', async () => {
             const collector = createMessageCollector();
-            const { initPromiseRejectionMonitoring } = await import('../error');
+            const { initPromiseRejectionMonitoring } = await import('./collectors');
 
             const handlers: Array<(event: Event) => void> = [];
             const originalAddEventListener = window.addEventListener;
@@ -288,7 +288,7 @@ describe('error monitoring', () => {
     describe('error monitoring truncation', () => {
         it('should truncate very long error messages', async () => {
             const collector = createMessageCollector();
-            const { initErrorMonitoring } = await import('../error');
+            const { initErrorMonitoring } = await import('./collectors');
 
             const handlers: Array<(event: Event) => void> = [];
             const originalAddEventListener = window.addEventListener;
@@ -317,6 +317,5 @@ describe('error monitoring', () => {
 
             window.addEventListener = originalAddEventListener;
         });
-
     });
 });

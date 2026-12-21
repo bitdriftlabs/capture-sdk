@@ -9,7 +9,8 @@
     "forceConsistentCasingInFileNames": true,
     "declaration": false,
     "outDir": "./dist",
-    "rootDir": ".",
+    "rootDir": "..",
+    "paths": { "web-vitals": ["./node_modules/web-vitals"] },
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },

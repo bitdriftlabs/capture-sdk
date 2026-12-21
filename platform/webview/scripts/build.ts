@@ -59,7 +59,10 @@ const preserveWebviewConfigPlugin = {
     },
 };
 
-const buildOptions: esbuild.BuildOptions = {
+const buildOptions = {
+    absWorkingDir: path.join(__dirname, '..'),
+    nodePaths: [path.join(__dirname, '../node_modules')],
+    metafile: true,
     entryPoints: [path.join(__dirname, '../src/index.ts')],
     bundle: true,
     minify: true,
@@ -77,7 +80,7 @@ const buildOptions: esbuild.BuildOptions = {
         js: '})();',
     },
     plugins: [preserveWebviewConfigPlugin],
-};
+} satisfies esbuild.BuildOptions;
 
 const build = async (): Promise<void> => {
     try {
@@ -86,7 +89,14 @@ const build = async (): Promise<void> => {
             await ctx.watch();
             console.log('Watching for changes...');
         } else {
-            await esbuild.build(buildOptions);
+            const result = await esbuild.build(buildOptions);
+            if (
+                Object.keys(result.metafile.inputs).some((input) =>
+                    /(?:\brrweb\b|\bfflate\b|replay(?:-privacy|-css)?\.ts)/.test(input),
+                )
+            ) {
+                throw new Error('The WebView bundle must exclude session replay');
+            }
             console.log('Build complete!');
 
             // Output bundle size

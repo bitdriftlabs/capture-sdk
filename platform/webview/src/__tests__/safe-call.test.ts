@@ -6,7 +6,14 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import { describe, it, expect } from 'vitest';
-import { safeCall, safeCallAsync, makeSafe, truncate, safeStringify, MAX_STRING_LENGTH } from '../safe-call';
+import {
+    safeCall,
+    safeCallAsync,
+    makeSafe,
+    truncate,
+    safeStringify,
+    MAX_STRING_LENGTH,
+} from '../../../es/packages/web-instrumentation/src/safe-call.js';
 
 describe('safeCall', () => {
     it('should return value when function succeeds', () => {

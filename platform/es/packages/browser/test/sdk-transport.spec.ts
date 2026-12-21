@@ -1738,6 +1738,59 @@ it('attributes a queued replay frame to the session in which it was captured', a
   }
 });
 
+it('drains all replay parts under a one-log staging limit after unregistering', async () => {
+  installReplayBrowserGlobals();
+  const diagnostic = jest.fn();
+  const sdk = await initialize({
+    appId: crypto.randomUUID(),
+    endpoint: 'https://example.test',
+    webSocketUrl: null,
+    apiKey: 'test',
+    sessionReplay: true,
+    maxStagedLogs: 1,
+    maxStagedBytes: 4096,
+    onDiagnostic: diagnostic,
+  });
+  const sessionId = sdk.sessionId;
+  try {
+    const timestamp = Date.now();
+    const detach = sdk.registerReplayRecorder((emit) => {
+      expect(emit.maxLogBytes).toBe(4096);
+      return {
+        stop() {
+          const parts = [0, 1, 2].map((part) => ({
+            timestamp,
+            fields: {
+              rrweb: 'W10=',
+              rrweb_part: String(part),
+              rrweb_parts: '3',
+            },
+          }));
+          emit.batch!(parts, 12);
+        },
+      };
+    });
+    detach();
+    await sdk.log('info', 'after replay', {}, { timestampMs: timestamp });
+    sdk.startNewSession();
+
+    const logs = await sdk.readCapture(await sdk.capture());
+    expect(logs.map((log) => log.fields.rrweb_part ?? log.message)).toEqual([
+      '0',
+      '1',
+      '2',
+      'after replay',
+    ]);
+    expect(logs.map((log) => log.sessionId)).toEqual(Array(4).fill(sessionId));
+    expect(diagnostic).not.toHaveBeenCalledWith(
+      'log_staging_limit',
+      expect.anything(),
+    );
+  } finally {
+    await sdk.shutdown();
+  }
+});
+
 it('routes custom replay through REPLAY logs and restarts with a new session or document', async () => {
   const { listeners } = installReplayBrowserGlobals();
   const sdk = await initialize({

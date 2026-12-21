@@ -5,7 +5,7 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-import { safeCall, truncate } from './safe-call';
+import { safeCall, truncate } from '../../es/packages/web-instrumentation/src/safe-call.js';
 import type { AnyBridgeMessage, AnyBridgeMessageMap, BridgeMessage, CustomLogMessage } from './types';
 
 export const pristine = {

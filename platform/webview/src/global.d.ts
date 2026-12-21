@@ -5,7 +5,8 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-export {};
+import type { InstrumentationConfig } from '../../es/packages/web-instrumentation/src/types.js';
+import type { AnyBridgeMessage, CustomLogMessage } from './types';
 
 /**
  * Platform-agnostic bridge for communicating with native code.
@@ -19,17 +20,6 @@ interface AndroidBridge {
 interface IOSBridge {
     postMessage(message: unknown): void;
 }
-
-type WebViewInstrumentationConfig = {
-    captureConsoleLogs?: boolean;
-    captureErrors?: boolean;
-    captureNetworkRequests?: boolean;
-    captureNavigationEvents?: boolean;
-    capturePageViews?: boolean;
-    captureWebVitals?: boolean;
-    captureLongTasks?: boolean;
-    captureUserInteractions?: boolean;
-};
 
 declare global {
     interface Window {
@@ -45,8 +35,11 @@ declare global {
         };
         // Our global namespace
         bitdrift?: Partial<{
-            config: Partial<WebViewInstrumentationConfig>;
-            log: (message: AnyBridgeMessage) => void;
+            config: InstrumentationConfig;
+            log: {
+                (message: AnyBridgeMessage): void;
+                (level: CustomLogMessage['level'], message: string, fields: CustomLogMessage['fields']): void;
+            };
         }>;
     }
 }

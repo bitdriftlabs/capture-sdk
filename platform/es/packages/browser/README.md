@@ -27,6 +27,10 @@ Set `endpoint` to the bitdrift API URL. The SDK connects to `/v1/mux/ws` on that
 
 Capture Web warns in the console when the connection fails. Check DevTools for the HTTP status if the browser rejects the WebSocket upgrade. The browser's WebSocket API omits that status from JavaScript, so the SDK warning lists common causes. If bitdrift reports an authentication failure after the upgrade, the SDK identifies it explicitly. Applications can also receive connection diagnostics through `onDiagnostic`.
 
+## Optional auto-instrumentation and rrweb replay
+
+Use the [browser add-ons](../web-instrumentation/README.md) to turn on WebView-equivalent automatic telemetry or rrweb recordings. Each add-on supports npm imports and script tags.
+
 ## Live tail
 
 With the SDK connected to Loop API, read `sdk.installationId` in your app and use it as the device ID in the CLI. Point the CLI at the same backend as the SDK.

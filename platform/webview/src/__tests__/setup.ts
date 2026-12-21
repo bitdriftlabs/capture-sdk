@@ -6,6 +6,7 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import { vi, beforeEach, afterEach } from 'vitest';
+import { clearTestCollectors } from './collector-cleanup';
 
 // Polyfill PointerEvent for jsdom (not available in jsdom)
 class PointerEventPolyfill extends MouseEvent {
@@ -72,5 +73,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    clearTestCollectors();
     vi.restoreAllMocks();
 });
