@@ -90,22 +90,6 @@ rust_link_recorder(
     visibility = ["//visibility:public"],
 )
 
-filegroup(
-    name = "recorder_inputs",
-    srcs = [":recorder"],
-    output_group = "inputs",
-    tags = ["manual"],
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "deployment",
-    srcs = [":recorder"],
-    output_group = "env",
-    tags = ["manual"],
-    visibility = ["//visibility:public"],
-)
-
 py_test(
     name = "rust_link_test",
     size = "small",

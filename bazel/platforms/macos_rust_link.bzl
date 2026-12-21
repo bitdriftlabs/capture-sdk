@@ -5,7 +5,7 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "CC_TOOLCHAIN_TYPE", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_rs//rs:rust_test.bzl", "rust_test")
-load("@rules_rust//rust:rust_common.bzl", "DepInfo")
+load("@rules_rust//rust:rust_common.bzl", "BuildInfo", "DepInfo")
 
 _PYTHON = attr.label(default = "@rules_python//python:current_py_toolchain", cfg = "exec")
 _DRIVER = attr.label(default = "//bazel/platforms:rust_link.py", allow_single_file = True)
@@ -26,9 +26,17 @@ def _recorder_impl(ctx):
     )
     return [
         DefaultInfo(files = depset([wrapper])),
-        OutputGroupInfo(
-            env = depset([env]),
-            inputs = depset([ctx.file._driver], transitive = [ctx.attr._python[DefaultInfo].files]),
+        # rust_test(crate = ...) relocates sources for generated compile_data
+        # but keeps the original crate root. Supply the recorder as build
+        # inputs instead, so neither source paths nor test runfiles change.
+        BuildInfo(
+            compile_data = depset([wrapper, ctx.file._driver], transitive = [ctx.attr._python[DefaultInfo].files]),
+            rustc_env = env,
+            dep_env = None,
+            flags = None,
+            linker_flags = None,
+            link_search_paths = None,
+            out_dir = None,
         ),
     ]
 
@@ -125,11 +133,12 @@ _macos_rust_link = rule(
     },
 )
 
-def macos_rust_link(name, rustc_flags, **test_args):
+def macos_rust_link(name, rustc_flags, deps, **test_args):
     """Build a manual compilation and a Mac executable for an opted-in test.
 
     Args:
         name: Name of the executable target.
+        deps: Dependencies shared with the native test.
         rustc_flags: Same lint and compiler flags as the native test.
         **test_args: Shared rust_test attributes.
     """
@@ -137,8 +146,7 @@ def macos_rust_link(name, rustc_flags, **test_args):
         name = name + "_inputs",
         tags = ["manual"],
         exec_compatible_with = ["@platforms//os:linux"],
-        compile_data = ["//bazel/platforms:recorder", "//bazel/platforms:recorder_inputs"],
-        rustc_env_files = ["//bazel/platforms:deployment"],
+        deps = deps + ["//bazel/platforms:recorder"],
         rustc_flags = rustc_flags + [
             "-Clinker=$(execpath //bazel/platforms:recorder)",
             "-Csplit-debuginfo=off",
