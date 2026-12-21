@@ -5,6 +5,7 @@ load("@rules_rs//rs:rust_shared_library.bzl", "rust_shared_library")
 load("@rules_rs//rs:rust_test.bzl", "rust_test")
 load("@rules_rust//rust:defs.bzl", "rust_clippy")
 load("//bazel/platforms:configured_test.bzl", "ci_clippy_check", "macos_clippy", "macos_test")
+load("//bazel/platforms:macos_rust_link.bzl", "macos_rust_link")
 
 _CLIPPY_IN_COMPILE = select({
     "//tools/lint:clippy_in_compile_enabled": True,
@@ -137,6 +138,7 @@ def bitdrift_rust_library(
         test_crate_aliases = None,
         configure_java_home = False,
         run_on_macos = False,
+        linux_macos_test = False,
         create_test = True,
         create_ci_clippy_check = True,
         target_compatible_with = [],
@@ -174,13 +176,12 @@ def bitdrift_rust_library(
         **args
     )
 
+    linux_binary = ":" + raw_test_name + "_macos_link" if linux_macos_test else None
     if create_test:
-        rust_test(
-            name = raw_test_name,
+        test_args = dict(
             clippy_in_compile = _CLIPPY_IN_COMPILE,
             target_compatible_with = target_compatible_with,
             crate = name,
-            tags = _clippy_tags(test_tags) + (["manual"] if run_on_macos else []),
             rustc_flags = _rustc_flags(),
             aliases = test_crate_aliases,
             data = data + test_data,
@@ -191,6 +192,14 @@ def bitdrift_rust_library(
             edition = "2024",
         )
 
+        rust_test(
+            name = raw_test_name,
+            tags = _clippy_tags(test_tags) + (["manual"] if run_on_macos else []),
+            **test_args
+        )
+        if linux_macos_test:
+            macos_rust_link(name = raw_test_name + "_macos_link", **test_args)
+
         if configure_java_home:
             _java_runtime_test(
                 name = launcher_name,
@@ -200,7 +209,12 @@ def bitdrift_rust_library(
             )
 
         if run_on_macos:
-            macos_test(name = test_name, test = ":" + (launcher_name if configure_java_home else raw_test_name), tags = test_tags)
+            macos_test(
+                name = test_name,
+                linux_binary = linux_binary,
+                test = ":" + (launcher_name if configure_java_home else raw_test_name),
+                tags = test_tags,
+            )
             _macos_test_clippy_alias(test_name, raw_test_name, test_tags)
 
     if "macos_only" in tags:
@@ -213,13 +227,18 @@ def bitdrift_rust_library(
             deps = [":" + name],
             in_compile = True,
             macos = "macos_only" in tags,
+            linux_compile = linux_macos_test and run_on_macos,
             tags = tags,
             target_compatible_with = [] if "macos_only" in tags else target_compatible_with,
         )
     if create_test:
         ci_clippy_check(
             name = raw_test_name,
-            deps = [":" + raw_test_name],
+            deps = select({
+                "//bazel/platforms:linux_macos_tests": [linux_binary],
+                "//conditions:default": [":" + raw_test_name],
+            }) if linux_macos_test and run_on_macos else [":" + raw_test_name],
+            linux_compile = linux_macos_test and run_on_macos,
             in_compile = True,
             macos = "macos_only" in test_tags,
             tags = test_tags,

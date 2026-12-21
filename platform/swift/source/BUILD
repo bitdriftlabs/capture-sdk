@@ -82,6 +82,7 @@ swift_library(
 
 bitdrift_rust_library(
     name = "swift_bridge",
+    linux_macos_test = True,
     run_on_macos = True,
     tags = [
         "macos_only",

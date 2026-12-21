@@ -1,5 +1,7 @@
 load("@build_bazel_apple_support//xcode:xcode_config.bzl", "xcode_config")
 load("@build_bazel_apple_support//xcode:xcode_version.bzl", "xcode_version")
+load("@rules_python//python:py_test.bzl", "py_test")
+load(":macos_rust_link.bzl", "rust_link_recorder")
 
 # BuildBuddy remote executor for --config=rbe. It matches the amd64 BuildBuddy Workflows runner
 # that drives Bazel, so host tools fetched during analysis (the hermetic LLVM, Android SDK/NDK and
@@ -71,4 +73,42 @@ xcode_config(
         ":xcode_27",
     ],
     visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "linux_macos_tests",
+    constraint_values = ["@platforms//os:linux"],
+    define_values = {"capture_mixed_rbe": "true"},
+    flag_values = {"@rules_rust//rust/settings:use_hermetic_macos_sdkroot": "false"},
+    visibility = ["//visibility:public"],
+)
+
+rust_link_recorder(
+    name = "recorder",
+    exec_compatible_with = ["@platforms//os:linux"],
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "recorder_inputs",
+    srcs = [":recorder"],
+    output_group = "inputs",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "deployment",
+    srcs = [":recorder"],
+    output_group = "env",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "rust_link_test",
+    size = "small",
+    srcs = ["rust_link_test.py"],
+    data = ["rust_link.py"],
 )

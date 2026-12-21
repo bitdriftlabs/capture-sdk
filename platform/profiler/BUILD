@@ -3,6 +3,7 @@ load("//bazel/platforms:configured_test.bzl", "macos_test")
 
 bitdrift_rust_library(
     name = "profiler",
+    linux_macos_test = True,
     visibility = ["//visibility:public"],
     deps = ["//platform/unwind:bd_unwind"],
 )
@@ -10,6 +11,7 @@ bitdrift_rust_library(
 # Mach capture and suspend/resume tests require an Apple ARM64 executor.
 macos_test(
     name = "profiler_apple_test",
+    linux_binary = ":profiler_test_macos_link",
     tags = ["macos_only"],
     target_compatible_with = select({
         "//bazel/platforms:mixed_rbe": [],

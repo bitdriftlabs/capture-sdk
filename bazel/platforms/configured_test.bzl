@@ -27,6 +27,14 @@ def _macos_configuration(settings, attr):
             _PLATFORMS: settings[_PLATFORMS],
             _EXECUTION_PLATFORMS: settings[_EXECUTION_PLATFORMS],
         }
+    if getattr(attr, "linux_compile", False):
+        # Preserve Linux-first tool resolution for the entire Darwin closure,
+        # including proc macros. The link rule separately requires a Mac.
+        return config | {
+            _PLATFORMS: [_MACOS_PLATFORM],
+            _EXECUTION_PLATFORMS: settings[_EXECUTION_PLATFORMS],
+            _SIMULATOR_VERSION: None,
+        }
     return config | {
         _PLATFORMS: [_MACOS_PLATFORM],
         # Keep macOS first for Apple/Xcode rules; pure-Rust library and staticlib
@@ -90,6 +98,7 @@ _ci_clippy_check_test = rule(
     attrs = {
         "compile_deps": attr.label_list(cfg = _macos_transition),
         "lint_deps": attr.label_list(aspects = [rust_clippy_aspect], cfg = _macos_transition),
+        "linux_compile": attr.bool(),
         "remote": attr.bool(),
         "_allowlist_function_transition": attr.label(
             default = "@bazel_tools//tools/allowlists/function_transition_allowlist",
@@ -98,12 +107,13 @@ _ci_clippy_check_test = rule(
     test = True,
 )
 
-def ci_clippy_check(name, deps, in_compile = False, macos = False, tags = [], target_compatible_with = []):
+def ci_clippy_check(name, deps, in_compile = False, macos = False, tags = [], target_compatible_with = [], linux_compile = False):
     """Include the given Rust targets in the combined BuildBuddy Test check.
 
     Args:
         name: Base name for the CI check.
         deps: Rust targets to lint.
+        linux_compile: Use the same Linux-first Darwin configuration as the native test.
         in_compile: Whether the targets compile with clippy-driver.
         macos: Whether to configure the Rust targets for the remote Mac.
         tags: Tags on the original Rust targets.
@@ -116,6 +126,7 @@ def ci_clippy_check(name, deps, in_compile = False, macos = False, tags = [], ta
         name = name + "_ci_clippy",
         compile_deps = deps if in_compile else [],
         lint_deps = [] if in_compile else deps,
+        linux_compile = _linux_compile(linux_compile),
         remote = macos,
         size = "small",
         tags = ["no-remote-exec"],
@@ -150,6 +161,8 @@ def _configured_test_impl(ctx):
     providers = [
         DefaultInfo(executable = executable, runfiles = info.default_runfiles),
     ]
+    if getattr(ctx.attr, "linux_compile", False):
+        providers.append(test[OutputGroupInfo])
     if testing.ExecutionInfo in test:
         providers.append(test[testing.ExecutionInfo])
     if RunEnvironmentInfo in test:
@@ -174,6 +187,7 @@ def _test_attrs(configuration):
 _macos_test = rule(
     implementation = _configured_test_impl,
     attrs = _test_attrs(_macos_transition) | {
+        "linux_compile": attr.bool(),
         "remote": attr.bool(),
         "simulator": attr.string(),
         "xcode": attr.string(),
@@ -184,10 +198,17 @@ _macos_test = rule(
     test = True,
 )
 
-def macos_test(name, test, xcode = "", simulator = "", xctest = False, timeout = "moderate", tags = [], visibility = None, target_compatible_with = []):
+def _linux_compile(enabled):
+    return select({"//bazel/platforms:linux_macos_tests": True, "//conditions:default": False}) if enabled else False
+
+def macos_test(name, test, xcode = "", simulator = "", xctest = False, timeout = "moderate", tags = [], visibility = None, target_compatible_with = [], linux_binary = None):
     _macos_test(
         name = name,
-        test = test,
+        test = select({
+            "//bazel/platforms:linux_macos_tests": linux_binary,
+            "//conditions:default": test,
+        }) if linux_binary else test,
+        linux_compile = _linux_compile(linux_binary),
         xcode = xcode,
         simulator = simulator,
         remote = select({"//bazel/platforms:mixed_rbe": True, "//conditions:default": False}),

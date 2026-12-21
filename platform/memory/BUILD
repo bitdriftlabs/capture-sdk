@@ -3,6 +3,7 @@ load("//bazel:config.bzl", "APPLE_TARGET_COMPATIBILITY")
 
 bitdrift_rust_library(
     name = "bd_memory_dump",
+    linux_macos_test = True,
     run_on_macos = True,
     tags = [
         "macos_only",

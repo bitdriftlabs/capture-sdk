@@ -140,6 +140,9 @@ build:apple-rbe-common --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|Bu
 
 # Prefer Linux for tools with no OS constraint in the mixed test graph.
 build:mixed-rbe --config=apple-rbe-common
+# Only the Linux-first test graph records Darwin links. Keep the fallback
+# macOS sysroot off Linux actions, including transitive build dependencies.
+build:mixed-rbe --@rules_rust//rust/settings:use_hermetic_macos_sdkroot=false
 # Most of the mixed test graph runs on Linux, so don't inherit the Apple-only limit of 10: it
 # queued Linux and Android actions behind each other and slowed full Test runs. BuildBuddy queues
 # Mac work beyond the shared executor's capacity, so Test can now hold more of that executor while
