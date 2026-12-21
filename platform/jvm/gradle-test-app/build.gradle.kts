@@ -187,6 +187,8 @@ android {
         checkTestSources = true
         disable.add("GradleDependency")
         disable.add("AndroidGradlePluginVersion")
+        // The SDK depends on androidx.core, not core-ktx, which only arrives transitively.
+        disable.add("UseKtx")
     }
 
     signingConfigs {
