@@ -11,6 +11,7 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.Process
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -923,7 +924,8 @@ internal class LoggerImpl(
         context: Context,
         activityManager: ActivityManager,
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && context is Application) {
+        // Android refuses launch records and listeners to isolated processes with a SecurityException.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && context is Application && !Process.isIsolated()) {
             eventsListenerTarget.add(
                 AppLaunchTimesListenerLogger(
                     context,
