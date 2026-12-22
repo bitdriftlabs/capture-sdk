@@ -27,18 +27,29 @@ jobs:
       - name: Setup Javascript
         uses: ./.github/actions/javascript-setup
 
+      - name: Select browser tests
+        id: browser
+        run: |
+          # Nx affected does not select the browser for these runtime and pin changes.
+          changed=$(git diff --name-only --no-renames "$NX_BASE" "$NX_HEAD" -- ../../MODULE.bazel ../../Cargo.toml .nvmrc)
+          if [[ -n "$changed" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            projects=$(npm exec -- nx show projects --affected --with-target=test --json)
+            run=$(jq -r 'index("@bitdrift/browser") != null' <<< "$projects")
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup browser SDK test dependencies
+        if: steps.browser.outputs.run == 'true'
         uses: ./.github/actions/browser-test-setup
 
-      - name: Test
-        run: |
-          # These schema and fixture pins sit outside the Nx workspace.
-          if git diff --quiet "$NX_BASE" "$NX_HEAD" -- ../../MODULE.bazel ../../Cargo.toml; then
-            npm run test
-          else
-            npm run test -- --exclude=@bitdrift/browser
-            npm run test -w @bitdrift/browser
-          fi
+      - name: Test affected ES projects
+        run: npm run test -- --exclude=@bitdrift/browser
+
+      - name: Test browser SDK
+        if: steps.browser.outputs.run == 'true'
+        run: npm run test -w @bitdrift/browser
 
   lint:
     name: ES lint
