@@ -296,6 +296,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "bd-apple-runtime"
+version = "1.0.0"
+
+[[package]]
 name = "bd-artifact-upload"
 version = "1.0.0"
 source = "git+https://github.com/bitdriftlabs/shared-core.git?rev=6c0a21f022cc05d7a60ad21a51fd5b94b5dd7ae2#6c0a21f022cc05d7a60ad21a51fd5b94b5dd7ae2"
@@ -935,6 +939,7 @@ name = "bd-memory-dump"
 version = "1.0.0"
 dependencies = [
  "anyhow",
+ "bd-apple-runtime",
  "bd-proto",
  "libc",
  "log",
@@ -2882,6 +2887,7 @@ dependencies = [
 name = "profiler"
 version = "1.0.0"
 dependencies = [
+ "bd-apple-runtime",
  "bd-proto",
  "bd-unwind",
  "libc",

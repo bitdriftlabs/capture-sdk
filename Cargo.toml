@@ -1,5 +1,6 @@
 [workspace]
 members = [
+  "platform/apple-runtime",
   "platform/crash",
   "platform/jvm",
   "platform/jvm/core",

@@ -5,12 +5,6 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-#[cfg(test)]
-#[path = "./apple_test.rs"]
-mod tests;
-
-use crate::memory::MemoryReader;
-
 #[link(name = "System")]
 unsafe extern "C" {
   static mach_task_self_: u32;
@@ -34,8 +28,9 @@ unsafe extern "C" {
 /// buffer. This reader does not suspend threads or make a running thread's stack coherent.
 pub struct TaskMemory;
 
-impl MemoryReader for TaskMemory {
-  fn read(&self, address: u64, destination: &mut [u8]) -> bool {
+impl TaskMemory {
+  /// Copies the entire range into caller-owned storage. An empty read always succeeds.
+  pub fn read(&self, address: u64, destination: &mut [u8]) -> bool {
     if destination.is_empty() {
       return true;
     }
@@ -61,3 +56,7 @@ impl MemoryReader for TaskMemory {
     result == 0 && copied == destination.len()
   }
 }
+
+#[cfg(test)]
+#[path = "./task_memory_test.rs"]
+mod tests;

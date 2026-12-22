@@ -104,3 +104,6 @@ pub(crate) struct Observation<'a> {
   pub stack_truncated: bool,
   pub timestamp_ns: u64,
 }
+
+#[cfg(all(test, target_vendor = "apple", target_arch = "aarch64"))]
+mod test_support;

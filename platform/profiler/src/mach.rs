@@ -5,8 +5,10 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 use crate::CaptureError;
+use bd_apple_runtime::TaskMemory;
+use bd_apple_runtime::aarch64::thread_state;
 use bd_unwind::aarch64::Registers;
-use bd_unwind::memory::AddressRange;
+use bd_unwind::memory::{AddressRange, MemoryReader};
 use std::mem::size_of;
 use std::slice;
 
@@ -14,10 +16,17 @@ use std::slice;
 #[path = "./mach_test.rs"]
 mod tests;
 
+/// Adapts the current Mach task to the unwinder's portable memory interface.
+pub(super) struct TaskMemoryReader;
+
+impl MemoryReader for TaskMemoryReader {
+  fn read(&self, address: u64, destination: &mut [u8]) -> bool {
+    TaskMemory.read(address, destination)
+  }
+}
+
 // Mach flavor IDs and word counts mirror Apple's thread_info.h, arm/thread_status.h and
 // vm_region.h. A flavor selects the response layout; its count is measured in 32-bit words.
-const ARM_THREAD_STATE64: i32 = 6;
-const ARM_THREAD_STATE64_COUNT: u32 = 68;
 #[cfg(test)]
 const THREAD_BASIC_INFO: u32 = 3;
 #[cfg(test)]
@@ -40,7 +49,6 @@ unsafe extern "C" {
   fn vm_deallocate(task: u32, address: usize, size: usize) -> i32;
   fn thread_suspend(thread: u32) -> i32;
   pub(super) fn thread_resume(thread: u32) -> i32;
-  fn thread_get_state(thread: u32, flavor: i32, state: *mut u32, count: *mut u32) -> i32;
   fn thread_info(thread: u32, flavor: u32, info: *mut i32, count: *mut u32) -> i32;
   fn vm_region_64(
     task: u32,
@@ -166,36 +174,8 @@ impl Drop for Suspended {
   }
 }
 
-// ARM_THREAD_STATE64 consists of 29 integer registers, FP, LR, SP, PC, CPSR and flags.
-// This mirrors the plain-arm64 accessors in Apple's mach/arm/_structs.h; arm64e compilation is
-// not supported here. The unwinder strips PAC from instruction addresses using XPACLRI.
-#[repr(C)]
-#[derive(Default)]
-struct ThreadState {
-  x: [u64; 29],
-  fp: u64,
-  lr: u64,
-  sp: u64,
-  pc: u64,
-  cpsr: u32,
-  flags: u32,
-}
-
 pub(super) fn registers(port: u32) -> Option<Registers> {
-  let mut state = ThreadState::default();
-  let mut count = ARM_THREAD_STATE64_COUNT;
-  // SAFETY: state provides 68 writable u32 words, with C layout and sufficient alignment.
-  let status = unsafe {
-    thread_get_state(
-      port,
-      ARM_THREAD_STATE64,
-      (&raw mut state).cast(),
-      &raw mut count,
-    )
-  };
-  if status != 0 || count != ARM_THREAD_STATE64_COUNT {
-    return None;
-  }
+  let state = thread_state(port)?;
   Some(Registers {
     x: state.x,
     fp: state.fp,
@@ -277,3 +257,7 @@ pub(super) fn metadata(port: u32) -> (u64, String) {
   };
   (native_id, name)
 }
+
+#[cfg(test)]
+#[path = "./task_memory_test.rs"]
+mod task_memory_tests;

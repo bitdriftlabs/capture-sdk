@@ -4,7 +4,11 @@ load("//bazel/platforms:configured_test.bzl", "macos_test")
 bitdrift_rust_library(
     name = "profiler",
     visibility = ["//visibility:public"],
-    deps = ["//platform/unwind:bd_unwind"],
+    deps = ["//platform/unwind:bd_unwind"] + select({
+        "@platforms//os:ios": ["//platform/apple-runtime:bd_apple_runtime"],
+        "@platforms//os:macos": ["//platform/apple-runtime:bd_apple_runtime"],
+        "//conditions:default": [],
+    }),
 )
 
 # Mach capture and suspend/resume tests require an Apple ARM64 executor.

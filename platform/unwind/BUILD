@@ -6,7 +6,7 @@ bitdrift_rust_library(
     visibility = ["//visibility:public"],
 )
 
-# Keep portable Linux coverage and run the same suite with Mach and PAC tests on Apple ARM64.
+# Keep portable Linux coverage and run the same suite with PAC tests on Apple ARM64.
 macos_test(
     name = "bd_unwind_apple_test",
     tags = ["macos_only"],

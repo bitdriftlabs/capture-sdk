@@ -4,9 +4,11 @@
 // Use of this source code is governed by a source available license that can be found in the
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
-use bd_unwind::image::ImageInfo;
 #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
-use bd_unwind::{apple::TaskMemory, image::ImageError};
+use crate::mach::TaskMemoryReader;
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+use bd_unwind::image::ImageError;
+use bd_unwind::image::ImageInfo;
 #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
 use std::ffi::CStr;
 use std::sync::Arc;
@@ -25,7 +27,7 @@ pub struct Image {
 impl Image {
   #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
   pub(crate) fn read(header: *const u8) -> Result<Self, ImageError> {
-    let info = ImageInfo::read(&TaskMemory, header as u64)?;
+    let info = ImageInfo::read(&TaskMemoryReader, header as u64)?;
     let mut details = std::mem::MaybeUninit::<libc::Dl_info>::uninit();
     // SAFETY: Called only inside dyld's add-image callback, which keeps this image mapped.
     // dladdr is public and thread-safe; querying the header avoids symbol-table lookup.

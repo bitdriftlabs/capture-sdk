@@ -19,3 +19,6 @@ name       = "bd_memory_dump"
 
 [features]
 cargo-clippy = []
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+bd-apple-runtime = { path = "../apple-runtime" }
