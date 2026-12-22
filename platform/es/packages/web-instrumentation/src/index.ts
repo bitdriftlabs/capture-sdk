@@ -38,7 +38,8 @@ export { getCurrentPageSpanId } from './page-view.js';
 const installers = {
   capturePageViews: initPageViewTracking,
   captureNetworkRequests: initNetworkInterceptor,
-  captureNavigationEvents: initNavigationTracking,
+  captureNavigationEvents: (config: InstrumentationConfig) =>
+    initNavigationTracking(config.capturePageViews === true),
   captureWebVitals: initWebVitals,
   captureLongTasks: initLongTaskMonitoring,
   captureConsoleLogs: initConsoleCapture,
@@ -48,7 +49,10 @@ const installers = {
     safeCall(initPromiseRejectionMonitoring);
     safeCall(initErrorMonitoring);
   },
-} satisfies Record<keyof InstrumentationConfig, () => void>;
+} satisfies Record<
+  keyof InstrumentationConfig,
+  (config: InstrumentationConfig) => void
+>;
 
 export const allCollectors = Object.fromEntries(
   Object.keys(installers).map((name) => [name, true]),
@@ -71,7 +75,7 @@ export function startInstrumentation(
     installers,
   ) as (keyof InstrumentationConfig)[]) {
     if (!config[name]) continue;
-    safeCall(installers[name]);
+    safeCall(() => installers[name](config));
     safeCall(() => options.onInstall?.(name));
   }
 

@@ -71,6 +71,7 @@ export function startBrowserInstrumentation(
   let stagedBytes = 0;
   let stagedPage: StagedEvent | undefined;
   let target: InstrumentationTarget | undefined;
+  let draining: Promise<void> | undefined;
   let attaching = false;
   let stopped = false;
 
@@ -129,6 +130,37 @@ export function startBrowserInstrumentation(
       .catch(() => undefined);
   }
 
+  function drain(sdk: InstrumentationTarget): Promise<void> {
+    draining ??= Promise.resolve()
+      .then(async () => {
+        let forwardedPage: StagedEvent | undefined;
+        while (target === sdk && staging.length) {
+          // If the bounded queue evicted the current page start, send it first
+          // so subsequent events can still be linked to that page.
+          const page = stagedPage;
+          const pinned =
+            page && page !== forwardedPage && !staging.includes(page);
+          const entry = pinned ? page : staging.shift()!;
+          if (!pinned) stagedBytes -= entry.bytes;
+          if (entry === page) forwardedPage = entry;
+
+          const submit = () =>
+            withoutCollecting(() => {
+              if (target === sdk) return forward(entry.event, sdk);
+            });
+          if (sdk.withLogCapacity) await sdk.withLogCapacity(submit);
+          else await submit();
+        }
+        stagedPage = undefined;
+      })
+      .finally(() => {
+        draining = undefined;
+        if (!stopped && target === sdk && staging.length)
+          void drain(sdk).catch(stop);
+      });
+    return draining;
+  }
+
   const collectors = startInstrumentation(
     { ...allCollectors, ...options.collectors },
     (event) => {
@@ -137,11 +169,6 @@ export function startBrowserInstrumentation(
         options.ignoreRequest?.(event.url)
       )
         return;
-      if (target && !attaching) {
-        void forward(event, target);
-        return;
-      }
-
       const json = JSON.stringify(event);
       const bytes = encoder.encode(json).byteLength;
       if (bytes > MAX_STAGED_BYTES) return;
@@ -156,19 +183,24 @@ export function startBrowserInstrumentation(
       ) {
         stagedBytes -= staging.shift()!.bytes;
       }
+      if (target && !draining) void drain(target).catch(stop);
     },
   );
 
-  function stop() {
-    if (stopped) return;
-    stopped = true;
-    attaching = false;
-    collectors.stop();
+  function clear() {
     staging.length = 0;
     stagedBytes = 0;
     stagedPage = undefined;
     spans.clear();
     target = undefined;
+  }
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    collectors.stop();
+    if (target && !attaching) void drain(target).then(clear, clear);
+    else clear();
   }
 
   return {
@@ -182,25 +214,7 @@ export function startBrowserInstrumentation(
         const ready = await sdk;
         if (stopped) return;
         target = ready;
-        let forwardedPage: StagedEvent | undefined;
-        while (!stopped && staging.length) {
-          // If the bounded queue evicted the current page start, send it first
-          // so subsequent events can still be linked to that page.
-          const page = stagedPage;
-          const pinned =
-            page && page !== forwardedPage && !staging.includes(page);
-          const entry = pinned ? page : staging.shift()!;
-          if (!pinned) stagedBytes -= entry.bytes;
-          if (entry === page) forwardedPage = entry;
-
-          const submit = () =>
-            withoutCollecting(() => {
-              if (!stopped) return forward(entry.event, ready);
-            });
-          if (ready.withLogCapacity) await ready.withLogCapacity(submit);
-          else await submit();
-        }
-        stagedPage = undefined;
+        await drain(ready);
       } catch (error) {
         stop();
         throw error;

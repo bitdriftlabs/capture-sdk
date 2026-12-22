@@ -189,6 +189,39 @@ it('strips imports, escaped URLs, image sets, fonts, comments and generated cont
   expect(clean).toContain('color:blue');
 });
 
+it('redacts quoted, bare and escaped attribute operands in raw stylesheet text edits', async () => {
+  document.body.innerHTML = '<style>input{color:blue}</style><input>';
+  begin();
+
+  document.querySelector('style')!.firstChild!.textContent = String.raw`
+    input[value=example-secret][data-token^=\65 scaped][title="quoted-example" i][disabled]{color:red}
+  `;
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  replay.flush();
+
+  const updates = decode().filter(
+    (event) =>
+      event.type === EventType.IncrementalSnapshot &&
+      event.data.source === IncrementalSource.Mutation,
+  );
+  expect(updates).toContainEqual(
+    expect.objectContaining({
+      data: expect.objectContaining({
+        texts: [
+          expect.objectContaining({
+            value: expect.stringContaining(
+              'input[value=""][data-token^=""][title="" i][disabled]{color:red}',
+            ),
+          }),
+        ],
+      }),
+    }),
+  );
+  expect(JSON.stringify(updates)).not.toMatch(
+    /example-secret|scaped|quoted-example/,
+  );
+});
+
 it('compresses a styled snapshot that would exceed the SDK staging budget', () => {
   document.body.innerHTML =
     '<style>' +

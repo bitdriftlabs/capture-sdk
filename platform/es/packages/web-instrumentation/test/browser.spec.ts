@@ -83,6 +83,7 @@ it('records full startup events with timestamps and page links once the SDK is r
     instrumentation.stop();
     expect(window.fetch).toBe(mockFetch);
     expect(console.warn).toBe(originalConsole);
+    await Promise.resolve();
     expect(sdk.end).toHaveBeenCalledTimes(1);
     window.dispatchEvent(new ErrorEvent('error', { message: 'after stop' }));
     expect(
@@ -93,6 +94,90 @@ it('records full startup events with timestamps and page links once the SDK is r
   } finally {
     instrumentation?.stop();
     window.fetch = originalFetch;
+  }
+});
+
+it('drains a live burst in capture order when the SDK has no log capacity', async () => {
+  let release!: () => void;
+  const capacity = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const sdk = {
+    ...target(),
+    async withLogCapacity<T>(submit: () => T): Promise<T> {
+      await capacity;
+      return submit();
+    },
+  };
+  instrumentation = startBrowserInstrumentation({
+    collectors: {
+      capturePageViews: false,
+      captureErrors: true,
+    },
+  });
+  await instrumentation.attach(sdk);
+
+  let submitted = 0;
+  const delivered = new Promise<void>((resolve) => {
+    sdk.log.mockImplementation(() => {
+      if (++submitted === 3) resolve();
+      return Promise.resolve();
+    });
+  });
+  const now = jest.spyOn(Date, 'now');
+  for (const index of [1, 2, 3]) {
+    now.mockReturnValue(2000 + index);
+    window.dispatchEvent(new ErrorEvent('error', { message: `live-${index}` }));
+  }
+  await Promise.resolve();
+  expect(sdk.log).not.toHaveBeenCalled();
+  release();
+  await delivered;
+  expect(
+    sdk.log.mock.calls.map(([, name, fields, options]) => [
+      name,
+      fields.message,
+      options.timestampMs,
+    ]),
+  ).toEqual([
+    ['web_error', 'live-1', 2001],
+    ['web_error', 'live-2', 2002],
+    ['web_error', 'live-3', 2003],
+  ]);
+});
+
+it('records navigation without starting page spans when page views are disabled', async () => {
+  const sdk = target();
+  const originalReplace = history.replaceState;
+  const originalUrl = location.href;
+  instrumentation = startBrowserInstrumentation({
+    collectors: { capturePageViews: false },
+  });
+  await instrumentation.attach(sdk);
+  try {
+    const delivered = new Promise<void>((resolve) => {
+      sdk.log.mockImplementation(() => {
+        if (sdk.log.mock.calls.length === 3) resolve();
+        return Promise.resolve();
+      });
+    });
+    history.pushState({}, '', '/pushed');
+    history.replaceState({}, '', '/replaced');
+    originalReplace.call(history, {}, '', '/back');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await delivered;
+
+    expect(sdk.startSpan).not.toHaveBeenCalled();
+    expect(
+      sdk.log.mock.calls.map(([, name, fields]) => [name, fields.method]),
+    ).toEqual([
+      ['web_navigation', 'pushState'],
+      ['web_navigation', 'replaceState'],
+      ['web_navigation', 'popstate'],
+    ]);
+  } finally {
+    instrumentation?.stop();
+    originalReplace.call(history, {}, '', originalUrl);
   }
 });
 
@@ -148,7 +233,8 @@ it('drops late request timing after restart and keeps resources from the first a
       observeResources([
         resource('https://example.test/preexisting.png', 50, 'img'),
       ]);
-      await Promise.resolve();
+      // Resource Timing defers to correlate DOM errors before forwarding.
+      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(urls(first)).toEqual(['https://example.test/preexisting.png']);
 
       now.mockReturnValue(150);
@@ -165,7 +251,7 @@ it('drops late request timing after restart and keeps resources from the first a
         resource('https://example.test/old-xhr', 170, 'xmlhttprequest'),
         resource('https://example.test/current.png', 350, 'img'),
       ]);
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(urls(second)).toEqual(['https://example.test/current.png']);
     });
   } finally {

@@ -18,10 +18,19 @@ import { startPageView } from './page-view.js';
 /**
  * Initialize SPA navigation tracking via History API
  */
-export const initNavigationTracking = (): void => {
+export const initNavigationTracking = (capturePageViews = true): void => {
   safeCall(() => {
     let currentUrl = window.location.href;
     const isActive = isAttachmentActive();
+
+    function navigate(method: 'pushState' | 'replaceState' | 'popstate') {
+      const toUrl = window.location.href;
+      if (currentUrl === toUrl) return;
+      const fromUrl = currentUrl;
+      currentUrl = toUrl;
+      logNavigation(fromUrl, toUrl, method);
+      if (capturePageViews) startPageView(toUrl, 'navigation');
+    }
 
     // Intercept pushState
     const originalPushState = history.pushState;
@@ -36,17 +45,7 @@ export const initNavigationTracking = (): void => {
       ): void {
         originalPushState.call(this, data, unused, url);
         if (!isActive()) return;
-        safeCall(() => {
-          const fromUrl = currentUrl;
-          const toUrl = window.location.href;
-
-          if (fromUrl !== toUrl) {
-            currentUrl = toUrl;
-            logNavigation(fromUrl, toUrl, 'pushState');
-            // Start new page view span for SPA navigation
-            startPageView(toUrl, 'navigation');
-          }
-        });
+        safeCall(() => navigate('pushState'));
       },
     );
 
@@ -63,17 +62,7 @@ export const initNavigationTracking = (): void => {
       ): void {
         originalReplaceState.call(this, data, unused, url);
         if (!isActive()) return;
-        safeCall(() => {
-          const fromUrl = currentUrl;
-          const toUrl = window.location.href;
-
-          if (fromUrl !== toUrl) {
-            currentUrl = toUrl;
-            logNavigation(fromUrl, toUrl, 'replaceState');
-            // Start new page view span for SPA navigation
-            startPageView(toUrl, 'navigation');
-          }
-        });
+        safeCall(() => navigate('replaceState'));
       },
     );
 
@@ -81,17 +70,7 @@ export const initNavigationTracking = (): void => {
     listen(
       window,
       'popstate',
-      makeSafe(() => {
-        const fromUrl = currentUrl;
-        const toUrl = window.location.href;
-
-        if (fromUrl !== toUrl) {
-          currentUrl = toUrl;
-          logNavigation(fromUrl, toUrl, 'popstate');
-          // Start new page view span for back/forward navigation
-          startPageView(toUrl, 'navigation');
-        }
-      }),
+      makeSafe(() => navigate('popstate')),
     );
   });
 };

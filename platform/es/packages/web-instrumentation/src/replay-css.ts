@@ -12,6 +12,8 @@ import { tokenizer, TokenType as T } from '@csstools/css-tokenizer';
 export function sanitizeCss(css: string): string {
   const input = tokenizer({ css });
   let output = '';
+  let squareDepth = 0;
+  let attributeOperand = false;
   while (!input.endOfFile()) {
     const token = input.nextToken();
     const raw = token[1];
@@ -25,6 +27,25 @@ export function sanitizeCss(css: string): string {
       case T.String:
         // Includes generated content and arbitrary strings in custom properties.
         output += '""';
+        attributeOperand = false;
+        break;
+      case T.OpenSquare:
+        squareDepth++;
+        output += raw;
+        break;
+      case T.CloseSquare:
+        squareDepth = Math.max(0, squareDepth - 1);
+        attributeOperand = false;
+        output += raw;
+        break;
+      case T.Delim:
+        if (squareDepth && raw === '=') attributeOperand = true;
+        output += raw;
+        break;
+      case T.Ident:
+        // CSS attribute values can also be bare identifiers, including escapes.
+        output += attributeOperand ? '""' : raw;
+        attributeOperand = false;
         break;
       case T.URL:
         output += 'none';
