@@ -50,7 +50,7 @@ internal class DropBoxTombstoneProvider(
         parse: (InputStream) -> Tombstone,
     ): Tombstone? =
         generateSequence(getNextEntry(tag, exit.timestamp - MATCH_WINDOW_MS)) { getNextEntry(tag, it.timeMillis) }
-            .takeWhile { it.timeMillis <= exit.timestamp + MATCH_WINDOW_MS }
+            .takeWhile { entry -> (entry.timeMillis <= exit.timestamp + MATCH_WINDOW_MS).also { if (!it) entry.close() } }
             .mapNotNull { entry -> entry.use { it.parseOrNull(parse) } }
             .firstOrNull { it.pid == exit.pid && it.uid == exit.realUid }
 

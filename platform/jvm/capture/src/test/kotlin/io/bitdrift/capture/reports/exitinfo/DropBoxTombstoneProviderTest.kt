@@ -12,6 +12,7 @@ import android.os.DropBoxManager
 import com.nhaarman.mockitokotlin2.any
 import com.nhaarman.mockitokotlin2.doReturn
 import com.nhaarman.mockitokotlin2.mock
+import com.nhaarman.mockitokotlin2.verify
 import com.nhaarman.mockitokotlin2.whenever
 import io.bitdrift.capture.TombstoneProtos.Tombstone
 import io.bitdrift.capture.TombstoneProtos.TombstoneWithHeaders
@@ -87,6 +88,20 @@ class DropBoxTombstoneProviderTest {
         addEntry(PLAIN, EXIT_MS + 120_000, tombstone().toByteArray())
 
         assertThat(provider.find(exit)).isNull()
+    }
+
+    @Test
+    fun find_withEntryAfterWindow_shouldCloseEntry() {
+        val lateEntry: DropBoxManager.Entry =
+            mock {
+                on { tag } doReturn PLAIN
+                on { timeMillis } doReturn EXIT_MS + 120_000
+            }
+        entries.add(lateEntry)
+
+        assertThat(provider.find(exit)).isNull()
+
+        verify(lateEntry).close()
     }
 
     @Test
