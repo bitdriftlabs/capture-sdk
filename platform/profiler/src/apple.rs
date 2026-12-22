@@ -26,6 +26,7 @@ use crate::{
   ProfileSample,
   ThreadStatus,
 };
+use bd_apple_runtime::TaskMemory;
 use bd_unwind::aarch64::{
   Frame,
   FrameKind,
@@ -33,8 +34,7 @@ use bd_unwind::aarch64::{
   strip_instruction_pointer,
   walk_frame_pointers,
 };
-use bd_unwind::apple::TaskMemory;
-use bd_unwind::memory::{MemoryReader, StackMemory};
+use bd_unwind::memory::StackMemory;
 use std::mem::size_of;
 use std::time::{Duration, Instant};
 

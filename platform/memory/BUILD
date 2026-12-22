@@ -14,4 +14,5 @@ bitdrift_rust_library(
     ],
     target_compatible_with = APPLE_TARGET_COMPATIBILITY,
     visibility = ["//visibility:public"],
+    deps = ["//platform/apple-runtime:bd_apple_runtime"],
 )

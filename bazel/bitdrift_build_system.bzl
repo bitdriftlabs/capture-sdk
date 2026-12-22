@@ -73,15 +73,15 @@ def bitdrift_rust_shared_library(name, srcs = None, deps = [], proc_macro_deps =
         ],
     )
 
-def bitdrift_rust_test(name, deps = [], proc_macro_deps = [], tags = [], **args):
+def bitdrift_rust_test(name, deps = [], proc_macro_deps = [], tags = [], include_cargo_deps = True, **args):
     rust_test(
         name = name,
         clippy_in_compile = _CLIPPY_IN_COMPILE,
         rustc_flags = _rustc_flags(),
         edition = "2024",
-        deps = all_crate_deps(normal = True, normal_dev = True, cargo_only = True) + deps,
+        deps = (all_crate_deps(normal = True, normal_dev = True, cargo_only = True) if include_cargo_deps else []) + deps,
         proc_macro_deps = proc_macro_deps,
-        aliases = _crate_aliases(),
+        aliases = _crate_aliases() if include_cargo_deps else {},
         tags = _clippy_tags(tags),
         **args
     )
