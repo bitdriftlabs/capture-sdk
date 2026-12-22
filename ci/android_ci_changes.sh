@@ -71,6 +71,7 @@ elif [[ "$(python3 ci/ci_changes.py run-android-ci "$base" "$head" || echo true)
       # Keep the Gradle packaging and JNI load path covered. SDK implementation
       # changes in Rust are exercised by Bazel and the Hello World APK instead.
       platform/jvm/gradle-test-app/* | platform/jvm/capture-apollo/* | \
+        ci/run_gradle_instrumentation.sh | \
         platform/jvm/capture/*.pro | platform/jvm/common/*.pro | platform/jvm/replay/*.pro | \
         platform/jvm/AndroidManifest.xml | platform/jvm/Cargo.toml | platform/jvm/jni_symbols.lds | \
         platform/jvm/core/BUILD.bazel | platform/jvm/core/Cargo.toml | \

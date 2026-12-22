@@ -253,8 +253,16 @@ val bazelWorkspaceLock =
         maxParallelUsages.set(1)
     }
 
+val prebuiltDebugGradleTestAppNativeLib =
+    providers
+        .gradleProperty("prebuiltDebugGradleTestAppNativeLib")
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+        ?.let { path -> File(path).let { if (it.isAbsolute) it else rootProject.file(path) } }
+
 listOf("debug", "release", "profileable").forEach { buildType ->
     val variantName = buildType.replaceFirstChar(Char::uppercase)
+    val taskName = "buildBazel${variantName}Native"
     val packaged = buildType == "release"
     val sourceDir = "bazel-bin/$bazelNativePackage" + if (packaged) "/$nativeAbi" else ""
     val sourceFile = bazelWorkspace.resolve("$sourceDir/libgradletestapp_native.so")
@@ -263,35 +271,47 @@ listOf("debug", "release", "profileable").forEach { buildType ->
             .file("generated/jniLibs/$buildType/$nativeAbi/libgradletestapp_native.so")
             .get()
             .asFile
-    val buildNative =
-        tasks.register<Exec>("buildBazel${variantName}Native") {
-            usesService(bazelWorkspaceLock)
-            workingDir = bazelWorkspace
-            commandLine(
-                "./bazelw",
-                "build",
-                // Linux CI builds remotely; download the outputs copied from bazel-bin below.
-                "--remote_download_toplevel",
-                if (packaged) {
-                    "//$bazelNativePackage:gradletestapp_native.debug_info"
-                } else {
-                    "//$bazelNativePackage:libgradletestapp_native.so"
-                },
-            )
-            if (buildType != "debug") {
-                args("--config=release-android")
-            }
-            if (packaged) {
-                // The default output is stripped; objcopy produces the matching full-symbol DIF.
-                args("--android_platforms=@rules_android//:$nativeAbi", "--output_groups=+objcopy")
-            } else {
-                args("--platforms=@rules_android//:$nativeAbi")
-                if (buildType == "debug") {
-                    args("--config=android")
+    val prebuiltLib = if (buildType == "debug") prebuiltDebugGradleTestAppNativeLib else null
+    val buildNative: TaskProvider<out Task> =
+        if (prebuiltLib != null) {
+            tasks.register(taskName) {
+                description = "Stage the prebuilt $buildType gradle-test-app native library"
+                inputs.file(prebuiltLib)
+                outputs.file(destinationFile)
+                doLast {
+                    copyBazelNativeLibrary(prebuiltLib, destinationFile)
                 }
             }
-            doLast {
-                copyBazelNativeLibrary(sourceFile, destinationFile)
+        } else {
+            tasks.register<Exec>(taskName) {
+                usesService(bazelWorkspaceLock)
+                workingDir = bazelWorkspace
+                commandLine(
+                    "./bazelw",
+                    "build",
+                    // Linux CI builds remotely; download the outputs copied from bazel-bin below.
+                    "--remote_download_toplevel",
+                    if (packaged) {
+                        "//$bazelNativePackage:gradletestapp_native.debug_info"
+                    } else {
+                        "//$bazelNativePackage:libgradletestapp_native.so"
+                    },
+                )
+                if (buildType != "debug") {
+                    args("--config=release-android")
+                }
+                if (packaged) {
+                    // The default output is stripped; objcopy produces the matching full-symbol DIF.
+                    args("--android_platforms=@rules_android//:$nativeAbi", "--output_groups=+objcopy")
+                } else {
+                    args("--platforms=@rules_android//:$nativeAbi")
+                    if (buildType == "debug") {
+                        args("--config=android")
+                    }
+                }
+                doLast {
+                    copyBazelNativeLibrary(sourceFile, destinationFile)
+                }
             }
         }
     android.sourceSets

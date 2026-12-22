@@ -42,6 +42,12 @@ for name in "$@"; do
   case "$name" in
     *.zip | *.ipa | *.apk) unzip -tq "$staging_dir/$name" ;;
     *.tar.gz) tar -tzf "$staging_dir/$name" > /dev/null ;;
+    *.so)
+      [[ -s "$staging_dir/$name" && "$(od -An -tx1 -N4 "$staging_dir/$name" | tr -d ' \n')" == "7f454c46" ]] || {
+        echo "Expected a valid ELF shared library for $name." >&2
+        exit 1
+      }
+      ;;
     *.txt) grep -Eq '^[1-9][0-9]*$' "$staging_dir/$name" ;;
   esac
 done
