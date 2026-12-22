@@ -15,3 +15,7 @@ protobuf.workspace    = true
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 bd-apple-runtime = { path = "../apple-runtime" }
+
+[[test]]
+name = "task_memory_test"
+path = "src/task_memory_test.rs"

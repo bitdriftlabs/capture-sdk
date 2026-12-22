@@ -5,25 +5,15 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 use crate::CaptureError;
-use bd_apple_runtime::TaskMemory;
 use bd_apple_runtime::aarch64::thread_state;
 use bd_unwind::aarch64::Registers;
-use bd_unwind::memory::{AddressRange, MemoryReader};
+use bd_unwind::memory::AddressRange;
 use std::mem::size_of;
 use std::slice;
 
 #[cfg(test)]
 #[path = "./mach_test.rs"]
 mod tests;
-
-/// Adapts the current Mach task to the unwinder's portable memory interface.
-pub(super) struct TaskMemoryReader;
-
-impl MemoryReader for TaskMemoryReader {
-  fn read(&self, address: u64, destination: &mut [u8]) -> bool {
-    TaskMemory.read(address, destination)
-  }
-}
 
 // Mach flavor IDs and word counts mirror Apple's thread_info.h, arm/thread_status.h and
 // vm_region.h. A flavor selects the response layout; its count is measured in 32-bit words.
@@ -257,7 +247,3 @@ pub(super) fn metadata(port: u32) -> (u64, String) {
   };
   (native_id, name)
 }
-
-#[cfg(test)]
-#[path = "./task_memory_test.rs"]
-mod task_memory_tests;

@@ -18,6 +18,8 @@ mod image_cache;
 mod mach;
 mod output;
 mod profile;
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+mod task_memory;
 #[cfg(test)]
 #[path = "./lib_test.rs"]
 mod tests;
@@ -104,6 +106,3 @@ pub(crate) struct Observation<'a> {
   pub stack_truncated: bool,
   pub timestamp_ns: u64,
 }
-
-#[cfg(all(test, target_vendor = "apple", target_arch = "aarch64"))]
-mod test_support;

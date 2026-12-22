@@ -5,7 +5,12 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-use super::TaskMemoryReader;
+#![cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+
+mod task_memory;
+mod test_support;
+
+use crate::task_memory::TaskMemoryReader;
 use crate::test_support::count_allocations;
 use bd_unwind::aarch64::{Frame, FrameKind, Registers, StopReason, Trace, walk_frame_pointers};
 use bd_unwind::image::ImageInfo;
