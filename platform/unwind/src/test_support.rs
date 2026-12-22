@@ -5,6 +5,8 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
+// Keep this test allocator in sync with platform/profiler/src/test_support.rs.
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
