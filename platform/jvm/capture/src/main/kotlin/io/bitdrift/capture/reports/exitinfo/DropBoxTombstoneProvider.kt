@@ -52,7 +52,8 @@ internal class DropBoxTombstoneProvider(
         generateSequence(getNextEntry(tag, exit.timestamp - MATCH_WINDOW_MS)) { getNextEntry(tag, it.timeMillis) }
             .takeWhile { entry -> (entry.timeMillis <= exit.timestamp + MATCH_WINDOW_MS).also { if (!it) entry.close() } }
             .mapNotNull { entry -> entry.use { it.parseOrNull(parse) } }
-            .firstOrNull { it.pid == exit.pid && it.uid == exit.realUid }
+            // A process can also leave tombstones it survives, such as recoverable GWP-ASan reports. The fatal one is the last.
+            .lastOrNull { it.pid == exit.pid && it.uid == exit.realUid }
 
     private fun DropBoxManager.Entry.parseOrNull(parse: (InputStream) -> Tombstone): Tombstone? =
         try {

@@ -75,6 +75,15 @@ class DropBoxTombstoneProviderTest {
     }
 
     @Test
+    fun find_withEarlierNonFatalTombstone_shouldReturnLatest() {
+        val nonFatal = tombstone().toBuilder().setAbortMessage("non-fatal").build()
+        addEntry(PLAIN, EXIT_MS - 30_000, nonFatal.toByteArray())
+        addEntry(PLAIN, EXIT_MS + 60, tombstone().toByteArray())
+
+        assertThat(provider.find(exit)).isEqualTo(tombstone())
+    }
+
+    @Test
     fun find_withOnlyOtherProcesses_shouldReturnNull() {
         addEntry(PLAIN, EXIT_MS + 1, tombstone(pid = PID + 1).toByteArray())
         addEntry(WRAPPED, EXIT_MS + 2, wrapped(tombstone(uid = UID + 1)))
