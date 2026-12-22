@@ -45,7 +45,6 @@ import io.bitdrift.capture.common.WindowManager
 import io.bitdrift.capture.error.ErrorReporterService
 import io.bitdrift.capture.error.IErrorReporter
 import io.bitdrift.capture.events.AppUpdateListenerLogger
-import io.bitdrift.capture.events.RuntimeLoadedSignal
 import io.bitdrift.capture.events.SessionReplayTarget
 import io.bitdrift.capture.events.common.PowerMonitor
 import io.bitdrift.capture.events.device.DeviceStateListenerLogger
@@ -206,7 +205,6 @@ internal class LoggerImpl(
 
     private val resourceUtilizationTarget: ResourceUtilizationTarget
     private val eventsListenerTarget = EventsListenerTarget()
-    private val runtimeLoadedSignal = RuntimeLoadedSignal().also(eventsListenerTarget::add)
 
     private val sessionReplayTarget: ISessionReplayTarget
     private val captureUncaughtExceptionHandler: ICaptureUncaughtExceptionHandler = CaptureUncaughtExceptionHandler()
@@ -239,11 +237,7 @@ internal class LoggerImpl(
                     }
                 },
                 tombstoneFallback = { exit ->
-                    // The cached flags load on another thread. Until then a disabled flag would read as enabled.
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                        runtimeLoadedSignal.await() &&
-                        isRuntimeFeatureEnabled(RuntimeFeature.DROPBOX_TOMBSTONES)
-                    ) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         context.getSystemService(DropBoxManager::class.java)?.let { DropBoxTombstoneProvider(it).find(exit) }
                     } else {
                         null

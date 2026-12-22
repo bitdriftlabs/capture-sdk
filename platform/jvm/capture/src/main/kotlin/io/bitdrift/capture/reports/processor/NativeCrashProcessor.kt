@@ -84,7 +84,11 @@ internal object NativeCrashProcessor {
                         val binaryImageIndex =
                             tombstone.memoryMappingsList.binarySearchBy(imageLoadOffset) { it.beginAddress }
                         val binaryImage =
-                            tombstone.memoryMappingsList.getOrNull(binaryImageIndex)
+                            if (tombstone.memoryMappingsCount > 0) {
+                                tombstone.memoryMappingsList.getOrNull(binaryImageIndex)
+                            } else {
+                                frame.toMemoryMapping(imageLoadOffset)
+                            }
 
                         val imageId =
                             if (binaryImage != null) {
@@ -248,6 +252,22 @@ internal object NativeCrashProcessor {
             ErrorRelation.CausedBy,
         )
     }
+
+    /**
+     * Some Android 16 builds strip the memory mappings from the tombstones they store in DropBox. The frames still
+     * carry the build ID that symbolication needs.
+     */
+    private fun TombstoneProtos.BacktraceFrame.toMemoryMapping(beginAddress: Long): TombstoneProtos.MemoryMapping? =
+        if (buildId.isBlank()) {
+            null
+        } else {
+            TombstoneProtos.MemoryMapping
+                .newBuilder()
+                .setBeginAddress(beginAddress)
+                .setMappingName(fileName)
+                .setBuildId(buildId)
+                .build()
+        }
 
     private fun buildStackTraceVector(
         builder: FlatBufferBuilder,

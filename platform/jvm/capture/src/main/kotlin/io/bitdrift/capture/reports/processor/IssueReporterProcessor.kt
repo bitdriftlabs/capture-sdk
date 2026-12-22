@@ -136,7 +136,7 @@ internal class IssueReporterProcessor(
                         internalLogger.getPreviousRunMemoryPressureLevel().nativeValue,
                         isFileSizeOptimizationEnabled,
                         applicationExit.pid,
-                        resolveAnrSource(applicationExit),
+                        resolveOrNull("resolve ANR source facts") { anrSource(applicationExit) },
                     ),
                 )
             } else if (fatalIssueType == ReportType.NativeCrash) {
@@ -151,7 +151,7 @@ internal class IssueReporterProcessor(
                         appMetrics,
                         deviceMetrics,
                         applicationExit.description,
-                        traceInputStream?.let(Tombstone::parseFrom) ?: resolveTombstoneFallback(applicationExit),
+                        traceInputStream?.let(Tombstone::parseFrom) ?: findTombstone(applicationExit),
                         terminatingSignalNumber = applicationExit.status,
                         isFileSizeOptimizationEnabled,
                     )
@@ -170,19 +170,24 @@ internal class IssueReporterProcessor(
         }
     }
 
-    private fun resolveAnrSource(exit: ApplicationExitInfo): ByteArray? =
-        try {
-            anrSource(exit)
-        } catch (e: RuntimeException) {
-            internalLogger.handleInternalError("resolve ANR source facts", e)
+    private fun findTombstone(exit: ApplicationExitInfo): Tombstone? =
+        if (runtimeProvider.isRuntimeFeatureEnabled(RuntimeFeature.DROPBOX_TOMBSTONES)) {
+            resolveOrNull("resolve tombstone fallback") { tombstoneFallback(exit) }
+        } else {
             null
         }
 
-    private fun resolveTombstoneFallback(exit: ApplicationExitInfo): Tombstone? =
+    /**
+     * Runs a lookup that only enriches the report, so that its failure does not lose the report.
+     */
+    private fun <T> resolveOrNull(
+        detail: String,
+        lookup: () -> T?,
+    ): T? =
         try {
-            tombstoneFallback(exit)
+            lookup()
         } catch (e: RuntimeException) {
-            internalLogger.handleInternalError("resolve tombstone fallback", e)
+            internalLogger.handleInternalError(detail, e)
             null
         }
 

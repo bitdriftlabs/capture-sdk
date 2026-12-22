@@ -23,8 +23,10 @@ import com.nhaarman.mockitokotlin2.whenever
 import io.bitdrift.capture.ContextHolder
 import io.bitdrift.capture.ContextHolder.Companion.APP_CONTEXT
 import io.bitdrift.capture.IInternalLogger
+import io.bitdrift.capture.IRuntimeProvider
 import io.bitdrift.capture.TombstoneProtos.Tombstone
 import io.bitdrift.capture.attributes.ClientAttributes
+import io.bitdrift.capture.common.RuntimeFeature
 import io.bitdrift.capture.events.performance.IMemoryMetricsProvider
 import io.bitdrift.capture.events.performance.MemoryPressureLevel
 import io.bitdrift.capture.fakes.FakeDateProvider
@@ -72,6 +74,10 @@ class IssueReporterProcessorTest {
     private lateinit var processor: IssueReporterProcessor
     private val anrSource: (ApplicationExitInfo) -> ByteArray? = mock()
     private val tombstoneFallback: (ApplicationExitInfo) -> Tombstone? = mock()
+    private val runtimeProvider: IRuntimeProvider =
+        mock {
+            on { isRuntimeFeatureEnabled(any()) } doReturn true
+        }
 
     @Before
     fun setUp() {
@@ -87,6 +93,7 @@ class IssueReporterProcessorTest {
                 internalLogger,
                 memoryMetricsProvider,
                 FAKE_TEMP_DIRECTORY_PATH,
+                runtimeProvider = runtimeProvider,
                 anrSource = anrSource,
                 tombstoneFallback = tombstoneFallback,
             )
@@ -616,6 +623,18 @@ class IssueReporterProcessorTest {
         )
 
         verify(tombstoneFallback, never()).invoke(any())
+    }
+
+    @Test
+    fun processAppExitReport_whenDropBoxTombstonesDisabled_shouldNotQueryTombstoneFallback() {
+        whenever(runtimeProvider.isRuntimeFeatureEnabled(RuntimeFeature.DROPBOX_TOMBSTONES)).thenReturn(false)
+
+        processor.processAppExitReport(
+            createApplicationExitInfo(status = 11, reason = ApplicationExitInfo.REASON_CRASH_NATIVE),
+        )
+
+        verify(tombstoneFallback, never()).invoke(any())
+        assertThat(capturePersistedNativeReport().errors(0)?.name).isEqualTo("SIGSEGV")
     }
 
     @Test
