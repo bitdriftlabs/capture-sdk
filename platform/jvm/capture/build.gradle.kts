@@ -156,12 +156,36 @@ val bazelWorkspaceLock =
         maxParallelUsages.set(1)
     }
 
+val prebuiltDebugCaptureNativeLib =
+    providers
+        .gradleProperty("prebuiltDebugCaptureNativeLib")
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+        ?.let { path -> File(path).let { if (it.isAbsolute) it else rootProject.file(path) } }
+
 fun registerBazelRustBuild(
     buildType: String,
     release: Boolean,
     stripLevel: BazelRustStripLevel = BazelRustStripLevel.DEFAULT,
-) =
-    tasks.register<Exec>("buildBazel${buildType.replaceFirstChar(Char::uppercase)}Rust") {
+): TaskProvider<out Task> {
+    val taskName = "buildBazel${buildType.replaceFirstChar(Char::uppercase)}Rust"
+    val destinationFile =
+        layout.buildDirectory
+            .file("generated/jniLibs/$buildType/${bazelAndroidTarget.abi}/libcapture.so")
+            .get()
+            .asFile
+    val prebuiltLib = if (buildType == "debug") prebuiltDebugCaptureNativeLib else null
+    if (prebuiltLib != null) {
+        return tasks.register(taskName) {
+            description = "Stage the prebuilt $buildType Android Rust library"
+            inputs.file(prebuiltLib)
+            outputs.file(destinationFile)
+            doLast {
+                copyBazelNativeLibrary(prebuiltLib, destinationFile)
+            }
+        }
+    }
+    return tasks.register<Exec>(taskName) {
         description = "Build and stage the $buildType Android Rust library with Bazel"
         usesService(bazelWorkspaceLock)
         workingDir = bazelWorkspace
@@ -174,11 +198,6 @@ fun registerBazelRustBuild(
                     "bazel-bin/platform/jvm/libcapture.so"
                 },
             )
-        val destinationFile =
-            layout.buildDirectory
-                .file("generated/jniLibs/$buildType/${bazelAndroidTarget.abi}/libcapture.so")
-                .get()
-                .asFile
         commandLine(
             "./bazelw",
             "build",
@@ -205,6 +224,7 @@ fun registerBazelRustBuild(
             copyBazelNativeLibrary(sourceFile, destinationFile)
         }
     }
+}
 
 val buildBazelDebugRust =
     registerBazelRustBuild("debug", release = false, stripLevel = BazelRustStripLevel.DEBUG_INFO)

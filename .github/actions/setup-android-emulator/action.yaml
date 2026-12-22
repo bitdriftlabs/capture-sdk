@@ -85,9 +85,13 @@ runs:
       run: |
         # Bump snapshot-v1 when changing snapshot creation, its defaults, or
         # compatible SDK/emulator versions. The remaining fields describe the
-        # AVD configuration and prevent incompatible snapshots from sharing a
-        # cache entry.
-        cache_key="${{ inputs.cache-key-scope }}-${RUNNER_OS}-${RUNNER_ARCH}-avd-snapshot-v1-api${API_LEVEL}-${TARGET}-${ARCH}-${PROFILE}-ram${RAM_SIZE}-disk${DISK_SIZE}-animations${DISABLE_ANIMATIONS}${EMULATOR_BUILD:+-emulator${EMULATOR_BUILD}}"
+        # AVD configuration and installed emulator version so incompatible
+        # snapshots never share a cache entry.
+        emulator_version="$EMULATOR_BUILD"
+        if [[ -z "$emulator_version" && -f "$ANDROID_HOME/emulator/source.properties" ]]; then
+          emulator_version="$(sed -nE 's/^Pkg\.Revision=([0-9.]+).*$/\1/p' "$ANDROID_HOME/emulator/source.properties" | head -n 1)"
+        fi
+        cache_key="${{ inputs.cache-key-scope }}-${RUNNER_OS}-${RUNNER_ARCH}-avd-snapshot-v1-api${API_LEVEL}-${TARGET}-${ARCH}-${PROFILE}-ram${RAM_SIZE}-disk${DISK_SIZE}-animations${DISABLE_ANIMATIONS}${emulator_version:+-emulator${emulator_version}}"
         cache_key="${cache_key// /-}"
         echo "key=${cache_key}" >> "$GITHUB_OUTPUT"
 
