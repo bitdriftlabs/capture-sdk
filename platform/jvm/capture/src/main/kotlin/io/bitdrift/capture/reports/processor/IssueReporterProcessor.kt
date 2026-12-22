@@ -18,6 +18,7 @@ import io.bitdrift.capture.BuildConstants
 import io.bitdrift.capture.CaptureRuntimeProvider
 import io.bitdrift.capture.IInternalLogger
 import io.bitdrift.capture.IRuntimeProvider
+import io.bitdrift.capture.TombstoneProtos.Tombstone
 import io.bitdrift.capture.attributes.ClientAttributes
 import io.bitdrift.capture.attributes.IClientAttributes
 import io.bitdrift.capture.common.RuntimeFeature
@@ -51,6 +52,7 @@ internal class IssueReporterProcessor(
     private val tempDirectoryPath: String,
     private val runtimeProvider: IRuntimeProvider = CaptureRuntimeProvider,
     private val anrSource: (ApplicationExitInfo) -> ByteArray? = { null },
+    private val tombstoneFallback: (ApplicationExitInfo) -> Tombstone? = { null },
 ) : IIssueReporterProcessor {
     companion object {
         // Initial size for file builder buffer
@@ -149,7 +151,7 @@ internal class IssueReporterProcessor(
                         appMetrics,
                         deviceMetrics,
                         applicationExit.description,
-                        traceInputStream,
+                        traceInputStream?.let(Tombstone::parseFrom) ?: resolveTombstoneFallback(applicationExit),
                         terminatingSignalNumber = applicationExit.status,
                         isFileSizeOptimizationEnabled,
                     )
@@ -173,6 +175,14 @@ internal class IssueReporterProcessor(
             anrSource(exit)
         } catch (e: RuntimeException) {
             internalLogger.handleInternalError("resolve ANR source facts", e)
+            null
+        }
+
+    private fun resolveTombstoneFallback(exit: ApplicationExitInfo): Tombstone? =
+        try {
+            tombstoneFallback(exit)
+        } catch (e: RuntimeException) {
+            internalLogger.handleInternalError("resolve tombstone fallback", e)
             null
         }
 

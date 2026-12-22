@@ -14,6 +14,7 @@ import androidx.annotation.VisibleForTesting
 import io.bitdrift.capture.Capture.LOG_TAG
 import io.bitdrift.capture.IInternalLogger
 import io.bitdrift.capture.LoggerId
+import io.bitdrift.capture.TombstoneProtos.Tombstone
 import io.bitdrift.capture.attributes.IClientAttributes
 import io.bitdrift.capture.common.IBackgroundThreadHandler
 import io.bitdrift.capture.events.performance.IMemoryMetricsProvider
@@ -47,6 +48,7 @@ import kotlin.time.TimeSource
  * @param dateProvider Date source used when building report payload metadata.
  * @param tempDirectoryPath Writable directory used to buffer ANR traces while parsing.
  * @param anrSource Looks up the SDK source facts for the exited process.
+ * @param tombstoneFallback Looks up a native crash tombstone when the exit record has no trace.
  */
 internal class IssueReporter(
     private val internalLogger: IInternalLogger,
@@ -57,6 +59,7 @@ internal class IssueReporter(
     private val memoryMetricsProvider: IMemoryMetricsProvider,
     private val tempDirectoryPath: String,
     private val anrSource: (ApplicationExitInfo) -> ByteArray? = { null },
+    private val tombstoneFallback: (ApplicationExitInfo) -> Tombstone? = { null },
 ) : IIssueReporter,
     IJvmCrashListener {
     // written on the background worker once prior reports are processed, and read from whichever
@@ -107,6 +110,7 @@ internal class IssueReporter(
                     memoryMetricsProvider,
                     tempDirectoryPath,
                     anrSource,
+                    tombstoneFallback,
                 )
             captureUncaughtExceptionHandler.install(this)
             processPriorReports(completedReportsProcessor)
@@ -227,6 +231,7 @@ internal class IssueReporter(
             memoryMetricsProvider: IMemoryMetricsProvider,
             tempDirectoryPath: String,
             anrSource: (ApplicationExitInfo) -> ByteArray?,
+            tombstoneFallback: (ApplicationExitInfo) -> Tombstone?,
         ): IIssueReporterProcessor =
             IssueReporterProcessor(
                 IssueReporterStore(sdkDirectory),
@@ -237,6 +242,7 @@ internal class IssueReporter(
                 memoryMetricsProvider,
                 tempDirectoryPath,
                 anrSource = anrSource,
+                tombstoneFallback = tombstoneFallback,
             )
     }
 }

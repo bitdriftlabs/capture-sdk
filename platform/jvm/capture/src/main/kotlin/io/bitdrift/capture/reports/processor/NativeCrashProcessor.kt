@@ -18,11 +18,9 @@ import io.bitdrift.capture.reports.binformat.v1.issue_reporting.Report
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.ReportType
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.Thread
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.ThreadDetails
-import java.io.InputStream
 
 /**
- * Parses native tombstone logs from ApplicationExitInfo (REASON_CRASH_NATIVE)
- * and converts to a FlatBuffer Report.
+ * Converts the tombstone of a native crash (REASON_CRASH_NATIVE) to a FlatBuffer Report.
  */
 internal object NativeCrashProcessor {
     // For REASON_CRASH_NATIVE, Android stores the terminating signal number in
@@ -50,11 +48,11 @@ internal object NativeCrashProcessor {
         appMetrics: Int,
         deviceMetrics: Int,
         description: String?,
-        traceInputStream: InputStream?,
+        tombstone: Tombstone?,
         terminatingSignalNumber: Int,
         isFileSizeOptimizationEnabled: Boolean,
     ): Int {
-        if (traceInputStream == null) {
+        if (tombstone == null) {
             return createReportWithoutTraces(
                 builder,
                 sdk,
@@ -66,7 +64,6 @@ internal object NativeCrashProcessor {
             )
         }
 
-        val tombstone = Tombstone.parseFrom(traceInputStream)
         val nativeErrors = mutableListOf<Int>()
         val threadOffsets = mutableListOf<Int>()
         val binaryImageOffsets = mutableListOf<Int>()

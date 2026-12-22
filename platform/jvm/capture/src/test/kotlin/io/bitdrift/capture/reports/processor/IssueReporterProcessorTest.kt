@@ -23,6 +23,7 @@ import com.nhaarman.mockitokotlin2.whenever
 import io.bitdrift.capture.ContextHolder
 import io.bitdrift.capture.ContextHolder.Companion.APP_CONTEXT
 import io.bitdrift.capture.IInternalLogger
+import io.bitdrift.capture.TombstoneProtos.Tombstone
 import io.bitdrift.capture.attributes.ClientAttributes
 import io.bitdrift.capture.events.performance.IMemoryMetricsProvider
 import io.bitdrift.capture.events.performance.MemoryPressureLevel
@@ -70,6 +71,7 @@ class IssueReporterProcessorTest {
 
     private lateinit var processor: IssueReporterProcessor
     private val anrSource: (ApplicationExitInfo) -> ByteArray? = mock()
+    private val tombstoneFallback: (ApplicationExitInfo) -> Tombstone? = mock()
 
     @Before
     fun setUp() {
@@ -86,6 +88,7 @@ class IssueReporterProcessorTest {
                 memoryMetricsProvider,
                 FAKE_TEMP_DIRECTORY_PATH,
                 anrSource = anrSource,
+                tombstoneFallback = tombstoneFallback,
             )
     }
 
@@ -591,6 +594,43 @@ class IssueReporterProcessorTest {
     }
 
     @Test
+    fun processAppExitReport_whenNativeCrashWithNullTrace_shouldUseTombstoneFallback() {
+        val exit = createApplicationExitInfo(status = 11, reason = ApplicationExitInfo.REASON_CRASH_NATIVE)
+        val tombstone = buildTraceInputStringFromFile("app_exit_native_crash.bin").use(Tombstone::parseFrom)
+        whenever(tombstoneFallback(exit)).thenReturn(tombstone)
+
+        processor.processAppExitReport(exit)
+
+        val report = capturePersistedNativeReport()
+        assertThat(report.errors(0)?.stackTraceLength).isGreaterThan(0)
+        assertThat(report.threadDetails?.threadsLength).isEqualTo(tombstone.threadsCount)
+    }
+
+    @Test
+    fun processAppExitReport_whenNativeCrashWithTrace_shouldNotQueryTombstoneFallback() {
+        processor.processAppExitReport(
+            createApplicationExitInfo(
+                traceInputStream = buildTraceInputStringFromFile("app_exit_native_crash.bin"),
+                reason = ApplicationExitInfo.REASON_CRASH_NATIVE,
+            ),
+        )
+
+        verify(tombstoneFallback, never()).invoke(any())
+    }
+
+    @Test
+    fun processAppExitReport_whenTombstoneFallbackThrows_shouldCreateSkeletonNativeReport() {
+        val exit = createApplicationExitInfo(status = 11, reason = ApplicationExitInfo.REASON_CRASH_NATIVE)
+        whenever(tombstoneFallback(exit)).thenThrow(IllegalStateException("system server died"))
+
+        processor.processAppExitReport(exit)
+
+        val report = capturePersistedNativeReport()
+        assertThat(report.errors(0)?.name).isEqualTo("SIGSEGV")
+        assertThat(report.errors(0)?.stackTraceLength).isEqualTo(0)
+    }
+
+    @Test
     fun processAppExitReport_whenNativeCrashWithNullTraceAndUnknownSignal_shouldFallBackToDescription() {
         val description = "Segmentation fault"
 
@@ -705,6 +745,15 @@ class IssueReporterProcessorTest {
             debugId = FAKE_DEBUG_ID,
             sdkVersion = RN_BITDRIFT_VERSION,
         )
+    }
+
+    private fun capturePersistedNativeReport(): Report {
+        verify(issueReporterStorage).persistFatalIssue(
+            eq(FAKE_TIME_STAMP),
+            issueReportCaptor.capture(),
+            eq(ReportType.NativeCrash),
+        )
+        return Report.getRootAsReport(ByteBuffer.wrap(issueReportCaptor.firstValue))
     }
 
     private fun buildTraceInputStringFromFile(rawFilePath: String): InputStream =

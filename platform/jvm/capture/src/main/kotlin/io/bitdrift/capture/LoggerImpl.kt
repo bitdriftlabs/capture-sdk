@@ -11,6 +11,7 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.DropBoxManager
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -44,6 +45,7 @@ import io.bitdrift.capture.common.WindowManager
 import io.bitdrift.capture.error.ErrorReporterService
 import io.bitdrift.capture.error.IErrorReporter
 import io.bitdrift.capture.events.AppUpdateListenerLogger
+import io.bitdrift.capture.events.RuntimeLoadedSignal
 import io.bitdrift.capture.events.SessionReplayTarget
 import io.bitdrift.capture.events.common.PowerMonitor
 import io.bitdrift.capture.events.device.DeviceStateListenerLogger
@@ -82,6 +84,7 @@ import io.bitdrift.capture.providers.toFields
 import io.bitdrift.capture.providers.toLegacyJniFields
 import io.bitdrift.capture.reports.IssueCallbackConfiguration
 import io.bitdrift.capture.reports.IssueReporter
+import io.bitdrift.capture.reports.exitinfo.DropBoxTombstoneProvider
 import io.bitdrift.capture.reports.exitinfo.ILatestAppExitInfoProvider
 import io.bitdrift.capture.reports.exitinfo.LatestAppExitInfoProvider
 import io.bitdrift.capture.reports.exitinfo.PreviousRunInfo
@@ -203,6 +206,7 @@ internal class LoggerImpl(
 
     private val resourceUtilizationTarget: ResourceUtilizationTarget
     private val eventsListenerTarget = EventsListenerTarget()
+    private val runtimeLoadedSignal = RuntimeLoadedSignal().also(eventsListenerTarget::add)
 
     private val sessionReplayTarget: ISessionReplayTarget
     private val captureUncaughtExceptionHandler: ICaptureUncaughtExceptionHandler = CaptureUncaughtExceptionHandler()
@@ -230,6 +234,17 @@ internal class LoggerImpl(
                 anrSource = { exit ->
                     if (Build.VERSION.SDK_INT >= API_ANR) {
                         previousRunInfoResolver.anrSourceFor(exit) { CrashProfileSource.capture(context) }
+                    } else {
+                        null
+                    }
+                },
+                tombstoneFallback = { exit ->
+                    // The cached flags load on another thread. Until then a disabled flag would read as enabled.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        runtimeLoadedSignal.await() &&
+                        isRuntimeFeatureEnabled(RuntimeFeature.DROPBOX_TOMBSTONES)
+                    ) {
+                        context.getSystemService(DropBoxManager::class.java)?.let { DropBoxTombstoneProvider(it).find(exit) }
                     } else {
                         null
                     }

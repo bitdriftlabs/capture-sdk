@@ -14,8 +14,6 @@ import io.bitdrift.capture.reports.binformat.v1.issue_reporting.BinaryImage
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.Report
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 
 class NativeCrashProcessorTest {
     @Test
@@ -382,7 +380,7 @@ class NativeCrashProcessorTest {
                 0,
                 0,
                 "description",
-                tombstone.toInputStream(),
+                tombstone,
                 terminatingSignalNumber = 0,
                 isFileSizeOptimizationEnabled = true,
             )
@@ -390,11 +388,5 @@ class NativeCrashProcessorTest {
         flatBufferBuilder.finish(reportOffset)
 
         return Report.getRootAsReport(flatBufferBuilder.dataBuffer())
-    }
-
-    private fun TombstoneProtos.Tombstone.toInputStream(): ByteArrayInputStream {
-        val tombstoneBytes = ByteArrayOutputStream()
-        writeTo(tombstoneBytes)
-        return ByteArrayInputStream(tombstoneBytes.toByteArray())
     }
 }
