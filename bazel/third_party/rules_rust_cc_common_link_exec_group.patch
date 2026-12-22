@@ -54,18 +54,6 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
  rust_test = rule(
      implementation = _rust_test_impl,
      provides = COMMON_PROVIDERS,
-diff --git a/rust/private/rust_allocator_libraries.bzl b/rust/private/rust_allocator_libraries.bzl
---- a/rust/private/rust_allocator_libraries.bzl
-+++ b/rust/private/rust_allocator_libraries.bzl
-@@ -195,7 +195,7 @@
-                     dynamic_library = rust_stdlib_info.std_dylib,
-                 )],
-             )
--        elif allocator_library_inputs:
-+        elif allocator_library_inputs and std != "test":
-             # The mangled-symbol allocator staticlib embeds the standard library.
-             # Avoid adding its individual rlibs again when flattening a static archive.
-             std_inputs = depset(transitive = allocator_library_inputs, order = "topological")
 diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
 --- a/rust/private/utils.bzl
 +++ b/rust/private/utils.bzl
