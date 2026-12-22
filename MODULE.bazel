@@ -471,13 +471,11 @@ single_version_override(
 
 rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
 
-# The rules_rs facade provisions its own rules_rust repository. Patch that repository,
-# rather than protobuf's unrelated transitive module, to prevent duplicate custom stdlib
-# archive members in the iOS XCFramework, and to give Cargo build scripts only the toolchain
-# files they use (remote executors download every declared input of each action).
+# Apply SDK patches to the rules_rust repository provisioned by rules_rs.
+# Protobuf pulls in a separate copy.
 rules_rust.patch(
     patches = [
-        "//bazel/third_party:rules_rust_allocator_library_dedup.patch",
+        # Limit Cargo build script inputs because remote executors download every declared file.
         "//bazel/third_party:rules_rust_build_script_inputs.patch",
         "//bazel/third_party:rules_rust_clippy_in_compile.patch",
         # Share macOS host tools between the iOS Xcode test configurations.
