@@ -599,6 +599,35 @@ jobs:
             /tmp/android-runner/**
           if-no-files-found: warn
 
+  # Backstop cancellation for BuildBuddy workflows started in pre_check when a superseding push
+  # cancels the run before downstream consumer jobs acquire runners.
+  cancel_buildbuddy_workflows:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'main-cache' || '' }}
+      deployment: false
+    needs: ["pre_check", "build_and_compare_sizes", "gradle_tests", "gradle_instrumentation"]
+    if: >-
+      cancelled() &&
+      (needs.pre_check.outputs.artifact_invocation_id != '' ||
+       needs.pre_check.outputs.gradle_natives_invocation_id != '')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Cancel BuildBuddy workflows
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+          ARTIFACT_INVOCATION_ID: ${{ needs.pre_check.outputs.artifact_invocation_id }}
+          GRADLE_NATIVES_INVOCATION_ID: ${{ needs.pre_check.outputs.gradle_natives_invocation_id }}
+        run: |
+          for invocation in "$ARTIFACT_INVOCATION_ID" "$GRADLE_NATIVES_INVOCATION_ID"; do
+            if [[ -n "$invocation" ]]; then
+              ./ci/cancel_buildbuddy_workflow.sh "$invocation" || true
+            fi
+          done
+
   # This is a noop job that completes once all the jobs spawned by the previous step completes. By blocking PR merges on this
   # job completing, we are able to gate it on all the previous jobs without explicitly enumerating them.
   verify_android:
