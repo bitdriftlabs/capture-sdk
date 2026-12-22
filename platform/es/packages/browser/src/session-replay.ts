@@ -25,8 +25,12 @@ export interface ReplayEvent {
 
 export interface ReplayEmitter {
   (log: ReplayEvent): void;
-  /** Hand off a recording batch for ordered delivery under the SDK's staging limits. */
-  batch?(logs: Iterable<ReplayEvent>, bytes: number): void;
+  /** Hand off a batch for ordered delivery. Resize receives the space left for replay fields. */
+  batch?(
+    logs: Iterable<ReplayEvent>,
+    bytes: number,
+    resize?: (fieldBytes: number) => Iterable<ReplayEvent>,
+  ): void;
   /** Maximum size of a single rrweb log, including its envelope and fields. */
   maxLogBytes?: number;
 }

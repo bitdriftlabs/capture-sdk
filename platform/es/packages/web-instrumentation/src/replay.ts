@@ -52,7 +52,11 @@ function encodeBase64(bytes: Uint8Array): string {
 
 interface ReplayLogSink {
   (log: ReplayLog): void;
-  batch?(logs: Iterable<ReplayLog>, bytes: number): void;
+  batch?(
+    logs: Iterable<ReplayLog>,
+    bytes: number,
+    resize?: (fieldBytes: number) => Iterable<ReplayLog>,
+  ): void;
   maxLogBytes?: number;
 }
 
@@ -77,15 +81,19 @@ export function startReplay(
     throw new Error(
       'bitdrift replay part size must be a positive multiple of three',
     );
-  const partBytes =
-    emit.maxLogBytes === undefined
-      ? maxPartBytes
-      : Math.min(
-          maxPartBytes,
-          Math.floor((emit.maxLogBytes - LOG_OVERHEAD_BYTES) / 4) * 3,
-        );
-  if (partBytes <= 0)
-    throw new Error('bitdrift replay log budget is too small');
+  function partBytesFor(
+    maxLogBytes?: number,
+    overhead = LOG_OVERHEAD_BYTES,
+  ): number {
+    const partBytes =
+      maxLogBytes === undefined
+        ? maxPartBytes
+        : Math.min(maxPartBytes, Math.floor((maxLogBytes - overhead) / 4) * 3);
+    if (partBytes <= 0)
+      throw new Error('bitdrift replay log budget is too small');
+    return partBytes;
+  }
+  const defaultPartBytes = partBytesFor(emit.maxLogBytes);
   if (recording) throw new Error('bitdrift replay is already running');
   const recordingId = generateId();
   const encoder = new TextEncoder();
@@ -117,8 +125,21 @@ export function startReplay(
     const header = 'deflate:' + bytes.length + ':';
     const useCompression = compressed.length + header.length < bytes.length;
     const payload = useCompression ? compressed : bytes;
-    const count = Math.ceil(payload.length / partBytes);
-    function* parts(): IterableIterator<ReplayLog> {
+    function partFields(
+      rrweb: string,
+      part: number,
+      count: number,
+    ): ReplayLog['fields'] {
+      return {
+        rrweb,
+        rrweb_recording_id: recordingId,
+        rrweb_sequence: batch,
+        rrweb_part: String(part),
+        rrweb_parts: String(count),
+      };
+    }
+    function* parts(partBytes: number): IterableIterator<ReplayLog> {
+      const count = Math.ceil(payload.length / partBytes);
       for (let part = 0; part < count; part++) {
         const encoded = encodeBase64(
           payload.subarray(part * partBytes, (part + 1) * partBytes),
@@ -129,18 +150,28 @@ export function startReplay(
           message: 'Screen captured',
           timestamp: batchTimestamp,
           parentSpanId: batchParentSpanId,
-          fields: {
-            rrweb: useCompression && part === 0 ? header + encoded : encoded,
-            rrweb_recording_id: recordingId,
-            rrweb_sequence: batch,
-            rrweb_part: String(part),
-            rrweb_parts: String(count),
-          },
+          fields: partFields(
+            useCompression && part === 0 ? header + encoded : encoded,
+            part,
+            count,
+          ),
         };
       }
     }
-    if (emit.batch) emit.batch(parts(), payload.length);
-    else for (const log of parts()) safeCall(() => emit(log));
+    if (emit.batch) {
+      emit.batch(parts(defaultPartBytes), payload.length, (fieldBytes) => {
+        // Budget for the widest part index and the compression header on part zero.
+        const metadata = partFields(
+          useCompression ? header : '',
+          payload.length,
+          payload.length,
+        );
+        const fields = withPageSpan(metadata, batchParentSpanId);
+        // The core includes the field object's braces. Reserve a comma after its common fields.
+        const overhead = encoder.encode(JSON.stringify(fields)).byteLength - 1;
+        return parts(partBytesFor(fieldBytes, overhead));
+      });
+    } else for (const log of parts(defaultPartBytes)) safeCall(() => emit(log));
   }
 
   function enqueue(raw: eventWithTime) {
@@ -224,7 +255,11 @@ interface ReplayEvent {
 
 interface ReplayEventSink {
   (log: ReplayEvent): void;
-  batch?(logs: Iterable<ReplayEvent>, bytes: number): void;
+  batch?(
+    logs: Iterable<ReplayEvent>,
+    bytes: number,
+    resize?: (fieldBytes: number) => Iterable<ReplayEvent>,
+  ): void;
   maxLogBytes?: number;
 }
 
@@ -234,6 +269,13 @@ interface ReplayTarget {
   ): () => void;
 }
 
+function withPageSpan(
+  fields: ReplayLog['fields'],
+  parentSpanId?: string,
+): ReplayEvent['fields'] {
+  return parentSpanId ? { ...fields, _span_parent_id: parentSpanId } : fields;
+}
+
 function toReplayEvent({
   timestamp,
   fields,
@@ -241,9 +283,7 @@ function toReplayEvent({
 }: ReplayLog): ReplayEvent {
   return {
     timestamp,
-    fields: parentSpanId
-      ? { ...fields, _span_parent_id: parentSpanId }
-      : fields,
+    fields: withPageSpan(fields, parentSpanId),
   };
 }
 
@@ -256,11 +296,17 @@ export function registerReplay(
     const sink: ReplayLogSink = (log) => emit(toReplayEvent(log));
     sink.maxLogBytes = emit.maxLogBytes;
     if (emit.batch) {
-      sink.batch = (logs, bytes) => {
-        function* events(): IterableIterator<ReplayEvent> {
+      sink.batch = (logs, bytes, resize) => {
+        function* events(
+          logs: Iterable<ReplayLog>,
+        ): IterableIterator<ReplayEvent> {
           for (const log of logs) yield toReplayEvent(log);
         }
-        emit.batch?.(events(), bytes);
+        emit.batch?.(
+          events(logs),
+          bytes,
+          resize && ((fieldBytes) => events(resize(fieldBytes))),
+        );
       };
     }
     return startReplay(sink, options.getPageSpanId, options);

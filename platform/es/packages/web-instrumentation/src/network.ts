@@ -16,6 +16,7 @@ import { getCurrentPageSpanId, getPageSpanIdAtTime } from './page-view.js';
 import { safeCall, makeSafe } from './safe-call.js';
 
 let requestCounter = 0;
+let networkAttached = false;
 
 const generateRequestId = (): string => {
   return `req_${Date.now()}_${++requestCounter}`;
@@ -431,7 +432,7 @@ const interceptXHR = (): void => {
  * Initialize PerformanceObserver to capture browser-initiated resource loads
  * (images, CSS, scripts, etc.) that weren't made via JS fetch/XHR.
  */
-const initResourceObserver = (): void => {
+const initResourceObserver = (minimumStartTime: number): void => {
   if (typeof PerformanceObserver === 'undefined') {
     return;
   }
@@ -451,6 +452,8 @@ const initResourceObserver = (): void => {
             if (!isActive()) return;
             for (const resourceEntry of entries) {
               safeCall(() => {
+                if (resourceEntry.startTime < minimumStartTime) return;
+
                 // Skip if this was already captured via fetch/XHR interception
                 if (
                   ['fetch', 'xmlhttprequest'].includes(
@@ -534,9 +537,13 @@ const initResourceObserver = (): void => {
  * plus PerformanceObserver for browser-initiated resources.
  */
 export const initNetworkInterceptor = (): void => {
+  // The first attachment can see resources already loading at startup. After
+  // a restart, a new observer also receives completions from older attachments.
+  const minimumStartTime = networkAttached ? performance.now() : 0;
+  networkAttached = true;
   interceptFetch();
   interceptXHR();
-  initResourceObserver();
+  initResourceObserver(minimumStartTime);
   onStop(() => {
     jsInitiatedRequests.clear();
     observedResources.clear();

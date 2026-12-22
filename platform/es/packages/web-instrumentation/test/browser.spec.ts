@@ -96,8 +96,25 @@ it('records full startup events with timestamps and page links once the SDK is r
   }
 });
 
-it('never sends a fetch completed after detach to a new attachment', async () => {
+it('drops late request timing after restart and keeps resources from the first attachment', async () => {
   const originalFetch = window.fetch;
+  const originalObserver = window.PerformanceObserver;
+  let observeResources!: (
+    entries: Partial<PerformanceResourceTiming>[],
+  ) => void;
+  window.PerformanceObserver = jest.fn(
+    (callback: PerformanceObserverCallback) => ({
+      observe(options: PerformanceObserverInit) {
+        if (options.type !== 'resource') return;
+        observeResources = (entries) =>
+          callback(
+            { getEntries: () => entries } as PerformanceObserverEntryList,
+            {} as PerformanceObserver,
+          );
+      },
+      disconnect() {},
+    }),
+  ) as unknown as typeof PerformanceObserver;
   let finish!: (response: Response) => void;
   window.fetch = jest.fn(
     () =>
@@ -106,19 +123,54 @@ it('never sends a fetch completed after detach to a new attachment', async () =>
       }),
   );
   try {
-    const sdk = target();
-    instrumentation = startBrowserInstrumentation();
-    const oldRequest = window.fetch('/old-request');
-    instrumentation.stop();
-    instrumentation = startBrowserInstrumentation();
-    await instrumentation.attach(sdk);
-    finish({ status: 200, ok: true } as Response);
-    await oldRequest;
-    expect(
-      sdk.log.mock.calls.some(([, name]) => name === 'web_networkRequest'),
-    ).toBe(false);
+    await jest.isolateModulesAsync(async () => {
+      const { startBrowserInstrumentation } = await import('../src/browser.js');
+      const now = jest.spyOn(performance, 'now').mockReturnValue(100);
+      const setup = { collectors: { captureNetworkRequests: true } };
+      const urls = (sdk: ReturnType<typeof target>) =>
+        sdk.log.mock.calls
+          .filter(([, name]) => name === 'web_networkRequest')
+          .map(([, , fields]) => fields.url);
+      const resource = (
+        name: string,
+        startTime: number,
+        initiatorType: string,
+      ) => ({
+        name,
+        startTime,
+        responseEnd: 400,
+        initiatorType,
+      });
+
+      const first = target();
+      instrumentation = startBrowserInstrumentation(setup);
+      await instrumentation.attach(first);
+      observeResources([
+        resource('https://example.test/preexisting.png', 50, 'img'),
+      ]);
+      await Promise.resolve();
+      expect(urls(first)).toEqual(['https://example.test/preexisting.png']);
+
+      now.mockReturnValue(150);
+      const oldRequest = window.fetch('https://example.test/old-request');
+      instrumentation.stop();
+      now.mockReturnValue(300);
+      const second = target();
+      instrumentation = startBrowserInstrumentation(setup);
+      await instrumentation.attach(second);
+      finish({ status: 200, ok: true } as Response);
+      await oldRequest;
+      observeResources([
+        resource('https://example.test/old-request', 150, 'fetch'),
+        resource('https://example.test/old-xhr', 170, 'xmlhttprequest'),
+        resource('https://example.test/current.png', 350, 'img'),
+      ]);
+      await Promise.resolve();
+      expect(urls(second)).toEqual(['https://example.test/current.png']);
+    });
   } finally {
     instrumentation?.stop();
     window.fetch = originalFetch;
+    window.PerformanceObserver = originalObserver;
   }
 });

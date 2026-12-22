@@ -1791,6 +1791,55 @@ it('drains all replay parts under a one-log staging limit after unregistering', 
   }
 });
 
+it('snapshots persistent and provider fields once when queuing a replay batch', async () => {
+  installReplayBrowserGlobals();
+  const sdk = await initialize({
+    appId: crypto.randomUUID(),
+    endpoint: 'https://example.test',
+    webSocketUrl: null,
+    apiKey: 'test',
+    sessionReplay: true,
+  });
+  const context = { region: 'initial' };
+  const provider = jest.fn(() => ({ user: 'provider', context }));
+  try {
+    sdk.addFieldProvider(provider);
+    sdk.addField('user', 'Alice');
+    const timestamp = Date.now();
+    const detach = sdk.registerReplayRecorder((emit) => ({
+      stop() {
+        emit.batch!(
+          ['0', '1'].map((part) => ({
+            timestamp,
+            fields: { rrweb: 'W10=', rrweb_part: part, rrweb_parts: '2' },
+          })),
+          6,
+        );
+      },
+    }));
+    detach();
+    sdk.addField('user', 'Bob');
+    context.region = 'changed';
+
+    const logs = await sdk.readCapture(await sdk.capture());
+    expect(logs.map(({ fields }) => fields)).toEqual([
+      expect.objectContaining({
+        rrweb_part: '0',
+        user: 'Alice',
+        context: { region: 'initial' },
+      }),
+      expect.objectContaining({
+        rrweb_part: '1',
+        user: 'Alice',
+        context: { region: 'initial' },
+      }),
+    ]);
+    expect(provider).toHaveBeenCalledTimes(1);
+  } finally {
+    await sdk.shutdown();
+  }
+});
+
 it('routes custom replay through REPLAY logs and restarts with a new session or document', async () => {
   const { listeners } = installReplayBrowserGlobals();
   const sdk = await initialize({

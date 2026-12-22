@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test';
 import { EventType } from '@rrweb/types';
 import { build } from 'esbuild';
 import { inflateSync } from 'fflate';
+import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { initialize } from '../../packages/browser/src/index.js';
 import type { startBrowserInstrumentation } from '../../packages/web-instrumentation/src/browser.js';
@@ -39,10 +40,15 @@ for (const install of ['script tags', 'npm imports']) {
   }) => {
     await request.post('/__reset');
     const config = await (await request.get('/__sdk-config')).json();
+    const itemCount = 150;
+    const items = Array.from(
+      { length: itemCount },
+      () => `<i id="fixture-${randomBytes(24).toString('hex')}"></i>`,
+    ).join('');
     await page.route('**/addon-fixture', (route) =>
       route.fulfill({
         contentType: 'text/html',
-        body: '<!doctype html><style>.fixture{color:red}</style><main class="fixture"><input value="private-value">private-text</main>',
+        body: `<!doctype html><style>.fixture{color:red}</style><main class="fixture"><input value="private-value">private-text${items}</main>`,
       }),
     );
     await page.route('**/startup-request?feature=example', (route) =>
@@ -78,7 +84,7 @@ for (const install of ['script tags', 'npm imports']) {
       await page.addScriptTag({ content: bundled.outputFiles[0].text });
     }
 
-    const session = await page.evaluate(async (config) => {
+    const { session, diagnostics } = await page.evaluate(async (config) => {
       const { BitdriftCapture, BitdriftInstrumentation, BitdriftReplay } =
         window as unknown as Globals;
       const instrumentation =
@@ -92,39 +98,58 @@ for (const install of ['script tags', 'npm imports']) {
         );
       }
 
+      const diagnostics: string[] = [];
       const sdk = await BitdriftCapture.initialize({
         ...config,
         appId: 'browser-demo',
         sessionReplay: true,
         maxStagedLogs: 1,
+        maxStagedBytes: 4096,
+        maxLogBytes: 4096,
+        onDiagnostic: (code, detail) =>
+          diagnostics.push(`${code} ${detail ?? ''}`),
       });
       await instrumentation.attach(sdk);
+      sdk.addField('replay_persistent_context', 'x'.repeat(1024));
+      sdk.addFieldProvider(() => ({
+        replay_provider_context: '雪"\\'.repeat(128),
+      }));
       const unregisterReplay = BitdriftReplay.registerReplay(sdk, {
         getPageSpanId: instrumentation.getPageSpanId,
-        maxPartBytes: 96,
       });
       document.querySelector('main')!.classList.add('updated');
       const capture = await sdk.capture();
       unregisterReplay();
       instrumentation.stop();
-      return capture.triggerSessionId;
+      return { session: capture.triggerSessionId, diagnostics };
     }, config);
+
+    expect(
+      diagnostics.filter((message) =>
+        /^(log_too_large|session_replay_capture_failed)\b/.test(message),
+      ),
+    ).toEqual([]);
 
     let uploaded: UploadedLog[] = [];
     await expect
-      .poll(async () => {
-        const response = await (await request.get('/__received')).json();
-        uploaded = response.logs.filter(
-          (log: UploadedLog) => log.sessionId === session,
-        );
-        const parts = uploaded.filter(
-          ({ stringFields }) => stringFields.rrweb_sequence === '0',
-        );
-        return (
-          !!parts.length &&
-          parts.length === Number(parts[0].stringFields.rrweb_parts)
-        );
-      })
+      .poll(
+        async () => {
+          const response = await (await request.get('/__received')).json();
+          uploaded = response.logs.filter(
+            (log: UploadedLog) => log.sessionId === session,
+          );
+          const parts = uploaded.filter(
+            ({ stringFields }) => stringFields.rrweb_sequence === '0',
+          );
+          return (
+            !!parts.length &&
+            parts.length === Number(parts[0].stringFields.rrweb_parts)
+          );
+        },
+        {
+          message: `replay baseline upload. SDK diagnostics: ${diagnostics.join(', ')}`,
+        },
+      )
       .toBe(true);
 
     const requests = uploaded.filter(
@@ -158,6 +183,10 @@ for (const install of ['script tags', 'npm imports']) {
     expect(baseline.map(({ _span_parent_id }) => _span_parent_id)).toEqual(
       baseline.map(() => parent),
     );
+    for (const fields of baseline) {
+      expect(fields.replay_persistent_context).toBe('x'.repeat(1024));
+      expect(fields.replay_provider_context).toBe('雪"\\'.repeat(128));
+    }
     expect(baseline.map(({ rrweb_part }) => Number(rrweb_part))).toEqual(
       baseline.map((_, index) => index),
     );
@@ -171,6 +200,7 @@ for (const install of ['script tags', 'npm imports']) {
       JSON.parse(snapshot).map(({ type }: { type: number }) => type),
     ).toEqual([EventType.Meta, EventType.FullSnapshot]);
     expect(snapshot).toContain('color');
+    expect(snapshot.match(/"tagName":"i"/g)).toHaveLength(itemCount);
     expect(snapshot).not.toMatch(/private-text|private-value/);
   });
 }
