@@ -1,7 +1,7 @@
 diff --git rs/extensions.bzl rs/extensions.bzl
 --- rs/extensions.bzl
 +++ rs/extensions.bzl
-@@ -4,6 +4,7 @@
+@@ -6,6 +6,7 @@
  load("//rs/private:cargo_credentials.bzl", "load_cargo_credentials")
  load(
      "//rs/private:cargo_workspace_graph.bzl",
@@ -9,7 +9,7 @@ diff --git rs/extensions.bzl rs/extensions.bzl
      "cargo_platforms",
      "cargo_toml_fact",
      "platform_label",
-@@ -88,6 +89,16 @@
+@@ -114,6 +115,16 @@
          return _normalize_path(paths.normalize(paths.join(workspace_dir, crate_dir)))
      return _normalize_path(workspace_dir or crate_dir)
  
@@ -26,10 +26,10 @@ diff --git rs/extensions.bzl rs/extensions.bzl
  def _target_label(repo_name, package_path, target):
      return "@%s//%s:%s" % (repo_name, package_path, target)
  
-@@ -213,11 +224,69 @@
+@@ -243,17 +254,78 @@
      existing_facts = getattr(mctx, "facts", {}) or {}
  
-     workspace_cargo_toml_json = run_toml2json(mctx, cfg.cargo_toml)
+     workspace_cargo_toml_json = toml.decode_file(mctx, cfg.cargo_toml)
 +    path_package_names = {
 +        package["name"]: True
 +        for package in hub.packages
@@ -86,7 +86,6 @@ diff --git rs/extensions.bzl rs/extensions.bzl
 +        for package in path_metadata_packages
 +    }
 +
-+
      split_packages = split_lockfile_packages(
          hub_name,
          cargo_metadata,
@@ -96,15 +95,25 @@ diff --git rs/extensions.bzl rs/extensions.bzl
      )
      packages = split_packages.packages
      workspace_members = split_packages.workspace_members
-@@ -235,8 +304,18 @@
+ 
+     # Workspace members and path dependencies can change without a Cargo.lock edit.
+-    _watch_files(mctx, [cfg.cargo_toml, cfg.cargo_lock] + split_packages.manifest_paths)
++    _watch_files(mctx, [cfg.cargo_toml, cfg.cargo_lock] + [
++        path
++        for path in split_packages.manifest_paths
++        if _is_path_in_workspace(path, workspace_root)
++    ])
+ 
+     mctx.report_progress("Computing dependencies and features")
+ 
+@@ -266,7 +338,18 @@
+         version = package["version"]
+         git_source = package.get("git_source")
          if package["source"].startswith("path+"):
-             # Local Cargo.toml can change without a Cargo.lock edit.
-             manifest_path = paths.join(package["local_path"], "Cargo.toml")
--            mctx.watch(manifest_path)
--            fact = cargo_toml_fact(run_toml2json(mctx, manifest_path))
+-            fact = cargo_toml_fact(toml.decode_file(mctx, package["manifest_path"]))
++            manifest_path = package["manifest_path"]
 +            if _is_path_in_workspace(manifest_path, workspace_root):
-+                mctx.watch(manifest_path)
-+                fact = cargo_toml_fact(run_toml2json(mctx, manifest_path))
++                fact = cargo_toml_fact(toml.decode_file(mctx, manifest_path))
 +            else:
 +                # Cargo metadata resolves workspace inheritance in external path dependencies.
 +                metadata_package = path_metadata_by_fq_crate.get(_fq_crate(name, version))
@@ -120,7 +129,7 @@ diff --git rs/extensions.bzl rs/extensions.bzl
 diff --git rs/private/cargo_workspace_graph.bzl rs/private/cargo_workspace_graph.bzl
 --- rs/private/cargo_workspace_graph.bzl
 +++ rs/private/cargo_workspace_graph.bzl
-@@ -295,13 +295,15 @@
+@@ -307,13 +307,15 @@
  def _workspace_member_keys(cargo_metadata):
      return set([(package["name"], package["version"]) for package in cargo_metadata["packages"]])
  
@@ -136,5 +145,5 @@ diff --git rs/private/cargo_workspace_graph.bzl rs/private/cargo_workspace_graph
 +        path_metadata_packages = cargo_metadata["packages"]
 +    dep_paths_by_name = _cargo_metadata_dep_paths_by_name(path_metadata_packages, repo_root)
      patch_paths_by_name = _cargo_toml_patch_paths_by_name(workspace_cargo_toml, repo_root, workspace_package_dir)
+     manifest_paths = [member["manifest_path"] for member in cargo_metadata["packages"]]
      workspace_members = []
-     packages = []

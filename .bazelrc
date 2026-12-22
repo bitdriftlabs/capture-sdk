@@ -142,6 +142,9 @@ build:apple-rbe-common --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|Bu
 
 # Prefer Linux for tools with no OS constraint in the mixed test graph.
 build:mixed-rbe --config=apple-rbe-common
+# macOS Rust tests compile on Linux and link on Mac with Xcode, so keep the fallback macOS SDK out
+# of Linux actions. Roll back with --//bazel/platforms:linux_compile_macos_rust_tests=false.
+build:mixed-rbe --@rules_rust//rust/settings:use_hermetic_macos_sdkroot=false
 build:mixed-rbe --ios_multi_cpus=sim_arm64
 build:mixed-rbe --config=linux-hermetic-llvm
 build:mixed-rbe --config=libunwind

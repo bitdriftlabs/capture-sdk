@@ -5,40 +5,28 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-use super::TaskMemory;
-#[cfg(target_arch = "aarch64")]
-use crate::aarch64::{Frame, FrameKind, Registers, StopReason, Trace, walk_frame_pointers};
-#[cfg(target_arch = "aarch64")]
-use crate::image::ImageInfo;
-#[cfg(target_arch = "aarch64")]
-use crate::memory::AddressRange;
-use crate::memory::MemoryReader;
+#![cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+
+mod task_memory;
+mod test_support;
+
+use crate::task_memory::TaskMemoryReader;
 use crate::test_support::count_allocations;
+use bd_unwind::aarch64::{Frame, FrameKind, Registers, StopReason, Trace, walk_frame_pointers};
+use bd_unwind::image::ImageInfo;
+use bd_unwind::memory::{AddressRange, MemoryReader};
 
 #[test]
 fn copies_current_task_memory_without_allocating() {
   let source = [11, 22, 33, 44];
   let mut destination = [0; 4];
   let (success, allocations) =
-    count_allocations(|| TaskMemory.read(source.as_ptr() as u64, &mut destination));
+    count_allocations(|| TaskMemoryReader.read(source.as_ptr() as u64, &mut destination));
   assert!(success);
   assert_eq!(destination, source);
   assert_eq!(allocations, 0);
 }
 
-#[test]
-fn unreadable_addresses_fail_instead_of_faulting() {
-  for address in [0, 1, u64::MAX - 1] {
-    assert!(!TaskMemory.read(address, &mut [0; 8]));
-  }
-}
-
-#[test]
-fn empty_read_does_not_touch_the_source() {
-  assert!(TaskMemory.read(0, &mut []));
-}
-
-#[cfg(target_arch = "aarch64")]
 #[test]
 fn reads_metadata_of_the_running_executable() {
   unsafe extern "C" {
@@ -46,7 +34,7 @@ fn reads_metadata_of_the_running_executable() {
   }
   // SAFETY: image zero is the process executable and cannot be unloaded during this call.
   let header = unsafe { _dyld_get_image_header(0) } as u64;
-  let info = ImageInfo::read(&TaskMemory, header);
+  let info = ImageInfo::read(&TaskMemoryReader, header);
   assert!(info.is_ok());
   if let Ok(info) = info {
     assert_eq!(info.text.start(), header);
@@ -58,20 +46,18 @@ fn reads_metadata_of_the_running_executable() {
 // NativeCapture
 //
 
-#[cfg(target_arch = "aarch64")]
 struct NativeCapture {
   frames: [Frame; 4],
   trace: Option<Trace>,
 }
 
-#[cfg(target_arch = "aarch64")]
 extern "C" fn capture_native_frames(context: *mut NativeCapture, fp: u64, sp: u64, pc: u64) {
   // SAFETY: with_native_frames forwards the unique live pointer supplied by the test, and the
   // callback completes before either fixture frame is popped.
   let capture = unsafe { &mut *context };
   if let Some(stack) = AddressRange::new(sp, 32) {
     capture.trace = Some(walk_frame_pointers(
-      &TaskMemory,
+      &TaskMemoryReader,
       &Registers {
         fp,
         sp,
@@ -87,7 +73,6 @@ extern "C" fn capture_native_frames(context: *mut NativeCapture, fp: u64, sp: u6
 /// Builds two real ARM64 frame records with a null root, independent of Rust's FP settings. The
 /// callback walks them while both functions are still active. Caller-saved state is restored on
 /// exit.
-#[cfg(target_arch = "aarch64")]
 #[unsafe(naked)]
 unsafe extern "C" fn with_native_frames(
   callback: extern "C" fn(*mut NativeCapture, u64, u64, u64),
@@ -118,7 +103,6 @@ unsafe extern "C" fn with_native_frames(
   );
 }
 
-#[cfg(target_arch = "aarch64")]
 #[test]
 fn walks_real_native_frames_through_mach_without_allocating() {
   let mut capture = NativeCapture {

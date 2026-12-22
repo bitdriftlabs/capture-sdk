@@ -31,34 +31,26 @@ diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
 diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
 --- a/rust/private/rust.bzl
 +++ b/rust/private/rust.bzl
-@@ -1126,8 +1126,14 @@
+@@ -1128,7 +1128,10 @@
      fragments = ["cpp"],
      toolchains = [
          str(Label("//rust:toolchain_type")),
--        config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
-     ],
+-    ] + use_cc_toolchain(mandatory = False),
++    ],
 +    exec_groups = {
-+        "cc": exec_group(
-+            toolchains = [
-+                config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
-+            ],
-+        ),
++        "cc": exec_group(toolchains = use_cc_toolchain(mandatory = False)),
 +    },
      doc = dedent("""\
          Builds a Rust library crate.
  
-@@ -1282,8 +1288,14 @@
+@@ -1288,7 +1291,10 @@
      cfg = _rust_static_library_transition,
      toolchains = [
          str(Label("//rust:toolchain_type")),
--        config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
-     ],
+-    ] + use_cc_toolchain(mandatory = False),
++    ],
 +    exec_groups = {
-+        "cc": exec_group(
-+            toolchains = [
-+                config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
-+            ],
-+        ),
++        "cc": exec_group(toolchains = use_cc_toolchain(mandatory = False)),
 +    },
      provides = [
          CcInfo,
@@ -66,18 +58,14 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
 diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
 --- a/rust/private/clippy.bzl
 +++ b/rust/private/clippy.bzl
-@@ -367,8 +367,14 @@
-     ],
+@@ -413,7 +413,10 @@
      toolchains = [
          str(Label("//rust:toolchain_type")),
--        config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
-     ],
+         config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
+-    ] + use_cc_toolchain(mandatory = False),
++    ],
 +    exec_groups = {
-+        "cc": exec_group(
-+            toolchains = [
-+                config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
-+            ],
-+        ),
++        "cc": exec_group(toolchains = use_cc_toolchain(mandatory = False)),
 +    },
      implementation = _clippy_aspect_impl,
      doc = """\
@@ -85,19 +73,16 @@ diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -994,9 +994,9 @@
-             crate_info.compile_data,
+@@ -1016,7 +1016,7 @@
              dep_info.transitive_proc_macro_data,
-             toolchain.all_files,
--        ] + ([] if experimental_use_cc_common_link or not is_linking_action else [
-+        ] + ([] if experimental_use_cc_common_link or not is_linking_action or crate_info.type == "staticlib" else [
+         ] + toolchain_files + ([] if experimental_use_cc_common_link or not is_linking_action else [
              runtime_libs,
 -        ]) + ([linker_depset] if is_linking_action and not experimental_use_cc_common_link else []),
 +        ]) + ([linker_depset] if is_linking_action and crate_info.type != "staticlib" and not experimental_use_cc_common_link else []),
      )
  
      # Register linkstamps when linking with rustc (when linking with
-@@ -1555,7 +1555,7 @@
+@@ -1590,7 +1590,7 @@
          # Rust's built-in linker can handle linking wasm files. We don't want to attempt to use the cc
          # linker since it won't understand.
          compilation_mode = ctx.var["COMPILATION_MODE"]
@@ -109,7 +94,7 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 --- a/cargo/private/cargo_build_script.bzl
 +++ b/cargo/private/cargo_build_script.bzl
-@@ -899,13 +899,7 @@
+@@ -872,13 +872,7 @@
  
  _cargo_build_script_cfg = _get_cargo_build_script_cfg()
  
@@ -124,7 +109,7 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
          "allow_build_script_to_detect_nonhermetic_paths": attr.bool(
              default = False,
              doc = "Allow build scripts to emit absolute host-system paths in rustc-link-search, rustc-env, or metadata directives.",
-@@ -1065,11 +1059,33 @@
+@@ -1037,7 +1031,29 @@
          "_out_dir_volatile_file_basenames": attr.label(
              default = Label("//cargo/settings:out_dir_volatile_file_basenames"),
          ),
@@ -138,10 +123,10 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
 +    ),
 +    implementation = _cargo_build_script_impl,
 +    attrs = _CARGO_BUILD_SCRIPT_ATTRS,
-     fragments = ["cpp"],
-     toolchains = [
-         str(Label("//rust:toolchain_type")),
-         config_common.toolchain_type(rust_common.cargo_toolchain_type, mandatory = False),
++    fragments = ["cpp"],
++    toolchains = [
++        config_common.toolchain_type(rust_common.toolchain_type, mandatory = True),
++        config_common.toolchain_type(rust_common.cargo_toolchain_type, mandatory = False),
 +    ],
 +)
 +
@@ -152,24 +137,20 @@ diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_sc
 +    ),
 +    implementation = _cargo_build_script_impl,
 +    attrs = _CARGO_BUILD_SCRIPT_ATTRS,
-+    fragments = ["cpp"],
-+    toolchains = [
-+        str(Label("//rust:toolchain_type")),
-+        config_common.toolchain_type(rust_common.cargo_toolchain_type, mandatory = False),
-         config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = False),
-     ],
- )
+     fragments = ["cpp"],
+     toolchains = [
+         config_common.toolchain_type(rust_common.toolchain_type, mandatory = True),
 diff --git a/cargo/private/cargo_build_script_wrapper.bzl b/cargo/private/cargo_build_script_wrapper.bzl
 --- a/cargo/private/cargo_build_script_wrapper.bzl
 +++ b/cargo/private/cargo_build_script_wrapper.bzl
-@@ -6,8 +6,29 @@
+@@ -6,9 +6,30 @@
      "name_to_crate_name",
      "name_to_pkg_name",
      _build_script_run = "cargo_build_script",
 +    _build_script_run_cc = "cargo_build_script_cc",
  )
  load("//rust:defs.bzl", "rust_binary")
-+
+ 
 +_CC_BUILD_DEP_TOKENS = (
 +    "//bindgen-",
 +    "//cc-",
@@ -189,9 +170,10 @@ diff --git a/cargo/private/cargo_build_script_wrapper.bzl b/cargo/private/cargo_
 +        if token in deps_repr:
 +            return True
 +    return False
- 
++
  _TARGET_COMPILATION_MODE = select({
      str(Label("//cargo/private:compilation_mode_dbg")): "dbg",
+     str(Label("//cargo/private:compilation_mode_fastbuild")): "fastbuild",
 @@ -249,7 +270,12 @@
      sanitized_use_cc_toolchain = _sanitize_tristate(use_cc_toolchain)
  
@@ -209,7 +191,7 @@ diff --git a/cargo/private/cargo_build_script_wrapper.bzl b/cargo/private/cargo_
 diff --git a/rust/defs.bzl b/rust/defs.bzl
 --- a/rust/defs.bzl
 +++ b/rust/defs.bzl
-@@ -102,32 +102,51 @@
+@@ -102,6 +102,14 @@
  
  def _rule_wrapper(rule):
      def _wrapped(name, deps = [], proc_macro_deps = [], **kwargs):
@@ -224,11 +206,7 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
          rule(
              name = name,
              deps = deps + proc_macro_deps,
-             # TODO(zbarsky): This attribute would ideally be called `exec_configured_deps` or similar.
-             proc_macro_deps = deps + proc_macro_deps,
-             **kwargs
-         )
- 
+@@ -113,7 +121,17 @@
      return _wrapped
  
  def _symbolic_rule_wrapper(rule, macro_fn):
@@ -247,18 +225,11 @@ diff --git a/rust/defs.bzl b/rust/defs.bzl
          rule(
              name = name,
              visibility = visibility,
-             deps = deps + proc_macro_deps,
-             # TODO(zbarsky): This attribute would ideally be called `exec_configured_deps` or similar.
-             proc_macro_deps = deps + proc_macro_deps,
-             **kwargs
-         )
- 
-     return macro_fn(
-         implementation = _wrapped,
-         inherit_attrs = rule,
+@@ -129,6 +147,7 @@
          attrs = {
              "deps": attr.label_list(default = []),
              "proc_macro_deps": attr.label_list(default = []),
 +            "skip_deps_verification": attr.bool(default = False, configurable = False),
          },
      )
+ 

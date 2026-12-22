@@ -111,3 +111,28 @@ actions:
           python3 ci/stage_bazel_artifacts.py "$events" "$BUILDBUDDY_ARTIFACTS_DIRECTORY" \
             android_app.apk capture_aar_so_size_arm64_v8a_kb.txt \
             capture_aar_so_size_x86_64_kb.txt
+
+  - name: Android Gradle debug natives
+    allow_concurrent_runs: false
+    allow_concurrent_runs_on_branches: []
+    triggers: {}
+    container_image: ubuntu-24.04
+    steps:
+      - run: |
+          set -euo pipefail
+          events="$(mktemp)"
+          trap 'rm -f "$events"' EXIT
+          bazel build \
+            --config=workflows \
+            --config=rbe \
+            --config=android \
+            --platforms=@rules_android//:x86_64 \
+            --define=capture_rust_strip_level=debuginfo \
+            --remote_download_outputs=toplevel \
+            --build_event_json_file="$events" \
+            --build_event_json_file_path_conversion=false \
+            --lockfile_mode=error \
+            -- //platform/jvm:capture_shared \
+            //platform/jvm/gradle-test-app/src/main/cpp:libgradletestapp_native.so
+          python3 ci/stage_bazel_artifacts.py "$events" "$BUILDBUDDY_ARTIFACTS_DIRECTORY" \
+            libcapture.so libgradletestapp_native.so
