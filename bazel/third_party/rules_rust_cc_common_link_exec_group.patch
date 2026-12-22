@@ -1,0 +1,83 @@
+diff --git a/rust/defs.bzl b/rust/defs.bzl
+--- a/rust/defs.bzl
++++ b/rust/defs.bzl
+@@ -83,6 +83,7 @@
+     _rust_proc_macro = "rust_proc_macro",
+     _rust_static_library = "rust_static_library",
+     _rust_test = "rust_test",
++    _rust_cc_link_test = "rust_cc_link_test",
+ )
+ load(
+     "//rust/private:rust_analyzer.bzl",
+@@ -174,6 +175,9 @@
+ rust_test = _symbolic_rule_wrapper(_rust_test, bazel_features.globals.macro) if bazel_features.globals.macro else _rule_wrapper(_rust_test)
+ # See @rules_rust//rust/private:rust.bzl for a complete description.
+ 
++rust_cc_link_test = _symbolic_rule_wrapper(_rust_cc_link_test, bazel_features.globals.macro) if bazel_features.globals.macro else _rule_wrapper(_rust_cc_link_test)
++# See @rules_rust//rust/private:rust.bzl for a complete description.
++
+ rust_test_suite = _rust_test_suite
+ # See @rules_rust//rust/private:rust.bzl for a complete description.
+ 
+diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
+--- a/rust/private/rust.bzl
++++ b/rust/private/rust.bzl
+@@ -1714,6 +1714,31 @@
+     ],
+ )
+ 
++rust_cc_link_test = rule(
++    implementation = _rust_test_impl,
++    provides = COMMON_PROVIDERS,
++    attrs = _COMMON_ATTRS | _RUST_TEST_ATTRS | _PLATFORM_ATTRS | {
++        "experimental_use_cc_common_link": attr.int(
++            values = [-1, 0, 1],
++            default = 1,
++        ),
++    },
++    executable = True,
++    fragments = ["cpp"],
++    cfg = _rust_test_transition,
++    test = True,
++    toolchains = [
++        str(Label("//rust:toolchain_type")),
++    ],
++    exec_groups = {
++        "cpp_link": exec_group(
++            toolchains = [
++                config_common.toolchain_type("@bazel_tools//tools/cpp:toolchain_type", mandatory = True),
++            ],
++        ),
++    },
++)
++
+ rust_test = rule(
+     implementation = _rust_test_impl,
+     provides = COMMON_PROVIDERS,
+diff --git a/rust/private/rust_allocator_libraries.bzl b/rust/private/rust_allocator_libraries.bzl
+--- a/rust/private/rust_allocator_libraries.bzl
++++ b/rust/private/rust_allocator_libraries.bzl
+@@ -195,7 +195,7 @@
+                     dynamic_library = rust_stdlib_info.std_dylib,
+                 )],
+             )
+-        elif allocator_library_inputs:
++        elif allocator_library_inputs and std != "test":
+             # The mangled-symbol allocator staticlib embeds the standard library.
+             # Avoid adding its individual rlibs again when flattening a static archive.
+             std_inputs = depset(transitive = allocator_library_inputs, order = "topological")
+diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
+--- a/rust/private/utils.bzl
++++ b/rust/private/utils.bzl
+@@ -84,8 +84,9 @@
+     if _FORCE_DISABLE_CC_TOOLCHAIN:
+         return None, None
+ 
+-    if "cc" in ctx.exec_groups:
+-        toolchain_info = ctx.exec_groups["cc"].toolchains[CC_TOOLCHAIN_TYPE]
++    cc_exec_group = "cpp_link" if "cpp_link" in ctx.exec_groups else ("cc" if "cc" in ctx.exec_groups else None)
++    if cc_exec_group:
++        toolchain_info = ctx.exec_groups[cc_exec_group].toolchains[CC_TOOLCHAIN_TYPE]
+         if toolchain_info == None:
+             cc_toolchain = None
+         elif hasattr(toolchain_info, "cc_provider_in_toolchain") and hasattr(toolchain_info, "cc"):
