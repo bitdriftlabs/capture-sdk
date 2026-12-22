@@ -23,7 +23,7 @@ packages:
       path: "../../platform/capture_flutter"
       relative: true
     source: path
-    version: "0.0.4"
+    version: "0.0.5"
   boolean_selector:
     dependency: transitive
     description:

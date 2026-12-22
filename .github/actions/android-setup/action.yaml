@@ -85,7 +85,11 @@ runs:
         path: |
           ${{ env.ANDROID_HOME }}/build-tools/36.0.0
           ${{ env.ANDROID_HOME }}/emulator
-        key: ${{ inputs.cache-key-scope }}-${{ runner.os }}-${{ runner.arch }}-android-emulator-tools-v1
+        # Bump v2 when the stable Android emulator upgrades so android-emulator-runner does not
+        # re-download the emulator package on every PR run.
+        key: ${{ inputs.cache-key-scope }}-${{ runner.os }}-${{ runner.arch }}-android-emulator-tools-v2
+        restore-keys: |
+          ${{ inputs.cache-key-scope }}-${{ runner.os }}-${{ runner.arch }}-android-emulator-tools-
 
     - name: Install Android emulator tools
       if: inputs.emulator-api-level != '' && steps.emulator-tools-cache.outputs.cache-hit != 'true'
@@ -99,7 +103,7 @@ runs:
         path: |
           ${{ env.ANDROID_HOME }}/build-tools/36.0.0
           ${{ env.ANDROID_HOME }}/emulator
-        key: ${{ inputs.cache-key-scope }}-${{ runner.os }}-${{ runner.arch }}-android-emulator-tools-v1
+        key: ${{ inputs.cache-key-scope }}-${{ runner.os }}-${{ runner.arch }}-android-emulator-tools-v2
 
     - name: Restore Android emulator system image cache
       if: inputs.emulator-api-level != ''

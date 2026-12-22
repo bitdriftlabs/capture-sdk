@@ -40,7 +40,7 @@ FLUTTER_PREFIXES = (
 FLUTTER_CI_FILES = frozenset(
     (
         b".github/workflows/flutter_sdk.yaml",
-        b".github/workflows/publish_flutter_alpha.yaml",
+        b".github/workflows/publish_flutter_pub_dev.yaml",
     )
 )
 
