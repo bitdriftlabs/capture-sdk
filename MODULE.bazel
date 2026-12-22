@@ -475,12 +475,12 @@ rules_rust = use_extension("@rules_rs//rs:rules_rust.bzl", "rules_rust")
 # Protobuf pulls in a separate copy.
 rules_rust.patch(
     patches = [
-        # Limit Cargo build script inputs because remote executors download every declared file.
-        "//bazel/third_party:rules_rust_build_script_inputs.patch",
         "//bazel/third_party:rules_rust_clippy_in_compile.patch",
         # Share macOS host tools between the iOS Xcode test configurations.
         "//bazel/third_party:rules_rust_macos_host_xcode.patch",
         # Allow pure-Rust iOS/macOS libraries and build scripts to cross-compile on Linux.
+        # Build scripts that don't use C/C++ also skip the C++ toolchain files, which remote
+        # executors would otherwise download.
         "//bazel/third_party:rules_rust_linux_ios_cross_compile.patch",
         # Add rust_cc_link_test, which compiles on Linux and links macOS tests on Mac through
         # cc_common.link's cpp_link exec group.
