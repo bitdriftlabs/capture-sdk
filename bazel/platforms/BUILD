@@ -1,5 +1,7 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@build_bazel_apple_support//xcode:xcode_config.bzl", "xcode_config")
 load("@build_bazel_apple_support//xcode:xcode_version.bzl", "xcode_version")
+load("@rules_cc//cc:defs.bzl", "cc_library")
 
 # BuildBuddy remote executor for --config=rbe. It matches the amd64 BuildBuddy Workflows runner
 # that drives Bazel, so host tools fetched during analysis (the hermetic LLVM, Android SDK/NDK and
@@ -69,6 +71,49 @@ xcode_config(
     versions = [
         ":xcode_26",
         ":xcode_27",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# Compile macOS Rust tests on Linux in mixed RBE. Set to false to compile them on Mac.
+bool_flag(
+    name = "linux_compile_macos_rust_tests",
+    build_setting_default = True,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "linux_macos_tests",
+    constraint_values = ["@platforms//os:linux"],
+    define_values = {"capture_mixed_rbe": "true"},
+    flag_values = {
+        ":linux_compile_macos_rust_tests": "true",
+    },
+    visibility = ["//visibility:public"],
+)
+
+# cc_common.link does not see the native libraries that rustc records in rlib metadata, so
+# split-linked tests name the system libraries they need.
+cc_library(
+    name = "macos_rust_test_iconv",
+    linkopts = ["-liconv"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "macos_rust_test_objc",
+    linkopts = ["-lobjc"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "macos_rust_test_swift_bridge_deps",
+    linkopts = [
+        "-lz",
+        "-framework",
+        "CoreFoundation",
+        "-framework",
+        "CoreServices",
     ],
     visibility = ["//visibility:public"],
 )

@@ -82,6 +82,12 @@ swift_library(
 
 bitdrift_rust_library(
     name = "swift_bridge",
+    linux_macos_test = True,
+    linux_macos_test_link_deps = [
+        "//bazel/platforms:macos_rust_test_iconv",
+        "//bazel/platforms:macos_rust_test_objc",
+        "//bazel/platforms:macos_rust_test_swift_bridge_deps",
+    ],
     run_on_macos = True,
     tags = [
         "macos_only",
