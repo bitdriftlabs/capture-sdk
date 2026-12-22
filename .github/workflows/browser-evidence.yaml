@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'platform/es/packages/browser/**'
+      - 'platform/es/packages/web-instrumentation/**'
       - 'platform/es/tests/browser/**'
       - 'platform/es/examples/browser/**'
       - 'platform/es/scripts/**'
@@ -82,7 +83,7 @@ jobs:
         if: ${{ !cancelled() && steps.fixtures.outcome == 'success' }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/capture-web-evidence/browser-integration.json
-        run: npm exec -- playwright test --config=playwright.config.ts --reporter=line,json
+        run: npm exec -- nx run browser-demo:browser-integration --reporter=line,json
 
       - name: Upload browser evidence
         if: ${{ !cancelled() }}
