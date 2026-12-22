@@ -82,6 +82,8 @@ swift_library(
 
 bitdrift_rust_library(
     name = "swift_bridge",
+    # Dynamic Objective-C class lookup needs Foundation even without static imports.
+    macos_test_link_flags = ["-Clink-args=-needed_framework Foundation"],
     run_on_macos = True,
     tags = [
         "macos_only",

@@ -1,0 +1,5 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-macos ]
+install-name: '/unused/iconv'
+...

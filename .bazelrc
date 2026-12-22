@@ -142,6 +142,8 @@ build:apple-rbe-common --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|Bu
 
 # Prefer Linux for tools with no OS constraint in the mixed test graph.
 build:mixed-rbe --config=apple-rbe-common
+# Override with --//bazel/platforms:linux_compile_macos_rust_tests=false for native Mac linking.
+build:mixed-rbe --//bazel/platforms:linux_compile_macos_rust_tests=true
 build:mixed-rbe --ios_multi_cpus=sim_arm64
 build:mixed-rbe --config=linux-hermetic-llvm
 build:mixed-rbe --config=libunwind

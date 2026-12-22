@@ -1,0 +1,28 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-macos ]
+install-name: '/usr/lib/libobjc.A.dylib'
+exports:
+  - targets: [ arm64-macos ]
+    symbols:
+      - _class_addIvar
+      - _class_addMethod
+      - _class_getInstanceVariable
+      - _class_getName
+      - _ivar_getOffset
+      - _ivar_getTypeEncoding
+      - _objc_allocateClassPair
+      - _objc_autorelease
+      - _objc_autoreleasePoolPop
+      - _objc_autoreleasePoolPush
+      - _objc_copyClassList
+      - _objc_disposeClassPair
+      - _objc_getClass
+      - _objc_msgSend
+      - _objc_registerClassPair
+      - _objc_release
+      - _objc_retain
+      - _object_getClass
+      - _sel_getName
+      - _sel_registerName
+...
