@@ -714,3 +714,32 @@ crate.annotation_select(
     deps = ["@zlib"],
 )
 use_repo(crate, "crates")
+
+# Only the listed text stubs enter mixed-RBE Rust test link actions.
+http_archive(
+    name = "macos_link_stubs",
+    build_file_content = """
+filegroup(
+    name = "stubs",
+    srcs = [
+        "usr/lib/libSystem.B.tbd",
+        "usr/lib/libSystem.tbd",
+        "usr/lib/libc.tbd",
+        "usr/lib/libiconv.2.tbd",
+        "usr/lib/libiconv.tbd",
+        "usr/lib/libm.tbd",
+        "usr/lib/libobjc.A.tbd",
+        "usr/lib/libobjc.tbd",
+        "usr/lib/libz.1.tbd",
+        "usr/lib/libz.tbd",
+        "System/Library/Frameworks/CoreFoundation.framework/CoreFoundation.tbd",
+        "System/Library/Frameworks/CoreServices.framework/CoreServices.tbd",
+        "System/Library/Frameworks/Foundation.framework/Foundation.tbd",
+    ],
+    visibility = ["//visibility:public"],
+)
+""",
+    sha256 = "ab3cbd0d1c1f4435b3d69e1c70a2154ede8f1cc1c36a3570e8332a248c72c673",
+    strip_prefix = "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
+    urls = ["https://github.com/apple-cross-toolchain/apple-sdk-gen/releases/download/0.0.5/stub-sdks-27.0.tar.zst"],
+)

@@ -1,5 +1,7 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@build_bazel_apple_support//xcode:xcode_config.bzl", "xcode_config")
 load("@build_bazel_apple_support//xcode:xcode_version.bzl", "xcode_version")
+load(":macos_rust_link.bzl", "darwin_linker")
 
 # BuildBuddy remote executor for --config=rbe. It matches the amd64 BuildBuddy Workflows runner
 # that drives Bazel, so host tools fetched during analysis (the hermetic LLVM, Android SDK/NDK and
@@ -70,5 +72,29 @@ xcode_config(
         ":xcode_26",
         ":xcode_27",
     ],
+    visibility = ["//visibility:public"],
+)
+
+bool_flag(
+    name = "linux_compile_macos_rust_tests",
+    build_setting_default = False,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "linux_macos_tests",
+    constraint_values = ["@platforms//os:linux"],
+    define_values = {"capture_mixed_rbe": "true"},
+    flag_values = {
+        ":linux_compile_macos_rust_tests": "true",
+    },
+    visibility = ["//visibility:public"],
+)
+
+darwin_linker(
+    name = "ld",
+    testonly = True,
+    exec_compatible_with = ["@platforms//os:linux"],
+    tags = ["manual"],
     visibility = ["//visibility:public"],
 )
