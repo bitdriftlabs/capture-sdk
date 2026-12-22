@@ -1,3 +1,61 @@
+diff --git a/rust/private/repositories.bzl b/rust/private/repositories.bzl
+--- a/rust/private/repositories.bzl
++++ b/rust/private/repositories.bzl
+@@ -680,6 +680,9 @@
+             default_edition = ctx.attr.edition,
+             tools_repository = rustc_anchor.repo_name if rustc_anchor else None,
+             std_repository = std_anchor.repo_name if std_anchor else None,
++            # Clippy-in-compile uses the driver paired with rustc so mixed execution
++            # builds do not reach the same sysroot through two dependency kinds.
++            clippy_driver = tool_label(clippy_anchor, "clippy_driver_bin") if has_clippy else None,
+             include_llvm_tools = include_llvm_tools,
+             include_linker = include_linker,
+             include_objcopy = include_objcopy,
+diff --git a/rust/private/repository_utils.bzl b/rust/private/repository_utils.bzl
+--- a/rust/private/repository_utils.bzl
++++ b/rust/private/repository_utils.bzl
+@@ -394,6 +394,7 @@
+     linker = {linker_label},
+     linker_type = {linker_type},
+     rust_objcopy = {rust_objcopy_label},
++    clippy_driver = {clippy_driver},
+     llvm_cov = {llvm_cov_label},
+     llvm_profdata = {llvm_profdata_label},
+     llvm_lib = {llvm_lib_label},
+@@ -441,7 +442,8 @@
+         opt_level = None,
+         strip_level = None,
+         tools_repository = None,
+-        std_repository = None):
++        std_repository = None,
++        clippy_driver = None):
+     """Emits a toolchain declaration to match an existing compiler and stdlib.
+ 
+     Args:
+@@ -471,6 +473,7 @@
+             libraries and the tools beside it (`llvm-tools`), when it is not the repository this
+             declaration is written to.
+         std_repository (str, optional): The canonical name of the repository holding the standard library
+             for `target_triple`, when it is not the repository this declaration is written to.
++        clippy_driver (str, optional): The Clippy driver from the same Rust release.
+ 
+     Returns:
+@@ -556,6 +559,7 @@
+             toolchain_name = name,
+             bootstrapping = False,
+             dsymutil = repr(dsymutil_label),
++            clippy_driver = repr(clippy_driver),
+             process_wrapper = "@rules_rust//util/process_wrapper",
+             **attrs
+         ),
+@@ -563,6 +567,7 @@
+             toolchain_name = name + "_bootstrap",
+             bootstrapping = True,
+             dsymutil = "None",
++            clippy_driver = "None",
+             process_wrapper = "@rules_rust//util/process_wrapper:bootstrap_process_wrapper",
+             **attrs
+         ),
 diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
 --- a/rust/private/rust.bzl
 +++ b/rust/private/rust.bzl
@@ -12,84 +70,19 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
      "clippy_config": attr.label(
          doc = "Optional clippy.toml or .clippy.toml file for this crate. Overrides the global clippy.toml setting.",
          allow_single_file = True,
-@@ -1128,6 +1132,7 @@
-     fragments = ["cpp"],
-     toolchains = [
-         str(Label("//rust:toolchain_type")),
-+        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
-     ] + use_cc_toolchain(mandatory = False),
-     doc = dedent("""\
-         Builds a Rust library crate.
-@@ -1221,6 +1226,7 @@
-     fragments = ["cpp"],
-     toolchains = [
-         str(Label("//rust:toolchain_type")),
-+        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
-     ] + use_cc_toolchain(mandatory = False),
-     doc = dedent("""\
-         Builds a shared library using the unstable Rust ABI.
-@@ -1288,6 +1294,7 @@
-     cfg = _rust_static_library_transition,
-     toolchains = [
-         str(Label("//rust:toolchain_type")),
-+        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
-     ] + use_cc_toolchain(mandatory = False),
-     provides = [
-         CcInfo,
-@@ -1349,6 +1356,7 @@
-     cfg = _rust_shared_library_transition,
-     toolchains = [
-         str(Label("//rust:toolchain_type")),
-+        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
-     ] + use_cc_toolchain(mandatory = False),
-     provides = [
-         CcInfo,
-@@ -1379,6 +1387,7 @@
-     fragments = ["cpp"],
-     toolchains = [
-         str(Label("//rust:toolchain_type")),
-+        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
-     ] + use_cc_toolchain(mandatory = False),
-     doc = dedent("""\
-         Builds a Rust proc-macro crate.
-@@ -1463,6 +1472,7 @@
-     cfg = _rust_binary_transition,
-     toolchains = [
-         str(Label("//rust:toolchain_type")),
-+        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
-     ] + use_cc_toolchain(mandatory = False),
-     outputs = {
-         "dwp_file": "%{name}.dwp",
-@@ -1712,6 +1722,7 @@
-     test = True,
-     toolchains = [
-         str(Label("//rust:toolchain_type")),
-+        config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
-     ] + use_cc_toolchain(mandatory = False),
-     doc = dedent("""\
-         Builds a Rust test crate.
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -29,6 +29,7 @@
- load("@rules_cc//cc/common:cc_helper.bzl", "cc_helper", "linker_mode")
- load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
- load("@rules_cc//cc/common:debug_package_info.bzl", "DebugPackageInfo")
-+load(":clippy_toolchain.bzl", "find_clippy")
- load(":common.bzl", "rust_common")
- load(":lto.bzl", "construct_lto_arguments")
- load(
-@@ -2223,11 +2224,22 @@
+@@ -2223,11 +2223,21 @@
  
      stamp = is_stamping_enabled(attr)
  
 +    use_clippy = getattr(attr, "clippy_in_compile", False)
 +    clippy_config = getattr(file, "clippy_config", None) if use_clippy else None
-+    clippy_toolchain = find_clippy(ctx, rust_toolchain) if use_clippy else None
 +    if use_clippy:
-+        if not clippy_toolchain:
-+            fail("{}: Clippy compilation requires a Clippy toolchain or driver".format(ctx.label))
-+        tool_file = clippy_toolchain.clippy_driver
++        if not rust_toolchain.clippy_driver:
++            fail("{}: the Rust toolchain does not provide a Clippy driver".format(ctx.label))
++        tool_file = rust_toolchain.clippy_driver
 +
      # Add flags for any 'rustc' lints that are specified.
      lint_files = []
@@ -102,33 +95,19 @@ diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
  
      profiling_dir, profiling_flags = setup_zself_profile(ctx, crate_info)
      rust_flags = rust_flags + profiling_flags
-@@ -2235,7 +2247,13 @@
-     # Use the same stdlib for --sysroot and -L. Otherwise rustc can select
-     # different file names when a remote executor materializes symlinks.
-     sysroot = None
--    if rust_toolchain._toolchain_generated_sysroot and tool_file == rust_toolchain.rustc:
-+    if clippy_toolchain:
-+        sysroot = struct(
-+            anchor = clippy_toolchain.sysroot_anchor,
-+            files = clippy_toolchain.all_files,
-+            rust_std = rust_toolchain.rust_std,
-+        )
-+    elif rust_toolchain._toolchain_generated_sysroot and tool_file == rust_toolchain.rustc:
-         sysroot = getattr(rust_toolchain, "rustc_sysroot", None)
-     compile_inputs, out_dir, build_env_files, build_flags_files, linkstamp_outs, ambiguous_libs = collect_inputs(
-         ctx = ctx,
-@@ -2254,6 +2272,10 @@
+@@ -2254,6 +2264,11 @@
          runtime_libs = runtime_libs,
      )
  
-+    if clippy_config:
-+        # The TOML file is a compile input read by Clippy via CLIPPY_CONF_DIR.
-+        compile_inputs = depset([clippy_config], transitive = [compile_inputs])
++    if use_clippy:
++        # Clippy and its config are separate from the normal compiler inputs.
++        clippy_inputs = [tool_file, clippy_config] if clippy_config else [tool_file]
++        compile_inputs = depset(clippy_inputs, transitive = [compile_inputs, rust_toolchain.clippy_runfiles])
 +
      compile_inputs_metadata = compile_inputs
  
      # Metadata is emitted by a separate -Zno-codegen action. The full action
-@@ -2421,6 +2443,8 @@
+@@ -2421,6 +2436,8 @@
  
      # this is the final list of env vars
      env.update(env_from_args)

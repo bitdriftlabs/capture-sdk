@@ -31,11 +31,10 @@ diff --git a/rust/private/utils.bzl b/rust/private/utils.bzl
 diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
 --- a/rust/private/rust.bzl
 +++ b/rust/private/rust.bzl
-@@ -1128,8 +1128,11 @@
+@@ -1128,7 +1128,10 @@
      fragments = ["cpp"],
      toolchains = [
          str(Label("//rust:toolchain_type")),
-         config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
 -    ] + use_cc_toolchain(mandatory = False),
 +    ],
 +    exec_groups = {
@@ -44,11 +43,10 @@ diff --git a/rust/private/rust.bzl b/rust/private/rust.bzl
      doc = dedent("""\
          Builds a Rust library crate.
  
-@@ -1288,8 +1291,11 @@
+@@ -1288,7 +1291,10 @@
      cfg = _rust_static_library_transition,
      toolchains = [
          str(Label("//rust:toolchain_type")),
-         config_common.toolchain_type(rust_common.clippy_toolchain_type, mandatory = False),
 -    ] + use_cc_toolchain(mandatory = False),
 +    ],
 +    exec_groups = {
