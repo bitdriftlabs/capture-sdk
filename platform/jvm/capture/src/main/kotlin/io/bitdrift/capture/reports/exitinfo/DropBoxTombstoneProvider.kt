@@ -53,7 +53,7 @@ internal class DropBoxTombstoneProvider(
             .takeWhile { entry -> (entry.timeMillis <= exit.timestamp + MATCH_WINDOW_MS).also { if (!it) entry.close() } }
             .mapNotNull { entry -> entry.use { it.parseOrNull(parse) } }
             // A process can also leave tombstones it survives, such as recoverable GWP-ASan reports. The fatal one is the last.
-            .lastOrNull { it.pid == exit.pid && it.uid == exit.realUid }
+            .lastOrNull { it.pid == exit.pid && it.uid == exit.realUid && it.signalInfo.number != DEBUGGER_SIGNAL }
 
     private fun DropBoxManager.Entry.parseOrNull(parse: (InputStream) -> Tombstone): Tombstone? =
         try {
@@ -67,6 +67,9 @@ internal class DropBoxTombstoneProvider(
         // Android 12 and 13 store the tombstone as is, later releases wrap it.
         const val TAG = "SYSTEM_TOMBSTONE_PROTO"
         const val TAG_WITH_HEADERS = "SYSTEM_TOMBSTONE_PROTO_WITH_HEADERS"
+
+        // `BIONIC_SIGNAL_DEBUGGER`: asks a running process for a tombstone without killing it.
+        const val DEBUGGER_SIGNAL = 35
 
         // The entry and the exit record are written independently, in either order.
         const val MATCH_WINDOW_MS = 60_000L

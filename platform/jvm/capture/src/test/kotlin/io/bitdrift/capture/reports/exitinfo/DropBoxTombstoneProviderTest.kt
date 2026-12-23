@@ -14,6 +14,7 @@ import com.nhaarman.mockitokotlin2.doReturn
 import com.nhaarman.mockitokotlin2.mock
 import com.nhaarman.mockitokotlin2.verify
 import com.nhaarman.mockitokotlin2.whenever
+import io.bitdrift.capture.TombstoneProtos.Signal
 import io.bitdrift.capture.TombstoneProtos.Tombstone
 import io.bitdrift.capture.TombstoneProtos.TombstoneWithHeaders
 import org.assertj.core.api.Assertions.assertThat
@@ -81,6 +82,14 @@ class DropBoxTombstoneProviderTest {
         addEntry(PLAIN, EXIT_MS + 60, tombstone().toByteArray())
 
         assertThat(provider.find(exit)).isEqualTo(tombstone())
+    }
+
+    @Test
+    fun find_withOnlyDebuggerDump_shouldReturnNull() {
+        val dump = tombstone().toBuilder().setSignalInfo(Signal.newBuilder().setNumber(35)).build()
+        addEntry(PLAIN, EXIT_MS - 5_000, dump.toByteArray())
+
+        assertThat(provider.find(exit)).isNull()
     }
 
     @Test
