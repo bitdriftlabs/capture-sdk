@@ -176,4 +176,68 @@ describe('OUT-03 manual spans', () => {
       }
     },
   );
+
+  it('timestamps an implicit start at reservation even when neither record writes until later', async () => {
+    browserGlobals();
+    const sdk = await initialize({
+      appId: `span-${crypto.randomUUID()}`,
+      endpoint: 'https://example.test',
+      webSocketUrl: null,
+      apiKey: 'test-key',
+      maxStagedLogs: 1,
+    });
+    const reservedAt = Date.now();
+    const wallClock = jest.spyOn(Date, 'now').mockReturnValue(reservedAt);
+    const monotonicClock = jest.spyOn(performance, 'now').mockReturnValue(1000);
+    try {
+      const span = sdk.reserveSpan('checkout')!;
+      wallClock.mockReturnValue(reservedAt + 200);
+      monotonicClock.mockReturnValue(1200);
+      const ending = span.end('success');
+      wallClock.mockReturnValue(reservedAt + 300);
+      monotonicClock.mockReturnValue(1300);
+      await ending;
+
+      const logs = await sdk.readCapture(await sdk.capture());
+      expect(logs.map(({ timestampMs }) => timestampMs)).toEqual([
+        reservedAt,
+        reservedAt + 200,
+      ]);
+      expect(logs[1].fields._duration_ms).toBe('200');
+    } finally {
+      monotonicClock.mockRestore();
+      wallClock.mockRestore();
+      await sdk.shutdown();
+    }
+  });
+
+  it.each([1, 2])(
+    'queues a reserved span end before the next log with %i staging slots',
+    async (maxStagedLogs) => {
+      browserGlobals();
+      const sdk = await initialize({
+        appId: `span-${crypto.randomUUID()}`,
+        endpoint: 'https://example.test',
+        webSocketUrl: null,
+        apiKey: 'test-key',
+        maxStagedLogs,
+      });
+      try {
+        const span = sdk.reserveSpan('checkout')!;
+        await span.start();
+        await Promise.all([span.end('success'), sdk.log('info', 'after span')]);
+
+        const logs = await sdk.readCapture(await sdk.capture());
+        expect(
+          logs.map(({ fields, message }) => fields._span_type ?? message),
+        ).toEqual(
+          maxStagedLogs === 1
+            ? ['start', 'end']
+            : ['start', 'end', 'after span'],
+        );
+      } finally {
+        await sdk.shutdown();
+      }
+    },
+  );
 });

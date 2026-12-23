@@ -565,6 +565,7 @@ export class BrowserCapture {
   private captureReplayWrites?: (() => Promise<void>)[];
   private stagedLogCount = 0;
   private stagedLogBytes = 0;
+  private spanCompletionSlotUsed = false;
   private stagedStateChanges = 0;
   private stagedStateBytes = 0;
   private memoryFallback?: MemoryLogStore;
@@ -1422,16 +1423,22 @@ export class BrowserCapture {
   ): Promise<void> {
     if (this.closed) return Promise.resolve();
     this.syncNetworkAvailability();
-    if (
-      this.stagedLogCount >=
-      (this.options.maxStagedLogs ?? DEFAULT_MAX_STAGED_LOGS)
-    ) {
+    const maxStagedLogs = this.options.maxStagedLogs ?? DEFAULT_MAX_STAGED_LOGS;
+    const maxStagedBytes =
+      this.options.maxStagedBytes ?? DEFAULT_MAX_STAGED_BYTES;
+    // A start can occupy the last slot. Allow one terminal record to queue
+    // behind it, still bounded by the per-record staging budget.
+    const canUseCompletionSlot =
+      logType === LogType.SPAN &&
+      fields._span_type === 'end' &&
+      !this.spanCompletionSlotUsed;
+    if (this.stagedLogCount >= maxStagedLogs && !canUseCompletionSlot) {
       this.options.onDiagnostic?.('log_staging_limit', 'count');
       return Promise.resolve();
     }
-    const stagingBudget =
-      (this.options.maxStagedBytes ?? DEFAULT_MAX_STAGED_BYTES) -
-      this.stagedLogBytes;
+    const stagingBudget = canUseCompletionSlot
+      ? maxStagedBytes
+      : maxStagedBytes - this.stagedLogBytes;
     const entry = this.prepareLog(
       level,
       message,
@@ -1441,14 +1448,20 @@ export class BrowserCapture {
     );
     if (!entry) return Promise.resolve();
     const { fields: eventFields, bytes: stagedBytes } = entry;
+    const exceedsCount = this.stagedLogCount >= maxStagedLogs;
+    const usesCompletionSlot =
+      exceedsCount || stagedBytes > maxStagedBytes - this.stagedLogBytes;
     if (
-      stagedBytes >
-      (this.options.maxStagedBytes ?? DEFAULT_MAX_STAGED_BYTES) -
-        this.stagedLogBytes
+      usesCompletionSlot &&
+      (!canUseCompletionSlot || this.spanCompletionSlotUsed)
     ) {
-      this.options.onDiagnostic?.('log_staging_limit', 'bytes');
+      this.options.onDiagnostic?.(
+        'log_staging_limit',
+        exceedsCount ? 'count' : 'bytes',
+      );
       return Promise.resolve();
     }
+    if (usesCompletionSlot) this.spanCompletionSlotUsed = true;
     this.stagedLogCount += 1;
     this.stagedLogBytes += stagedBytes;
     const replayFlushed =
@@ -1476,6 +1489,7 @@ export class BrowserCapture {
       .finally(() => {
         this.stagedLogCount -= 1;
         this.stagedLogBytes -= stagedBytes;
+        if (usesCompletionSlot) this.spanCompletionSlotUsed = false;
       })
       .catch((error) => {
         this.options.onDiagnostic?.('log_failed', String(error));

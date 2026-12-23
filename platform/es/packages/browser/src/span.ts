@@ -46,7 +46,7 @@ export class BrowserSpan {
     name: string,
     private readonly emit: Emit,
     options: SpanOptions = {},
-    private readonly deferStart = false,
+    deferStart = false,
   ) {
     this.name = name;
     this.parentSpanId = options.parentSpanId;
@@ -59,16 +59,17 @@ export class BrowserSpan {
         ? { _span_parent_id: options.parentSpanId }
         : {}),
     };
-    this.customStartTimeMs = options.startTimeMs;
+    this.startTimeMs =
+      options.startTimeMs ?? (deferStart ? Date.now() : undefined);
     if (!deferStart) void this.start().catch(() => undefined);
   }
 
-  private readonly customStartTimeMs?: number;
+  private readonly startTimeMs?: number;
 
   start(): Promise<void> {
     if (this.started) return this.startWrite ?? Promise.resolve();
     this.started = true;
-    this.startWrite = this.emit(this.startFields, this.customStartTimeMs);
+    this.startWrite = this.emit(this.startFields, this.startTimeMs);
     return this.startWrite;
   }
 
@@ -82,7 +83,7 @@ export class BrowserSpan {
     const normalizedEndTimeMs =
       endTimeMs !== undefined && Number.isFinite(endTimeMs)
         ? endTimeMs
-        : this.customStartTimeMs !== undefined || this.deferStart
+        : this.startTimeMs !== undefined
           ? Date.now()
           : undefined;
     const normalizedResult: SpanResult = [
@@ -94,8 +95,8 @@ export class BrowserSpan {
       ? result
       : 'unknown';
     const durationMs =
-      this.customStartTimeMs !== undefined && normalizedEndTimeMs !== undefined
-        ? normalizedEndTimeMs - this.customStartTimeMs
+      this.startTimeMs !== undefined && normalizedEndTimeMs !== undefined
+        ? normalizedEndTimeMs - this.startTimeMs
         : monotonicNow() - this.startedAt;
     const endFields = {
       ...this.startFields,
@@ -106,11 +107,7 @@ export class BrowserSpan {
       _duration_ms: String(durationMs),
       _result: normalizedResult,
     };
-    const emitEnd = () => this.emit(endFields, normalizedEndTimeMs);
-    return this.deferStart
-      ? this.start()
-          .catch(() => undefined)
-          .then(emitEnd)
-      : emitEnd();
+    if (!this.started) void this.start().catch(() => undefined);
+    return this.emit(endFields, normalizedEndTimeMs);
   }
 }
