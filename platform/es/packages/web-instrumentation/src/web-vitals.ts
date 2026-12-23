@@ -43,8 +43,18 @@ export const initWebVitals = (): void => {
     // Metrics without entries still belong to the document in which monitoring began.
     const initialPageSpanId = getCurrentPageSpanId();
     const metricParentSpanIds = new Map<string, string>();
+    const minimumStartTime = installed ? performance.now() : undefined;
 
     report = makeSafe((metric: MetricType): void => {
+      // The shared observers may still report work from before this attachment.
+      // Without entries, a metric cannot be dated after a restart.
+      if (
+        minimumStartTime !== undefined &&
+        (!metric.entries.length ||
+          metric.entries.some((entry) => entry.startTime < minimumStartTime))
+      )
+        return;
+
       let parentSpanId = metricParentSpanIds.get(metric.id) ?? null;
       if (!parentSpanId) {
         const firstEntry = metric.entries[0];
