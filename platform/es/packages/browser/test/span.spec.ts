@@ -133,4 +133,47 @@ describe('OUT-03 manual spans', () => {
       await sdk.shutdown();
     }
   });
+
+  it.each(['implicit', 'explicit'] as const)(
+    'records the end after a reserved span’s %s start with one staging slot',
+    async (start) => {
+      browserGlobals();
+      const sdk = await initialize({
+        appId: `span-${crypto.randomUUID()}`,
+        endpoint: 'https://example.test',
+        webSocketUrl: null,
+        apiKey: 'test-key',
+        maxStagedLogs: 1,
+      });
+      const endTime = Date.now();
+      const wallClock = jest.spyOn(Date, 'now').mockReturnValue(endTime);
+      try {
+        const span = sdk.reserveSpan('checkout', {
+          startTimeMs: endTime - 250,
+        })!;
+        if (start === 'explicit') void span.start();
+        const ended = span.end('success');
+        wallClock.mockReturnValue(endTime + 5000);
+        await ended;
+
+        const logs = await sdk.readCapture(await sdk.capture());
+        expect(logs.map((log) => log.timestampMs)).toEqual([
+          endTime - 250,
+          endTime,
+        ]);
+        expect(logs.map((log) => log.fields)).toEqual([
+          expect.objectContaining({ _span_id: span.id, _span_type: 'start' }),
+          expect.objectContaining({
+            _span_id: span.id,
+            _span_type: 'end',
+            _duration_ms: '250',
+          }),
+        ]);
+        expect(sdk.getStatus().diagnosticCounts.log_staging_limit ?? 0).toBe(0);
+      } finally {
+        wallClock.mockRestore();
+        await sdk.shutdown();
+      }
+    },
+  );
 });

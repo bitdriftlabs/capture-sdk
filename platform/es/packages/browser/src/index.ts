@@ -563,7 +563,6 @@ export class BrowserCapture {
   private pending = Promise.resolve();
   private pendingReplayBytes = 0;
   private captureReplayWrites?: (() => Promise<void>)[];
-  private flushingReplay = false;
   private stagedLogCount = 0;
   private stagedLogBytes = 0;
   private stagedStateChanges = 0;
@@ -1454,7 +1453,7 @@ export class BrowserCapture {
     this.stagedLogBytes += stagedBytes;
     const replayFlushed =
       logType !== LogType.REPLAY && this.workflows.hasCaptureActions;
-    if (replayFlushed) this.flushReplayRecorder();
+    if (replayFlushed) this.enqueueReplayFlush();
     this.pending = this.pending
       .then(() =>
         this.record(
@@ -1668,7 +1667,7 @@ export class BrowserCapture {
       (existingLog?.logType ?? pendingOutput?.logType ?? manualLogType) !==
         LogType.REPLAY
     )
-      await this.flushReplayBeforeCapture();
+      await this.writeCapturedReplay(this.collectReplayWrites());
     if (this.drainAbandoned) return;
     const nowMs =
       existingLog?.timestampMs ??
@@ -2754,7 +2753,7 @@ export class BrowserCapture {
       }
       if (response.responseType.case === 'flushBuffers') {
         const flush = response.responseType.value;
-        this.flushReplayRecorder();
+        this.enqueueReplayFlush();
         const operation = this.pending.then(() => this.applyRemoteFlush(flush));
         this.pending = operation.catch((error) => {
           this.options.onDiagnostic?.('remote_flush_failed', String(error));
@@ -3062,32 +3061,36 @@ export class BrowserCapture {
     };
   }
 
-  private flushReplayRecorder(): void {
-    if (this.flushingReplay || !this.activeRecording?.flush) return;
-    this.flushingReplay = true;
+  private collectReplayWrites(): (() => Promise<void>)[] {
+    const writes: (() => Promise<void>)[] = [];
+    const flush = this.activeRecording?.flush;
+    if (!flush || this.captureReplayWrites) return writes;
+    this.captureReplayWrites = writes;
     try {
-      this.activeRecording.flush();
+      flush();
     } catch (error) {
       this.options.onDiagnostic?.(
         'session_replay_capture_failed',
         String(error),
       );
     } finally {
-      this.flushingReplay = false;
-    }
-  }
-
-  private async flushReplayBeforeCapture(): Promise<void> {
-    if (!this.activeRecording?.flush) return;
-    const writes: (() => Promise<void>)[] = [];
-    // Workflow-generated logs and state updates already run in the SDK queue.
-    // Write recorder output inline before capture selection.
-    this.captureReplayWrites = writes;
-    try {
-      this.flushReplayRecorder();
-    } finally {
       this.captureReplayWrites = undefined;
     }
+    return writes;
+  }
+
+  private enqueueReplayFlush(): void {
+    // Collect at submission so later replay cannot enter this capture. Write
+    // ahead of the trigger without using its reserved log staging slot.
+    const writes = this.collectReplayWrites();
+    if (!writes.length) return;
+    const drain = () => this.writeCapturedReplay(writes);
+    this.pending = this.pending.then(drain, drain);
+  }
+
+  private async writeCapturedReplay(
+    writes: (() => Promise<void>)[],
+  ): Promise<void> {
     for (const write of writes) {
       try {
         await write();
@@ -3168,10 +3171,25 @@ export class BrowserCapture {
             LogType.REPLAY,
             stagingBudget,
           );
-          if (entry)
-            this.captureReplayWrites.push(() =>
-              recordReplay(timestamp, entry.fields),
+          if (!entry) return;
+          if (
+            entry.bytes + this.pendingReplayBytes >
+            MAX_PENDING_REPLAY_BYTES
+          ) {
+            this.options.onDiagnostic?.(
+              'session_replay_capture_failed',
+              'replay_batch_limit',
             );
+            return;
+          }
+          this.pendingReplayBytes += entry.bytes;
+          this.captureReplayWrites.push(async () => {
+            try {
+              await recordReplay(timestamp, entry.fields);
+            } finally {
+              this.pendingReplayBytes -= entry.bytes;
+            }
+          });
         };
         const maxLogBytes = Math.min(this.webReplayLogBudget, stagingBudget);
         emit.maxLogBytes = maxLogBytes;

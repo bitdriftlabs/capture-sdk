@@ -39,13 +39,14 @@ export class BrowserSpan {
   private readonly startedAt = monotonicNow();
   private ended = false;
   private started = false;
+  private startWrite?: Promise<void>;
   private readonly startFields: Fields;
 
   constructor(
     name: string,
     private readonly emit: Emit,
     options: SpanOptions = {},
-    deferStart = false,
+    private readonly deferStart = false,
   ) {
     this.name = name;
     this.parentSpanId = options.parentSpanId;
@@ -65,9 +66,10 @@ export class BrowserSpan {
   private readonly customStartTimeMs?: number;
 
   start(): Promise<void> {
-    if (this.started) return Promise.resolve();
+    if (this.started) return this.startWrite ?? Promise.resolve();
     this.started = true;
-    return this.emit(this.startFields, this.customStartTimeMs);
+    this.startWrite = this.emit(this.startFields, this.customStartTimeMs);
+    return this.startWrite;
   }
 
   end(
@@ -77,11 +79,10 @@ export class BrowserSpan {
   ): Promise<void> {
     if (this.ended) return Promise.resolve();
     this.ended = true;
-    if (!this.started) void this.start().catch(() => undefined);
     const normalizedEndTimeMs =
       endTimeMs !== undefined && Number.isFinite(endTimeMs)
         ? endTimeMs
-        : this.customStartTimeMs !== undefined
+        : this.customStartTimeMs !== undefined || this.deferStart
           ? Date.now()
           : undefined;
     const normalizedResult: SpanResult = [
@@ -96,17 +97,20 @@ export class BrowserSpan {
       this.customStartTimeMs !== undefined && normalizedEndTimeMs !== undefined
         ? normalizedEndTimeMs - this.customStartTimeMs
         : monotonicNow() - this.startedAt;
-    return this.emit(
-      {
-        ...this.startFields,
-        ...fields,
-        _span_id: this.id,
-        _span_name: this.name,
-        _span_type: 'end',
-        _duration_ms: String(durationMs),
-        _result: normalizedResult,
-      },
-      normalizedEndTimeMs,
-    );
+    const endFields = {
+      ...this.startFields,
+      ...fields,
+      _span_id: this.id,
+      _span_name: this.name,
+      _span_type: 'end',
+      _duration_ms: String(durationMs),
+      _result: normalizedResult,
+    };
+    const emitEnd = () => this.emit(endFields, normalizedEndTimeMs);
+    return this.deferStart
+      ? this.start()
+          .catch(() => undefined)
+          .then(emitEnd)
+      : emitEnd();
   }
 }

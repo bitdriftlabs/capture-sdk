@@ -1660,9 +1660,13 @@ it('records an initial wireframe and another every three seconds while the page 
   }
 });
 
-it.each(['workflow', 'remote'] as const)(
-  'flushes buffered replay before a %s capture selects its logs',
-  async (kind) => {
+it.each([
+  ['workflow', 'batch'],
+  ['workflow', 'single log'],
+  ['remote', 'single log'],
+] as const)(
+  'flushes buffered replay through the %s capture using a %s with one staging slot',
+  async (kind, emission) => {
     installReplayBrowserGlobals();
     const sdk = await initialize({
       appId: crypto.randomUUID(),
@@ -1670,6 +1674,7 @@ it.each(['workflow', 'remote'] as const)(
       webSocketUrl: null,
       apiKey: 'test',
       sessionReplay: true,
+      maxStagedLogs: 1,
     });
     const { store } = sdk as unknown as { store: LogStore };
     const timestamp = Date.now();
@@ -1680,7 +1685,7 @@ it.each(['workflow', 'remote'] as const)(
         if (!buffered) return;
         buffered = false;
         const event = { timestamp, fields: { rrweb: 'W10=' } };
-        if (kind === 'workflow') emit.batch!([event], 2);
+        if (emission === 'batch') emit.batch!([event], 2);
         else emit(event);
       },
     }));
@@ -1708,8 +1713,17 @@ it.each(['workflow', 'remote'] as const)(
             ],
           },
         ]);
+        // Apply configuration before the trigger enters the queue. Otherwise
+        // the in-queue fallback can hide a failure to flush at submission.
+        await (sdk as unknown as { pending: Promise<void> }).pending;
         await sdk.log('info', 'trigger', {}, { timestampMs: timestamp });
       } else {
+        const earlier = sdk.log(
+          'info',
+          'earlier',
+          {},
+          { timestampMs: timestamp },
+        );
         await (
           sdk as unknown as {
             handleTransportResponse(response: Api.ApiResponse): Promise<void>;
@@ -1722,6 +1736,7 @@ it.each(['workflow', 'remote'] as const)(
             },
           }),
         );
+        await earlier;
       }
       const capture = await store.claim('test', Date.now(), 1000);
       expect(capture).toBeDefined();
@@ -1729,8 +1744,9 @@ it.each(['workflow', 'remote'] as const)(
       expect(rows.map((row) => row.message)).toEqual(
         kind === 'workflow'
           ? ['Screen captured', 'trigger']
-          : ['Screen captured'],
+          : ['earlier', 'Screen captured'],
       );
+      expect(sdk.getStatus().diagnosticCounts.log_staging_limit ?? 0).toBe(0);
     } finally {
       stop();
       await sdk.shutdown();
