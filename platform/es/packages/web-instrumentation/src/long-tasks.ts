@@ -8,6 +8,8 @@
 import { emit, createEvent, onStop, isAttachmentActive } from './collectors.js';
 import { makeSafe, safeCall } from './safe-call.js';
 
+let hasObservedLongTasks = false;
+
 /**
  * Initialize long task monitoring using PerformanceObserver.
  * Long tasks are tasks that block the main thread for > 50ms.
@@ -19,10 +21,15 @@ export const initLongTaskMonitoring = (): void => {
 
   try {
     const isActive = isAttachmentActive();
+    // Keep startup history on the first attachment. On restart, also exclude
+    // tasks that began before this attachment but are delivered live.
+    const buffered = !hasObservedLongTasks;
+    const minimumStartTime = buffered ? 0 : performance.now();
     const observer = new PerformanceObserver(
       makeSafe((list) => {
         if (!isActive()) return;
         for (const entry of list.getEntries()) {
+          if (entry.startTime < minimumStartTime) continue;
           safeCall(() => {
             const taskEntry = entry as PerformanceEntry & {
               attribution?: {
@@ -48,7 +55,8 @@ export const initLongTaskMonitoring = (): void => {
       }),
     );
 
-    observer.observe({ type: 'longtask', buffered: true });
+    observer.observe({ type: 'longtask', buffered });
+    hasObservedLongTasks = true;
     onStop(() => observer.disconnect());
   } catch {
     // Long task observer not supported

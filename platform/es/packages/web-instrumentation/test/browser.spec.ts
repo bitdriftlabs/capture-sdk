@@ -336,3 +336,57 @@ it('drops late request timing after restart and keeps resources from the first a
     window.PerformanceObserver = originalObserver;
   }
 });
+
+it('captures startup long tasks once and parents new tasks to the restarted page', async () => {
+  const originalObserver = window.PerformanceObserver;
+  const previousTask = { startTime: 50, duration: 65 };
+  let deliverLongTasks!: (entries: Partial<PerformanceEntry>[]) => void;
+  window.PerformanceObserver = jest.fn(
+    (callback: PerformanceObserverCallback) => ({
+      observe(options: PerformanceObserverInit) {
+        if (options.type !== 'longtask') return;
+        deliverLongTasks = (entries) =>
+          callback(
+            { getEntries: () => entries } as PerformanceObserverEntryList,
+            {} as PerformanceObserver,
+          );
+        if (options.buffered) deliverLongTasks([previousTask]);
+      },
+      disconnect() {},
+    }),
+  ) as unknown as typeof PerformanceObserver;
+
+  try {
+    await jest.isolateModulesAsync(async () => {
+      const { startBrowserInstrumentation } = await import('../src/browser.js');
+      const now = jest.spyOn(performance, 'now').mockReturnValue(100);
+      const longTasks = (sdk: ReturnType<typeof target>) =>
+        sdk.log.mock.calls
+          .filter(([, name]) => name === 'web_longTask')
+          .map(([, , fields]) => [fields.startTime, fields._span_parent_id]);
+
+      const first = target();
+      instrumentation = startBrowserInstrumentation();
+      await instrumentation.attach(first);
+      expect(longTasks(first)).toEqual([[50, 'sdk-page']]);
+      await instrumentation.stop();
+
+      now.mockReturnValue(300);
+      const second = target();
+      second.startSpan.mockReturnValue({
+        id: 'restarted-page',
+        end: second.end,
+      });
+      instrumentation = startBrowserInstrumentation();
+      deliverLongTasks([
+        { startTime: 280, duration: 60 },
+        { startTime: 350, duration: 70 },
+      ]);
+      await instrumentation.attach(second);
+      expect(longTasks(second)).toEqual([[350, 'restarted-page']]);
+    });
+  } finally {
+    await instrumentation?.stop();
+    window.PerformanceObserver = originalObserver;
+  }
+});
