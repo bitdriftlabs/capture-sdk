@@ -93,6 +93,33 @@ class NativeCrashProcessorTest {
     }
 
     @Test
+    fun `reports the apk path for libraries with an exclamation mark in their name`() {
+        val report = makeReport(makeTombstone("/data/app/base.apk!libfoo!bar.so", 410, "build-id", fileMapOffset = 4096))
+
+        assertThat(requireBinaryImage(report, 0).path).isEqualTo("/data/app/base.apk")
+    }
+
+    @Test
+    fun `omits images whose computed load address is not the start of a mapping`() {
+        // The library is mapped at 400 but its own addresses start at 5, so pc - relPc points 5 bytes too low.
+        val tombstone =
+            makeTombstone("libfoo.so", 405, "build-id")
+                .toBuilder()
+                .addMemoryMappings(
+                    TombstoneProtos.MemoryMapping
+                        .newBuilder()
+                        .setBeginAddress(400)
+                        .setEndAddress(500),
+                ).build()
+
+        val report = makeReport(tombstone)
+
+        assertThat(report.binaryImagesLength).isEqualTo(0)
+        val thread = requireNotNull(requireNotNull(report.threadDetails).threads(0))
+        assertThat(requireNotNull(thread.stackTrace(0)).imageId).isEqualTo("libfoo.so")
+    }
+
+    @Test
     fun `keeps the full name of dex files extracted from an apk`() {
         val name = "[anon:dalvik-classes2.dex extracted in memory from /data/app/base.apk!classes2.dex]"
 

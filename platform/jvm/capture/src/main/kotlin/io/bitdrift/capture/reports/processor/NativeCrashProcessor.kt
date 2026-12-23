@@ -70,6 +70,7 @@ internal object NativeCrashProcessor {
         val threadOffsets = mutableListOf<Int>()
         val binaryImageOffsets = mutableListOf<Int>()
 
+        val mappingStarts = tombstone.memoryMappingsList.mapTo(mutableSetOf()) { it.beginAddress }
         val referencedImages = mutableSetOf<NativeImage>()
         val stackTraceOffsetsByFrames = mutableMapOf<List<Int>, Int>()
 
@@ -77,7 +78,7 @@ internal object NativeCrashProcessor {
             val frameOffsets =
                 thread.currentBacktraceList
                     .map { frame ->
-                        val image = frame.image()?.also(referencedImages::add)
+                        val image = frame.image(mappingStarts)?.also(referencedImages::add)
 
                         val frameData =
                             FrameData(
@@ -233,15 +234,19 @@ internal object NativeCrashProcessor {
     }
 
     /**
-     * Returns the image a frame belongs to, or null when its address is not mapped. Frames carry everything needed, so
-     * this does not depend on the memory mappings, which some Android 16 builds strip.
+     * Returns the image a frame belongs to, or null when its load address is unknown. Frames carry everything needed, so
+     * this also works without the memory mappings, which some Android 16 builds strip.
      */
-    private fun TombstoneProtos.BacktraceFrame.image(): NativeImage? {
+    private fun TombstoneProtos.BacktraceFrame.image(mappingStarts: Set<Long>): NativeImage? {
         if (fileName == UNMAPPED_FILE_NAME) return null
+        // This is not where the image is mapped when its own addresses do not start at zero. Omit those images, as a
+        // wrong load address gives wrong symbols.
+        val loadAddress = pc - relPc
+        if (mappingStarts.isNotEmpty() && loadAddress !in mappingStarts) return null
         // Android names libraries at an offset inside another file `base.apk!libfoo.so`. Issues are grouped by path, so
         // keep reporting just the file.
-        val path = if (fileMapOffset != 0L) fileName.substringBeforeLast('!') else fileName
-        return NativeImage(id = buildId.ifBlank { path }, path = path, loadAddress = pc - relPc)
+        val path = if (fileMapOffset != 0L) fileName.substringBefore('!') else fileName
+        return NativeImage(id = buildId.ifBlank { path }, path = path, loadAddress = loadAddress)
     }
 
     private fun buildStackTraceVector(
