@@ -243,10 +243,7 @@ internal object NativeCrashProcessor {
         // wrong load address gives wrong symbols.
         val loadAddress = pc - relPc
         if (mappingStarts.isNotEmpty() && loadAddress !in mappingStarts) return null
-        // Android names libraries at an offset inside another file `base.apk!libfoo.so`. Issues are grouped by path, so
-        // keep reporting just the file.
-        val path = if (fileMapOffset != 0L) fileName.substringBefore('!') else fileName
-        return NativeImage(id = buildId.ifBlank { path }, path = path, loadAddress = loadAddress)
+        return NativeImage(id = buildId.ifBlank { fileName }, path = fileName, loadAddress = loadAddress)
     }
 
     private fun buildStackTraceVector(

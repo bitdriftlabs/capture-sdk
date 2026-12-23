@@ -84,19 +84,12 @@ class NativeCrashProcessorTest {
     }
 
     @Test
-    fun `reports the apk path for libraries loaded from an apk`() {
-        val report = makeReport(makeTombstone("/data/app/base.apk!libfoo.so", 410, "build-id", fileMapOffset = 4096))
+    fun `reports the library name for libraries loaded from an apk`() {
+        val report = makeReport(makeTombstone("/data/app/base.apk!libfoo.so", 410, "build-id"))
 
         val image = requireBinaryImage(report, 0)
-        assertThat(image.path).isEqualTo("/data/app/base.apk")
+        assertThat(image.path).isEqualTo("/data/app/base.apk!libfoo.so")
         assertThat(image.id).isEqualTo("build-id")
-    }
-
-    @Test
-    fun `reports the apk path for libraries with an exclamation mark in their name`() {
-        val report = makeReport(makeTombstone("/data/app/base.apk!libfoo!bar.so", 410, "build-id", fileMapOffset = 4096))
-
-        assertThat(requireBinaryImage(report, 0).path).isEqualTo("/data/app/base.apk")
     }
 
     @Test
@@ -117,15 +110,6 @@ class NativeCrashProcessorTest {
         assertThat(report.binaryImagesLength).isEqualTo(0)
         val thread = requireNotNull(requireNotNull(report.threadDetails).threads(0))
         assertThat(requireNotNull(thread.stackTrace(0)).imageId).isEqualTo("libfoo.so")
-    }
-
-    @Test
-    fun `keeps the full name of dex files extracted from an apk`() {
-        val name = "[anon:dalvik-classes2.dex extracted in memory from /data/app/base.apk!classes2.dex]"
-
-        val report = makeReport(makeTombstone(name, 410, null))
-
-        assertThat(requireBinaryImage(report, 0).path).isEqualTo(name)
     }
 
     @Test
@@ -283,7 +267,6 @@ class NativeCrashProcessorTest {
         frameFileName: String,
         framePc: Long,
         frameBuildId: String?,
-        fileMapOffset: Long = 0,
     ): TombstoneProtos.Tombstone {
         val tombstone =
             TombstoneProtos.Tombstone
@@ -302,7 +285,6 @@ class NativeCrashProcessorTest {
                                         it.fileName = frameFileName
                                         it.pc = framePc
                                         it.relPc = 10
-                                        it.fileMapOffset = fileMapOffset
                                         if (frameBuildId != null) {
                                             it.buildId = frameBuildId
                                         }
