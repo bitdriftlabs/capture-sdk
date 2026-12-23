@@ -38,12 +38,14 @@ export class BrowserSpan {
   readonly parentSpanId?: string;
   private readonly startedAt = monotonicNow();
   private ended = false;
+  private started = false;
   private readonly startFields: Fields;
 
   constructor(
     name: string,
     private readonly emit: Emit,
     options: SpanOptions = {},
+    deferStart = false,
   ) {
     this.name = name;
     this.parentSpanId = options.parentSpanId;
@@ -56,11 +58,17 @@ export class BrowserSpan {
         ? { _span_parent_id: options.parentSpanId }
         : {}),
     };
-    void emit(this.startFields, options.startTimeMs).catch(() => undefined);
     this.customStartTimeMs = options.startTimeMs;
+    if (!deferStart) void this.start().catch(() => undefined);
   }
 
   private readonly customStartTimeMs?: number;
+
+  start(): Promise<void> {
+    if (this.started) return Promise.resolve();
+    this.started = true;
+    return this.emit(this.startFields, this.customStartTimeMs);
+  }
 
   end(
     result: SpanResult,
@@ -69,6 +77,7 @@ export class BrowserSpan {
   ): Promise<void> {
     if (this.ended) return Promise.resolve();
     this.ended = true;
+    if (!this.started) void this.start().catch(() => undefined);
     const normalizedEndTimeMs =
       endTimeMs !== undefined && Number.isFinite(endTimeMs)
         ? endTimeMs

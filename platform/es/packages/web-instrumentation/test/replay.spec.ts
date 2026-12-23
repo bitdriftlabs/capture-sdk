@@ -9,7 +9,9 @@ import { randomBytes } from 'node:crypto';
 import { inflateSync } from 'fflate';
 import { TextEncoder } from 'node:util';
 import { EventType, IncrementalSource, type eventWithTime } from '@rrweb/types';
+import { record } from '@rrweb/record';
 import { sanitizeCss } from '../src/replay-css.js';
+import { createReplaySanitizer } from '../src/replay-privacy.js';
 import { startReplay, type ReplayLog } from '../src/replay.js';
 
 Object.assign(globalThis, { TextEncoder });
@@ -121,6 +123,7 @@ it('redacts incremental changes, flushes on pagehide and detaches on stop', asyn
   );
   expect(JSON.stringify(events)).not.toContain('secret');
   expect(logs.at(-1)?.fields.rrweb_sequence).toBe('1');
+  expect(logs.at(-1)?.fields.rrweb_baseline).toBe('0');
   replay.stop();
   document.body.textContent = 'after';
   await Promise.resolve();
@@ -263,6 +266,10 @@ it('can take a fresh masked baseline on request', () => {
   expect(JSON.stringify(baseline[1])).toContain('"tagName":"button"');
   expect(JSON.stringify(baseline[1])).toContain('"class":"primary"');
   expect(JSON.stringify(baseline[1])).not.toContain('private');
+  expect(logs.at(-1)?.fields).toMatchObject({
+    rrweb_sequence: '1',
+    rrweb_baseline: '1',
+  });
 });
 
 it('carries a large styled snapshot in one browser log at the default budget', () => {
@@ -299,4 +306,62 @@ it('keeps descendant edits and private stylesheet rules out of replay', async ()
   const updates = JSON.stringify(decode().slice(2));
   expect(updates).not.toMatch(/private-descendant|private-rule/);
   expect(updates).toContain('public-update');
+});
+
+it('prunes former stylesheet adopters while keeping updates blocked for current private adopters', () => {
+  const sheet = {} as CSSStyleSheet;
+  const replacement = {} as CSSStyleSheet;
+  const owners = [document.createElement('div'), document.createElement('div')];
+  document.body.append(...owners);
+  owners[1].setAttribute('data-redacted', '');
+  const roots = owners.map((owner) => {
+    const root = owner.attachShadow({ mode: 'open' });
+    Object.defineProperty(root, 'adoptedStyleSheets', {
+      value: [sheet],
+      writable: true,
+    });
+    return root;
+  });
+  const nodes = jest
+    .spyOn(record.mirror, 'getNode')
+    .mockImplementation((id) => owners[id - 1] ?? null);
+  try {
+    const sanitize = createReplaySanitizer(true);
+    const adopt = (id: number, styleIds: number[]) =>
+      sanitize({
+        type: EventType.IncrementalSnapshot,
+        timestamp: 1,
+        data: { source: IncrementalSource.AdoptedStyleSheet, id, styleIds },
+      });
+    const update = () =>
+      sanitize({
+        type: EventType.IncrementalSnapshot,
+        timestamp: 2,
+        data: {
+          source: IncrementalSource.StyleSheetRule,
+          styleId: 10,
+          adds: [{ rule: '.public{color:blue}', index: 0 }],
+        },
+      });
+    expect(adopt(1, [10])).toBeDefined();
+    expect(adopt(2, [10])).toBeUndefined();
+    expect(update()).toBeUndefined();
+
+    roots[1].adoptedStyleSheets = [replacement];
+    adopt(2, [11]);
+    expect(update()).toBeDefined();
+    roots[1].adoptedStyleSheets = [sheet];
+    adopt(2, [10]);
+    expect(update()).toBeUndefined();
+
+    // The installed rrweb version does not emit an event for an empty list.
+    roots[1].adoptedStyleSheets = [];
+    expect(update()).toBeDefined();
+    roots[1].adoptedStyleSheets = [sheet];
+    adopt(2, [10]);
+    owners[1].remove();
+    expect(update()).toBeDefined();
+  } finally {
+    nodes.mockRestore();
+  }
 });

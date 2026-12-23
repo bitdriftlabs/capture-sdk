@@ -27,6 +27,7 @@ export interface ReplayLog {
     rrweb: string;
     rrweb_recording_id: string;
     rrweb_sequence: string;
+    rrweb_baseline?: string;
     rrweb_part: string;
     rrweb_parts: string;
   };
@@ -99,6 +100,7 @@ export function startReplay(
   const encoder = new TextEncoder();
   const sanitize = createReplaySanitizer(captureStyles);
   let sequence = 0;
+  let baseline: string | undefined;
   let events: string[] = [];
   let length = 0;
   let timestamp = 0;
@@ -117,6 +119,7 @@ export function startReplay(
     if (bytes.length > MAX_BATCH_BYTES) return;
     const batchTimestamp = timestamp;
     const batchParentSpanId = parentSpanId;
+    const batchBaseline = baseline;
     // Large styled snapshots can exceed the SDK staging budget before the
     // recorder finishes emitting their parts. Compress the batch first so it
     // enters the queue in fewer, smaller logs.
@@ -134,6 +137,9 @@ export function startReplay(
         rrweb,
         rrweb_recording_id: recordingId,
         rrweb_sequence: batch,
+        ...(batchBaseline === undefined
+          ? {}
+          : { rrweb_baseline: batchBaseline }),
         rrweb_part: String(part),
         rrweb_parts: String(count),
       };
@@ -188,6 +194,7 @@ export function startReplay(
     const json = JSON.stringify(event);
     length += json.length;
     events.push(json);
+    if (event.type === EventType.FullSnapshot) baseline = String(sequence);
     if (
       event.type === EventType.FullSnapshot ||
       length >= BASE64_CHUNK_BYTES ||

@@ -506,8 +506,13 @@ export class BrowserCapture {
   private readonly activityListener = () => this.session.activity();
   private readonly navigationTarget?: EventTarget;
   private readonly visibilityListener = () => {
-    if (!document.hidden) this.session.activity();
-    if (this.replayRecorder) this.syncReplay();
+    if (document.hidden) {
+      if (this.replayRecorder) this.syncReplay();
+      return;
+    }
+    this.session.activity();
+    // Let the collector reserve the resumed page span during event dispatch.
+    if (this.replayRecorder) queueMicrotask(() => this.syncReplay());
   };
   private readonly pagehideListener = () => {
     this.pageSuspended = true;
@@ -517,7 +522,7 @@ export class BrowserCapture {
   private readonly pageshowListener = () => {
     this.pageSuspended = false;
     this.resumeConnection();
-    this.syncReplay();
+    queueMicrotask(() => this.syncReplay());
   };
   private readonly offlineListener = () => this.syncNetworkAvailability();
   private readonly onlineListener = () => this.syncNetworkAvailability();
@@ -557,6 +562,8 @@ export class BrowserCapture {
   private hasWorkflowConfiguration = false;
   private pending = Promise.resolve();
   private pendingReplayBytes = 0;
+  private captureReplayWrites?: (() => Promise<void>)[];
+  private flushingReplay = false;
   private stagedLogCount = 0;
   private stagedLogBytes = 0;
   private stagedStateChanges = 0;
@@ -1353,6 +1360,22 @@ export class BrowserCapture {
   }
 
   startSpan(name: string, options: SpanOptions = {}): BrowserSpan | undefined {
+    return this.createSpan(name, options, false);
+  }
+
+  /** Reserve a span ID now and let the collector submit its start in order. */
+  reserveSpan(
+    name: string,
+    options: SpanOptions = {},
+  ): BrowserSpan | undefined {
+    return this.createSpan(name, options, true);
+  }
+
+  private createSpan(
+    name: string,
+    options: SpanOptions,
+    deferStart: boolean,
+  ): BrowserSpan | undefined {
     if (
       this.closed ||
       !name ||
@@ -1376,6 +1399,7 @@ export class BrowserCapture {
             timestampMs,
           ),
         { ...options, fields },
+        deferStart,
       );
     } catch (error) {
       this.options.onDiagnostic?.('invalid_span', String(error));
@@ -1428,6 +1452,9 @@ export class BrowserCapture {
     }
     this.stagedLogCount += 1;
     this.stagedLogBytes += stagedBytes;
+    const replayFlushed =
+      logType !== LogType.REPLAY && this.workflows.hasCaptureActions;
+    if (replayFlushed) this.flushReplayRecorder();
     this.pending = this.pending
       .then(() =>
         this.record(
@@ -1444,6 +1471,7 @@ export class BrowserCapture {
           commandPhase,
           commandToken,
           attribution,
+          replayFlushed,
         ),
       )
       .finally(() => {
@@ -1627,11 +1655,20 @@ export class BrowserCapture {
       BrowserLog,
       'sessionId' | 'tabId' | 'parentSessionId' | 'previousSessionId'
     >,
+    replayFlushed = false,
   ): Promise<void> {
     if (pendingOutput && ++this.generatedSinceYield >= 8) {
       this.generatedSinceYield = 0;
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
+    if (this.drainAbandoned) return;
+    if (
+      this.workflows.hasCaptureActions &&
+      !replayFlushed &&
+      (existingLog?.logType ?? pendingOutput?.logType ?? manualLogType) !==
+        LogType.REPLAY
+    )
+      await this.flushReplayBeforeCapture();
     if (this.drainAbandoned) return;
     const nowMs =
       existingLog?.timestampMs ??
@@ -2717,6 +2754,7 @@ export class BrowserCapture {
       }
       if (response.responseType.case === 'flushBuffers') {
         const flush = response.responseType.value;
+        this.flushReplayRecorder();
         const operation = this.pending.then(() => this.applyRemoteFlush(flush));
         this.pending = operation.catch((error) => {
           this.options.onDiagnostic?.('remote_flush_failed', String(error));
@@ -3024,6 +3062,44 @@ export class BrowserCapture {
     };
   }
 
+  private flushReplayRecorder(): void {
+    if (this.flushingReplay || !this.activeRecording?.flush) return;
+    this.flushingReplay = true;
+    try {
+      this.activeRecording.flush();
+    } catch (error) {
+      this.options.onDiagnostic?.(
+        'session_replay_capture_failed',
+        String(error),
+      );
+    } finally {
+      this.flushingReplay = false;
+    }
+  }
+
+  private async flushReplayBeforeCapture(): Promise<void> {
+    if (!this.activeRecording?.flush) return;
+    const writes: (() => Promise<void>)[] = [];
+    // Workflow-generated logs and state updates already run in the SDK queue.
+    // Write recorder output inline before capture selection.
+    this.captureReplayWrites = writes;
+    try {
+      this.flushReplayRecorder();
+    } finally {
+      this.captureReplayWrites = undefined;
+    }
+    for (const write of writes) {
+      try {
+        await write();
+      } catch (error) {
+        this.options.onDiagnostic?.(
+          'session_replay_capture_failed',
+          String(error),
+        );
+      }
+    }
+  }
+
   private syncReplay(): void {
     const replay = this.options.sessionReplay;
     if (
@@ -3061,12 +3137,42 @@ export class BrowserCapture {
             undefined,
             attribution,
           );
-        const emit: ReplayEmitter = ({ timestamp, fields }) => {
-          if (!active || !Number.isFinite(timestamp)) return;
-          void enqueueReplay(timestamp, fields);
-        };
         const stagingBudget =
           this.options.maxStagedBytes ?? DEFAULT_MAX_STAGED_BYTES;
+        const recordReplay = (timestamp: number, fields: Fields) =>
+          this.record(
+            'info',
+            'Screen captured',
+            fields,
+            0,
+            undefined,
+            undefined,
+            timestamp,
+            undefined,
+            LogType.REPLAY,
+            false,
+            undefined,
+            undefined,
+            attribution,
+          );
+        const emit: ReplayEmitter = ({ timestamp, fields }) => {
+          if (!active || this.closed || !Number.isFinite(timestamp)) return;
+          if (!this.captureReplayWrites) {
+            void enqueueReplay(timestamp, fields);
+            return;
+          }
+          const entry = this.prepareLog(
+            'info',
+            'Screen captured',
+            fields,
+            LogType.REPLAY,
+            stagingBudget,
+          );
+          if (entry)
+            this.captureReplayWrites.push(() =>
+              recordReplay(timestamp, entry.fields),
+            );
+        };
         const maxLogBytes = Math.min(this.webReplayLogBudget, stagingBudget);
         emit.maxLogBytes = maxLogBytes;
         emit.batch = (logs, bytes, resize) => {
@@ -3105,8 +3211,8 @@ export class BrowserCapture {
           // Reserve one FIFO job for the whole batch, so a workflow triggered
           // by a later log cannot capture between two parts of a baseline.
           // Only one encoded part is materialized at a time.
-          this.pending = this.pending
-            .then(async () => {
+          const writeBatch = async () => {
+            try {
               let parts = logs;
               if (resize) {
                 // Use routing in effect when this job runs and fields captured when it was queued.
@@ -3143,32 +3249,20 @@ export class BrowserCapture {
                   commonFields,
                 );
                 if (!entry) return;
-                await this.record(
-                  'info',
-                  'Screen captured',
-                  entry.fields,
-                  0,
-                  undefined,
-                  undefined,
-                  timestamp,
-                  undefined,
-                  LogType.REPLAY,
-                  false,
-                  undefined,
-                  undefined,
-                  attribution,
-                );
+                await recordReplay(timestamp, entry.fields);
               }
-            })
-            .catch((error) => {
+            } catch (error) {
               this.options.onDiagnostic?.(
                 'session_replay_capture_failed',
                 String(error),
               );
-            })
-            .finally(() => {
+            } finally {
               this.pendingReplayBytes -= queuedBytes;
-            });
+            }
+          };
+          if (this.captureReplayWrites)
+            this.captureReplayWrites.push(writeBatch);
+          else this.pending = this.pending.then(writeBatch, writeBatch);
         };
         const recording = this.replayRecorder(emit);
         this.activeRecording = {

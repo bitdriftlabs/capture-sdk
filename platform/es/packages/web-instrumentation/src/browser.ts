@@ -30,6 +30,12 @@ interface PageSpan {
   end(result: 'success', fields: Fields, timestampMs: number): Promise<void>;
 }
 
+interface ReservedPageSpan extends PageSpan {
+  start(): Promise<void>;
+}
+
+type PageSpanOptions = { startTimeMs: number; fields: Fields };
+
 /** The part of BrowserCapture used by the standalone bundle. */
 export interface InstrumentationTarget {
   withLogCapacity?<T>(submit: () => T): Promise<T>;
@@ -39,10 +45,11 @@ export interface InstrumentationTarget {
     fields: Fields,
     options: { timestampMs: number },
   ): Promise<void>;
-  startSpan(
+  startSpan(name: string, options: PageSpanOptions): PageSpan | undefined;
+  reserveSpan?(
     name: string,
-    options: { startTimeMs: number; fields: Fields },
-  ): PageSpan | undefined;
+    options: PageSpanOptions,
+  ): ReservedPageSpan | undefined;
 }
 
 export interface BrowserInstrumentationOptions {
@@ -67,7 +74,10 @@ export function startBrowserInstrumentation(
 ) {
   const staging: StagedEvent[] = [];
   const encoder = new TextEncoder();
-  const spans = new Map<string, PageSpan>();
+  const spans = new Map<
+    string,
+    PageSpan & Partial<Pick<ReservedPageSpan, 'start'>>
+  >();
   let stagedBytes = 0;
   let stagedPage: StagedEvent | undefined;
   let target: InstrumentationTarget | undefined;
@@ -75,20 +85,33 @@ export function startBrowserInstrumentation(
   let attaching = false;
   let stopped = false;
 
+  function spanOptions(
+    event: Extract<InstrumentationEvent, { type: 'pageView' }>,
+  ): PageSpanOptions {
+    return {
+      fields: { url: event.url, reason: event.reason },
+      startTimeMs: event.timestamp,
+    };
+  }
+
+  function rememberSpan(
+    id: string,
+    span: PageSpan & Partial<Pick<ReservedPageSpan, 'start'>>,
+  ) {
+    spans.set(id, span);
+    if (spans.size > MAX_PAGE_SPANS) {
+      const oldest = spans.keys().next().value;
+      if (oldest !== undefined) spans.delete(oldest);
+    }
+  }
+
   function forward(event: InstrumentationEvent, sdk: InstrumentationTarget) {
     if (event.type === 'pageView') {
       if (event.action === 'start') {
-        const span = sdk.startSpan('web_page_view', {
-          fields: { url: event.url, reason: event.reason },
-          startTimeMs: event.timestamp,
-        });
-        if (span) {
-          spans.set(event.spanId, span);
-          if (spans.size > MAX_PAGE_SPANS) {
-            const oldest = spans.keys().next().value;
-            if (oldest !== undefined) spans.delete(oldest);
-          }
-        }
+        const reserved = spans.get(event.spanId);
+        if (reserved) return reserved.start?.().catch(() => undefined);
+        const span = sdk.startSpan('web_page_view', spanOptions(event));
+        if (span) rememberSpan(event.spanId, span);
       } else {
         return spans
           .get(event.spanId)
@@ -173,8 +196,16 @@ export function startBrowserInstrumentation(
       const bytes = encoder.encode(json).byteLength;
       if (bytes > MAX_STAGED_BYTES) return;
       const entry: StagedEvent = { event: JSON.parse(json), bytes };
-      if (event.type === 'pageView')
+      if (event.type === 'pageView') {
         stagedPage = event.action === 'start' ? entry : undefined;
+        if (event.action === 'start') {
+          const span = target?.reserveSpan?.(
+            'web_page_view',
+            spanOptions(event),
+          );
+          if (span) rememberSpan(event.spanId, span);
+        }
+      }
       staging.push(entry);
       stagedBytes += bytes;
       while (

@@ -22,6 +22,46 @@ function target() {
   return { startSpan: jest.fn(() => ({ id: 'sdk-page', end })), log, end };
 }
 
+it('reserves the resumed page ID before the backpressured start is submitted', async () => {
+  let release!: () => void;
+  let blocked: Promise<void> | undefined;
+  const start = jest.fn().mockResolvedValue(undefined);
+  const sdk = {
+    ...target(),
+    reserveSpan: jest.fn(() => ({
+      id: 'resumed-page',
+      start,
+      end: jest.fn().mockResolvedValue(undefined),
+    })),
+    async withLogCapacity<T>(submit: () => T): Promise<T> {
+      if (blocked) await blocked;
+      return submit();
+    },
+  };
+  const visibility = jest
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('visible');
+  instrumentation = startBrowserInstrumentation();
+  await instrumentation.attach(sdk);
+  expect(instrumentation.getPageSpanId()).toBe('sdk-page');
+  blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(instrumentation.getPageSpanId()).toBeUndefined();
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(instrumentation.getPageSpanId()).toBe('resumed-page');
+    expect(start).not.toHaveBeenCalled();
+  } finally {
+    release();
+  }
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(start).toHaveBeenCalledTimes(1);
+});
+
 it('records full startup events with timestamps and page links once the SDK is ready', async () => {
   const sdk = target();
   const originalFetch = window.fetch;

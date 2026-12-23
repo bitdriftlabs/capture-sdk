@@ -1643,6 +1643,7 @@ it('records an initial wireframe and another every three seconds while the page 
     expect(await countFrames()).toBe(3);
     for (const listener of listeners.get('pageshow') ?? [])
       listener(new Event('pageshow'));
+    jest.runAllTicks();
     jest.advanceTimersByTime(0);
     expect(await countFrames()).toBe(4);
     jest.advanceTimersByTime(3_000);
@@ -1658,6 +1659,84 @@ it('records an initial wireframe and another every three seconds while the page 
     jest.useRealTimers();
   }
 });
+
+it.each(['workflow', 'remote'] as const)(
+  'flushes buffered replay before a %s capture selects its logs',
+  async (kind) => {
+    installReplayBrowserGlobals();
+    const sdk = await initialize({
+      appId: crypto.randomUUID(),
+      endpoint: 'https://example.test',
+      webSocketUrl: null,
+      apiKey: 'test',
+      sessionReplay: true,
+    });
+    const { store } = sdk as unknown as { store: LogStore };
+    const timestamp = Date.now();
+    let buffered = true;
+    const stop = sdk.registerReplayRecorder((emit) => ({
+      stop() {},
+      flush() {
+        if (!buffered) return;
+        buffered = false;
+        const event = { timestamp, fields: { rrweb: 'W10=' } };
+        if (kind === 'workflow') emit.batch!([event], 2);
+        else emit(event);
+      },
+    }));
+    try {
+      if (kind === 'workflow') {
+        sdk.configurePreviewWorkflows([
+          {
+            id: 'capture',
+            execution: 'exclusive',
+            states: [
+              {
+                id: 'waiting',
+                transitions: [
+                  {
+                    to: 'finished',
+                    matcher: {
+                      type: 'message',
+                      predicate: { op: 'equals', value: 'trigger' },
+                    },
+                    actions: [{ type: 'capture' }],
+                  },
+                ],
+              },
+              { id: 'finished', transitions: [] },
+            ],
+          },
+        ]);
+        await sdk.log('info', 'trigger', {}, { timestampMs: timestamp });
+      } else {
+        await (
+          sdk as unknown as {
+            handleTransportResponse(response: Api.ApiResponse): Promise<void>;
+          }
+        ).handleTransportResponse(
+          create(Api.ApiResponseSchema, {
+            responseType: {
+              case: 'flushBuffers',
+              value: create(Api.FlushBuffersSchema),
+            },
+          }),
+        );
+      }
+      const capture = await store.claim('test', Date.now(), 1000);
+      expect(capture).toBeDefined();
+      const rows = await store.readBatch(capture!);
+      expect(rows.map((row) => row.message)).toEqual(
+        kind === 'workflow'
+          ? ['Screen captured', 'trigger']
+          : ['Screen captured'],
+      );
+    } finally {
+      stop();
+      await sdk.shutdown();
+    }
+  },
+);
 
 it('starts and stops one replay recorder when registration expires an idle session', async () => {
   installReplayBrowserGlobals();
@@ -1910,6 +1989,7 @@ it('routes custom replay through REPLAY logs and restarts with a new session or 
     expect(stop).toHaveBeenCalledTimes(2);
     for (const listener of listeners.get('pageshow') ?? [])
       listener(new Event('pageshow'));
+    await Promise.resolve();
     expect(start).toHaveBeenCalledTimes(3);
     unregister();
     unregister();

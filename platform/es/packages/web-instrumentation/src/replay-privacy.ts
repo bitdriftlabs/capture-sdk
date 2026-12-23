@@ -140,13 +140,42 @@ function sanitizeRule(rule: styleSheetAddRule) {
 export function createReplaySanitizer(captureStyles: boolean) {
   // Constructed stylesheets have no owner node. Remember the recorded adopters
   // before accepting later CSSOM changes addressed only by stylesheet ID.
-  const styleOwners = new Map<number, Set<number>>();
+  const styleOwners = new Map<number, Map<number, CSSStyleSheet | undefined>>();
+  const hostStyles = new Map<number, Set<number>>();
+
+  function adoptionRoot(node: Node | null): Document | ShadowRoot | null {
+    if (
+      node instanceof Document ||
+      (typeof ShadowRoot !== 'undefined' && node instanceof ShadowRoot)
+    )
+      return node;
+    return node instanceof Element ? node.shadowRoot : null;
+  }
+
+  function removeOwner(styleId: number, hostId: number) {
+    const owners = styleOwners.get(styleId);
+    owners?.delete(hostId);
+    if (!owners?.size) styleOwners.delete(styleId);
+    const styles = hostStyles.get(hostId);
+    styles?.delete(styleId);
+    if (!styles?.size) hostStyles.delete(hostId);
+  }
 
   function visibleStyle(data: { id?: number; styleId?: number }): boolean {
     if (data.id !== undefined && data.id !== -1) return isVisible(data.id);
-    const owners =
-      data.styleId === undefined ? undefined : styleOwners.get(data.styleId);
-    return !!owners?.size && [...owners].every(isVisible);
+    const styleId = data.styleId;
+    if (styleId === undefined) return false;
+    const owners = styleOwners.get(styleId);
+    if (!owners) return false;
+    for (const [hostId, sheet] of owners) {
+      const host = record.mirror.getNode(hostId);
+      const sheets = adoptionRoot(host)?.adoptedStyleSheets;
+      // rrweb omits empty adoption events. Check live membership when the
+      // root is accessible, and keep recorded ownership for closed roots.
+      if (!host?.isConnected || (sheet && sheets && !sheets.includes(sheet)))
+        removeOwner(styleId, hostId);
+    }
+    return owners.size > 0 && [...owners.keys()].every(isVisible);
   }
 
   return function sanitize(event: eventWithTime): eventWithTime | undefined {
@@ -155,6 +184,7 @@ export function createReplaySanitizer(captureStyles: boolean) {
         return { ...event, data: { ...event.data, href: 'about:blank' } };
       case EventType.FullSnapshot:
         styleOwners.clear();
+        hostStyles.clear();
         return {
           ...event,
           data: {
@@ -225,11 +255,25 @@ export function createReplaySanitizer(captureStyles: boolean) {
             };
           case IncrementalSource.AdoptedStyleSheet:
             if (!captureStyles) return;
-            for (const styleId of data.styleIds) {
-              const owners = styleOwners.get(styleId) ?? new Set<number>();
-              owners.add(data.id);
+            for (const styleId of hostStyles.get(data.id) ?? [])
+              removeOwner(styleId, data.id);
+            const sheets = adoptionRoot(
+              record.mirror.getNode(data.id),
+            )?.adoptedStyleSheets;
+            const styles = new Set(data.styleIds);
+            if (styles.size) hostStyles.set(data.id, styles);
+            data.styleIds.forEach((styleId, index) => {
+              const owners =
+                styleOwners.get(styleId) ??
+                new Map<number, CSSStyleSheet | undefined>();
+              owners.set(
+                data.id,
+                sheets?.length === data.styleIds.length
+                  ? sheets[index]
+                  : undefined,
+              );
               styleOwners.set(styleId, owners);
-            }
+            });
             if (!isVisible(data.id)) return;
             return {
               ...event,

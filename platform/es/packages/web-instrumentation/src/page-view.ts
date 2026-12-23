@@ -219,6 +219,10 @@ export const initPageViewTracking = (): void => {
     );
 
     // Track page unload
+    listen(window, 'pageshow', () => {
+      if (document.visibilityState === 'visible' && !currentPageSpanId)
+        startPageView(window.location.href, 'navigation');
+    });
     listen(
       window,
       'pagehide',
