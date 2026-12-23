@@ -85,11 +85,31 @@ class NativeCrashProcessorTest {
 
     @Test
     fun `reports the library name for libraries loaded from an apk`() {
-        val report = makeReport(makeTombstone("/data/app/base.apk!libfoo.so", 410, "build-id"))
+        val withoutMappings = makeTombstone("/data/app/base.apk!libfoo.so", 410, "build-id")
+        // Mappings only name the APK.
+        val withMappings =
+            withoutMappings
+                .toBuilder()
+                .addMemoryMappings(
+                    TombstoneProtos.MemoryMapping
+                        .newBuilder()
+                        .setBeginAddress(400)
+                        .setEndAddress(500)
+                        .setMappingName("/data/app/base.apk")
+                        .setBuildId("build-id"),
+                ).build()
 
-        val image = requireBinaryImage(report, 0)
-        assertThat(image.path).isEqualTo("/data/app/base.apk!libfoo.so")
-        assertThat(image.id).isEqualTo("build-id")
+        listOf(withoutMappings, withMappings).forEach { tombstone ->
+            val report = makeReport(tombstone)
+
+            assertThat(report.binaryImagesLength).isEqualTo(1)
+            val image = requireBinaryImage(report, 0)
+            assertThat(image.path).isEqualTo("/data/app/base.apk!libfoo.so")
+            assertThat(image.id).isEqualTo("build-id")
+            assertThat(image.loadAddress).isEqualTo(400.toULong())
+            val thread = requireNotNull(requireNotNull(report.threadDetails).threads(0))
+            assertThat(requireNotNull(thread.stackTrace(0)).imageId).isEqualTo(image.id)
+        }
     }
 
     @Test
