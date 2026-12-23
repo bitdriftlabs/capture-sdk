@@ -65,7 +65,8 @@ runs:
       if: inputs.setup-emulator == 'true'
       uses: actions/setup-java@v4
       with:
-        distribution: 'zulu'
+        # Temurin is preinstalled on GitHub's runners; other distributions are downloaded.
+        distribution: 'temurin'
         java-version: ${{ inputs.java-version }}
         cache: ${{ inputs.setup-gradle-cache == 'true' && 'gradle' || '' }}
 
