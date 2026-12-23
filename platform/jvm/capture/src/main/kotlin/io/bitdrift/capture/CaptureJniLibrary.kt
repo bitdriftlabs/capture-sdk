@@ -251,7 +251,7 @@ internal object CaptureJniLibrary : IBridge, ICommandBridge {
      *        corresponding to the last session ID during the previous process run.
      * @param overrideOccurredAtUnixMilliseconds used to override the timestamp of the log.
      */
-    external fun writeLog(
+    external override fun writeLog(
         loggerId: Long,
         logType: Int,
         logLevel: Int,

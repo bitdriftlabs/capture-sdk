@@ -2,6 +2,7 @@ name: check_generated_js
 on:
   pull_request:
     paths:
+      - '.github/workflows/check_generated_js.yaml'
       - 'platform/webview/**'
       - 'platform/es/packages/web-instrumentation/src/**'
 # Cancel in-progress CI jobs when a new commit is pushed to a PR.
@@ -33,6 +34,9 @@ jobs:
       # Build TypeScript and generate files
       - name: Build TS
         run: make build-ts
+
+      - name: Test WebView instrumentation
+        run: make test-ts
 
       # Check for uncommitted changes
       - name: Check for uncommitted changes
