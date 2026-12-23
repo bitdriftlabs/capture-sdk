@@ -120,7 +120,7 @@ for (const install of ['script tags', 'npm imports']) {
       document.querySelector('main')!.classList.add('updated');
       const capture = await sdk.capture();
       unregisterReplay();
-      instrumentation.stop();
+      await instrumentation.stop();
       return { session: capture.triggerSessionId, diagnostics };
     }, config);
 

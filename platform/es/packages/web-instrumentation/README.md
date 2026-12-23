@@ -11,7 +11,7 @@ The build produces npm entry points with TypeScript declarations and two standal
 
 ## npm
 
-Call `startBrowserInstrumentation()` before initializing the core SDK to collect startup activity. Pass initialization to `attach()`. The add-on holds up to 256 events or 256 KiB in memory until the core accepts them. Call `stop()` to remove the collectors and end the active page span.
+Call `startBrowserInstrumentation()` before initializing the core SDK to collect startup activity. Pass initialization to `attach()`. The add-on holds up to 256 events or 256 KiB in memory until the core accepts them. `stop()` removes the collectors immediately. Await it to drain queued telemetry and end the active page span before shutting down the SDK.
 
 ```ts
 import { initialize } from '@bitdrift/browser';
@@ -34,7 +34,7 @@ const unregisterReplay = registerReplay(sdk, {
 
 // On teardown:
 unregisterReplay();
-instrumentation.stop();
+await instrumentation.stop();
 await sdk.shutdown();
 ```
 
@@ -68,6 +68,8 @@ Serve the three built scripts as static assets. A page can call `startBrowserIns
 ```
 
 The `browser.global.js` script comes from the core browser SDK package. Copy `instrumentation.global.js` and `replay.global.js` from this package.
+
+On teardown, await `instrumentation.stop()` before calling `sdk.shutdown()`, just as with the npm entry point.
 
 ## What the add-ons capture
 

@@ -84,6 +84,7 @@ export function startBrowserInstrumentation(
   let draining: Promise<void> | undefined;
   let attaching = false;
   let stopped = false;
+  let stopping: Promise<void> | undefined;
 
   function spanOptions(
     event: Extract<InstrumentationEvent, { type: 'pageView' }>,
@@ -226,12 +227,25 @@ export function startBrowserInstrumentation(
     target = undefined;
   }
 
-  function stop() {
-    if (stopped) return;
+  /** Detach collectors immediately and wait for accepted telemetry to drain. */
+  function stop(): Promise<void> {
+    if (stopping) return stopping;
     stopped = true;
     collectors.stop();
-    if (target && !attaching) void drain(target).then(clear, clear);
-    else clear();
+    const sdk = target;
+    if (sdk) {
+      const finish = async () => {
+        // A drain that just finished may settle after stop queued the page end.
+        do {
+          await drain(sdk);
+        } while (staging.length);
+      };
+      stopping = finish().then(clear, clear);
+    } else {
+      clear();
+      stopping = Promise.resolve();
+    }
+    return stopping;
   }
 
   return {
@@ -247,7 +261,7 @@ export function startBrowserInstrumentation(
         target = ready;
         await drain(ready);
       } catch (error) {
-        stop();
+        void stop();
         throw error;
       } finally {
         attaching = false;

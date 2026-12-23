@@ -11,8 +11,8 @@ import { startBrowserInstrumentation } from '../src/browser.js';
 Object.assign(globalThis, { TextEncoder });
 
 let instrumentation: ReturnType<typeof startBrowserInstrumentation> | undefined;
-afterEach(() => {
-  instrumentation?.stop();
+afterEach(async () => {
+  await instrumentation?.stop();
   jest.restoreAllMocks();
 });
 
@@ -21,6 +21,42 @@ function target() {
   const log = jest.fn().mockResolvedValue(undefined);
   return { startSpan: jest.fn(() => ({ id: 'sdk-page', end })), log, end };
 }
+
+it('waits for backpressured telemetry and the page end before SDK shutdown', async () => {
+  const sdk = target();
+  instrumentation = startBrowserInstrumentation();
+  await instrumentation.attach(sdk);
+  const recorded: string[] = [];
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let closed = false;
+  sdk.log.mockImplementation(async (_level, name, fields) => {
+    await blocked;
+    if (!closed && name === 'web_error') recorded.push(fields.message);
+  });
+  sdk.end.mockImplementation(async () => {
+    if (!closed) recorded.push('page end');
+  });
+
+  window.dispatchEvent(new ErrorEvent('error', { message: 'before stop' }));
+  const stopped = instrumentation.stop();
+  const shutdown = (async () => {
+    await stopped;
+    closed = true;
+  })();
+  try {
+    expect(instrumentation.stop()).toBe(stopped);
+    window.dispatchEvent(new ErrorEvent('error', { message: 'after stop' }));
+    await Promise.resolve();
+    expect(closed).toBe(false);
+  } finally {
+    release();
+    await shutdown;
+  }
+  expect(recorded).toEqual(['before stop', 'page end']);
+});
 
 it('reserves the resumed page ID before the backpressured start is submitted', async () => {
   let release!: () => void;
@@ -120,10 +156,10 @@ it('records full startup events with timestamps and page links once the SDK is r
       ],
     ]);
     expect(instrumentation.getPageSpanId()).toBe('sdk-page');
-    instrumentation.stop();
+    const stopped = instrumentation.stop();
     expect(window.fetch).toBe(mockFetch);
     expect(console.warn).toBe(originalConsole);
-    await Promise.resolve();
+    await stopped;
     expect(sdk.end).toHaveBeenCalledTimes(1);
     window.dispatchEvent(new ErrorEvent('error', { message: 'after stop' }));
     expect(
@@ -132,7 +168,7 @@ it('records full startup events with timestamps and page links once the SDK is r
       ),
     ).toBe(false);
   } finally {
-    instrumentation?.stop();
+    await instrumentation?.stop();
     window.fetch = originalFetch;
   }
 });
@@ -216,7 +252,7 @@ it('records navigation without starting page spans when page views are disabled'
       ['web_navigation', 'popstate'],
     ]);
   } finally {
-    instrumentation?.stop();
+    await instrumentation?.stop();
     originalReplace.call(history, {}, '', originalUrl);
   }
 });
@@ -279,7 +315,7 @@ it('drops late request timing after restart and keeps resources from the first a
 
       now.mockReturnValue(150);
       const oldRequest = window.fetch('https://example.test/old-request');
-      instrumentation.stop();
+      await instrumentation.stop();
       now.mockReturnValue(300);
       const second = target();
       instrumentation = startBrowserInstrumentation(setup);
@@ -295,7 +331,7 @@ it('drops late request timing after restart and keeps resources from the first a
       expect(urls(second)).toEqual(['https://example.test/current.png']);
     });
   } finally {
-    instrumentation?.stop();
+    await instrumentation?.stop();
     window.fetch = originalFetch;
     window.PerformanceObserver = originalObserver;
   }
