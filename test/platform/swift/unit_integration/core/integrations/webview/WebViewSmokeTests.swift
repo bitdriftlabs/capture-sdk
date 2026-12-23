@@ -12,25 +12,24 @@ import XCTest
 
 @MainActor
 final class WebViewSmokeTests: XCTestCase {
+    private static let server = LocalHTTPServer { path in
+        if path == "/probe" {
+            return ("text/plain", Data("ok".utf8))
+        }
+        return ("text/html", Data(Fixture.html.utf8))
+    }
+
     private let bridge = MockLoggerBridging()
-    private var server: LocalHTTPServer!
     private var webView: WKWebView?
 
     override func setUp() {
         super.setUp()
         WebViewIntegration.shared.disableWebViewSwizzling()
-        self.server = LocalHTTPServer { path in
-            if path == "/probe" {
-                return ("text/plain", Data("ok".utf8))
-            }
-            return ("text/html", Data(Fixture.html.utf8))
-        }
     }
 
     override func tearDown() {
         self.webView?.stopLoading()
         self.webView = nil
-        self.server = nil
         WebViewIntegration.shared.disableWebViewSwizzling()
         super.tearDown()
     }
@@ -75,7 +74,7 @@ final class WebViewSmokeTests: XCTestCase {
     private func loadAndAssert(_ view: WKWebView, captureConsole: Bool = true) throws -> Int {
         self.webView = view
         let offset = self.bridge.logs.count
-        view.load(URLRequest(url: self.server.url(path: "/start")))
+        view.load(URLRequest(url: Self.server.url(path: "/start")))
         let logs = try self.waitForDocument(startingAt: offset)
         try self.assertPageEvents(logs, path: "/start", captureConsole: captureConsole)
         return offset + logs.count
@@ -104,7 +103,7 @@ final class WebViewSmokeTests: XCTestCase {
         path: String,
         captureConsole: Bool = true
     ) throws {
-        let url = self.server.url(path: path).absoluteString
+        let url = Self.server.url(path: path).absoluteString
         let initialized = logs.indices.filter { logs[$0].message == "webview.initialized" }
         XCTAssertEqual(initialized.count, 1)
         let readyIndex = try XCTUnwrap(initialized.first)
@@ -141,7 +140,7 @@ final class WebViewSmokeTests: XCTestCase {
         XCTAssertEqual(logs[response].field("_status_code"), "200")
 
         if path == "/start" {
-            let nextURL = self.server.url(path: "/next").absoluteString
+            let nextURL = Self.server.url(path: "/next").absoluteString
             let next = try XCTUnwrap(logs.firstIndex { $0.isPageView("start", url: nextURL) })
             let ended = try XCTUnwrap(logs.firstIndex {
                 $0.field("_span_type") == "end" && $0.field("_span_id") == initialSpan
