@@ -23,7 +23,7 @@ describe('long task monitoring', () => {
     describe('initLongTaskMonitoring', () => {
         it('should register PerformanceObserver for longtask', async () => {
             createMessageCollector();
-            const { initLongTaskMonitoring } = await import('../long-tasks');
+            const { initLongTaskMonitoring } = await import('./collectors');
 
             initLongTaskMonitoring();
 
@@ -35,7 +35,7 @@ describe('long task monitoring', () => {
 
         it('should capture long task entries', async () => {
             const collector = createMessageCollector();
-            const { initLongTaskMonitoring } = await import('../long-tasks');
+            const { initLongTaskMonitoring } = await import('./collectors');
 
             initLongTaskMonitoring();
 
@@ -68,7 +68,7 @@ describe('long task monitoring', () => {
 
         it('should handle missing attribution gracefully', async () => {
             const collector = createMessageCollector();
-            const { initLongTaskMonitoring } = await import('../long-tasks');
+            const { initLongTaskMonitoring } = await import('./collectors');
 
             initLongTaskMonitoring();
 
@@ -94,7 +94,7 @@ describe('long task monitoring', () => {
             vi.stubGlobal('PerformanceObserver', undefined);
             createMessageCollector();
 
-            const { initLongTaskMonitoring } = await import('../long-tasks');
+            const { initLongTaskMonitoring } = await import('./collectors');
 
             expect(() => initLongTaskMonitoring()).not.toThrow();
         });
@@ -106,7 +106,7 @@ describe('long task monitoring', () => {
                 throw new Error('Logging error');
             });
 
-            const { initLongTaskMonitoring } = await import('../long-tasks');
+            const { initLongTaskMonitoring } = await import('./collectors');
             initLongTaskMonitoring();
 
             // Should not throw even if internal processing fails

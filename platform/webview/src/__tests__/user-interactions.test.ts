@@ -17,7 +17,7 @@ describe('user interactions', () => {
     describe('initUserInteractionMonitoring', () => {
         it('should capture clicks on clickable elements', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<button id="test-btn">Click me</button>';
             const button = document.getElementById('test-btn');
@@ -44,7 +44,7 @@ describe('user interactions', () => {
 
         it('should detect clickable elements by role', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<div role="button" id="role-btn">Click me</div>';
             const div = document.getElementById('role-btn');
@@ -63,7 +63,7 @@ describe('user interactions', () => {
 
         it('should capture text content truncated to 50 chars', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             const longText =
                 'This is a very long button text that should be truncated because it exceeds fifty characters';
@@ -86,7 +86,7 @@ describe('user interactions', () => {
 
         it('should handle clicks on elements without id or class', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<button>Plain button</button>';
             const button = document.querySelector('button');
@@ -107,7 +107,7 @@ describe('user interactions', () => {
 
         it('should not crash on null event target', async () => {
             createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             initUserInteractionMonitoring();
 
@@ -118,7 +118,7 @@ describe('user interactions', () => {
 
         it('should detect anchor elements as clickable', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<a href="/test" id="test-link">Link</a>';
             const link = document.getElementById('test-link');
@@ -139,7 +139,7 @@ describe('user interactions', () => {
 
         it('should redact textContent when data-redacted attribute is present', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<button id="redacted-btn" data-redacted>Sensitive Information</button>';
             const button = document.getElementById('redacted-btn');
@@ -161,7 +161,7 @@ describe('user interactions', () => {
 
         it('should not redact textContent when data-redacted attribute is absent', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<button id="normal-btn">Normal Button Text</button>';
             const button = document.getElementById('normal-btn');
@@ -182,7 +182,7 @@ describe('user interactions', () => {
 
         it('should redact textContent for empty data-redacted attribute', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<button id="empty-redacted" data-redacted="">Secret Data</button>';
             const button = document.getElementById('empty-redacted');
@@ -202,7 +202,7 @@ describe('user interactions', () => {
 
         it('should redact textContent for links with data-redacted', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<a href="/test" id="redacted-link" data-redacted>Secret Link Text</a>';
             const link = document.getElementById('redacted-link');
@@ -226,7 +226,7 @@ describe('user interactions', () => {
         it('should detect rage clicks on non-clickable elements', async () => {
             vi.useFakeTimers();
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<div id="frustrating">Not clickable</div>';
             const div = document.getElementById('frustrating');
@@ -255,7 +255,7 @@ describe('user interactions', () => {
         it('should redact textContent for rage clicks on elements with data-redacted', async () => {
             vi.useFakeTimers();
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             document.body.innerHTML = '<div id="redacted-frustrating" data-redacted>Secret Content</div>';
             const div = document.getElementById('redacted-frustrating');
@@ -286,7 +286,7 @@ describe('user interactions', () => {
     describe('hardening', () => {
         it('should not crash on deeply nested DOM when checking isClickable', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             // Build a deeply nested DOM (50 levels)
             let html = '';
@@ -307,7 +307,7 @@ describe('user interactions', () => {
 
         it('should not materialize entire DOM subtree for textContent', async () => {
             const collector = createMessageCollector();
-            const { initUserInteractionMonitoring } = await import('../user-interactions');
+            const { initUserInteractionMonitoring } = await import('./collectors');
 
             // Create a button with massive text content via child nodes
             const button = document.createElement('button');

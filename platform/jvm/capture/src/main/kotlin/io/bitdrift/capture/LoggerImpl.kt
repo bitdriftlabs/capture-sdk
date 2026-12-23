@@ -140,7 +140,7 @@ internal class LoggerImpl(
         },
     private var deviceCodeService: DeviceCodeService = DeviceCodeService(apiClient),
     activityManager: ActivityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager,
-    bridge: IBridge = CaptureJniLibrary,
+    private val bridge: IBridge = CaptureJniLibrary,
     private val eventListenerDispatcher: CaptureDispatchers.CommonBackground = CaptureDispatchers.CommonBackground,
     windowManager: IWindowManager = WindowManager(errorHandler),
     commandRegistry: CommandRegistry,
@@ -653,7 +653,7 @@ internal class LoggerImpl(
                     else -> 0
                 }
 
-            CaptureJniLibrary.writeLog(
+            bridge.writeLog(
                 this.loggerId,
                 type.value,
                 level.value,

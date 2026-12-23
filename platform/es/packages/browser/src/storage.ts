@@ -157,6 +157,7 @@ function capturedEventIds(
   selectedBufferIds?: readonly string[],
   maxBytes = Infinity,
 ): string[] | undefined {
+  ordered = coherentReplayHistory(ordered);
   let bytes = 0;
   if (selectedBufferIds === undefined) {
     const ids: string[] = [];
@@ -182,7 +183,9 @@ function capturedEventIds(
       selected.add(log.id);
     }
   }
-  return ordered.filter((log) => selected.has(log.id)).map((log) => log.id);
+  return coherentReplayHistory(
+    ordered.filter((log) => selected.has(log.id)),
+  ).map((log) => log.id);
 }
 
 function selectCaptureHistory(
@@ -376,6 +379,111 @@ function isSingleRecordWebReplay(log: BrowserLog): boolean {
   );
 }
 
+function replayChains(logs: BrowserLog[]) {
+  const managed = new Set<string>();
+  const groups = new Map<
+    string,
+    { baseline: number; batches: Map<number, BrowserLog[]> }
+  >();
+  for (const log of logs) {
+    const {
+      rrweb_recording_id: recording,
+      rrweb_baseline: anchor,
+      rrweb_sequence: sequence,
+    } = log.fields;
+    if (
+      log.logType !== LogType.REPLAY ||
+      typeof recording !== 'string' ||
+      typeof anchor !== 'string'
+    )
+      continue;
+    managed.add(log.id);
+    const baseline = Number(anchor);
+    const index = Number(sequence);
+    if (
+      !Number.isSafeInteger(baseline) ||
+      baseline < 0 ||
+      !Number.isSafeInteger(index) ||
+      index < baseline
+    )
+      continue;
+    const key = JSON.stringify([log.sessionId, recording, baseline]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { baseline, batches: new Map() };
+      groups.set(key, group);
+    }
+    let batch = group.batches.get(index);
+    if (!batch) {
+      batch = [];
+      group.batches.set(index, batch);
+    }
+    batch.push(log);
+  }
+  const chains: BrowserLog[][][] = [];
+  for (const { baseline, batches } of groups.values()) {
+    const chain: BrowserLog[][] = [];
+    for (let index = baseline; batches.has(index); index++) {
+      const batch = batches.get(index)!;
+      const parts = String(batch.length);
+      const seen = new Set<number>();
+      for (const log of batch) {
+        const part = Number(log.fields.rrweb_part);
+        if (
+          typeof log.fields.rrweb !== 'string' ||
+          log.fields.rrweb_parts !== parts ||
+          !Number.isSafeInteger(part) ||
+          part < 0 ||
+          part >= batch.length
+        )
+          break;
+        seen.add(part);
+      }
+      if (seen.size !== batch.length) break;
+      chain.push(batch);
+    }
+    if (chain.length) chains.push(chain);
+  }
+  return { managed, chains };
+}
+
+function coherentReplayHistory(logs: BrowserLog[]): BrowserLog[] {
+  const { managed, chains } = replayChains(logs);
+  if (!managed.size) return logs;
+  const playable = new Set(chains.flat(2).map(({ id }) => id));
+  return logs.filter(({ id }) => !managed.has(id) || playable.has(id));
+}
+
+function preferredReplayLogs(
+  logs: BrowserLog[],
+  protectedIds: ReadonlySet<string> | ReadonlyMap<string, unknown>,
+  bytes: number,
+  count = Infinity,
+): Set<string> {
+  const { managed, chains } = replayChains(logs);
+  for (const log of logs) {
+    if (
+      !managed.has(log.id) &&
+      isSingleRecordWebReplay(log) &&
+      !protectedIds.has(log.id)
+    )
+      chains.push([[log]]);
+  }
+  chains.sort((a, b) => b.at(-1)![0].timestampMs - a.at(-1)![0].timestampMs);
+  const preferred = new Set<string>();
+  for (const chain of chains) {
+    for (const batch of chain) {
+      const unprotected = batch.filter(({ id }) => !protectedIds.has(id));
+      const batchBytes = unprotected.reduce((sum, log) => sum + log.bytes, 0);
+      if (batchBytes > bytes || unprotected.length > count) break;
+      bytes -= batchBytes;
+      count -= unprotected.length;
+      for (const { id } of unprotected) preferred.add(id);
+    }
+  }
+  return preferred;
+}
+
 function matchesLease(
   row:
     | CaptureBatch
@@ -463,22 +571,12 @@ export class MemoryLogStore implements LogStore {
     const overLimit = () =>
       this.logs.size > this.maxLogs || this.logBytes > this.maxBytes;
     if (!overLimit()) return;
-    const preferredReplayIds = new Set<string>();
-    let preferredBytes = 0;
-    const replayBytes = this.maxBytes * WEB_REPLAY_RETENTION_SHARE;
-    const replayLogs = Math.floor(this.maxLogs * WEB_REPLAY_RETENTION_SHARE);
-    for (const [id, log] of [...this.logs].reverse()) {
-      if (preferredReplayIds.size >= replayLogs) break;
-      if (
-        !isSingleRecordWebReplay(log) ||
-        protectedIds.has(id) ||
-        log.bytes > replayBytes
-      )
-        continue;
-      if (preferredBytes + log.bytes > replayBytes) break;
-      preferredReplayIds.add(id);
-      preferredBytes += log.bytes;
-    }
+    const preferredReplayIds = preferredReplayLogs(
+      [...this.logs.values()],
+      protectedIds,
+      this.maxBytes * WEB_REPLAY_RETENTION_SHARE,
+      Math.floor(this.maxLogs * WEB_REPLAY_RETENTION_SHARE),
+    );
     while (overLimit()) {
       for (const id of this.logs.keys()) {
         if (protectedIds.has(id) || preferredReplayIds.has(id)) continue;
@@ -922,12 +1020,15 @@ export class IndexedDbLogStore implements LogStore {
   ): Promise<IndexedDbLogStore> {
     const database = await openDatabase(
       `bitdrift-browser-${namespace}`,
-      9,
+      10,
       (db, transaction) => {
         if (!db.objectStoreNames.contains('logs')) {
           const logs = db.createObjectStore('logs', { keyPath: 'id' });
           logs.createIndex('time', 'timestampMs');
         }
+        const logs = transaction.objectStore('logs');
+        if (!logs.indexNames.contains('replay'))
+          logs.createIndex('replay', 'fields.rrweb_recording_id');
         if (!db.objectStoreNames.contains('captures'))
           db.createObjectStore('captures', { keyPath: 'id' });
         const captures = transaction.objectStore('captures');
@@ -1567,9 +1668,19 @@ export class IndexedDbLogStore implements LogStore {
             Math.max(byteDelta, Math.floor(this.maxStoredBytes * 0.9)),
           )
         : this.maxStoredBytes;
-    const replayBytes = this.maxStoredBytes * WEB_REPLAY_RETENTION_SHARE;
+    const preferredReplayIds =
+      total > target
+        ? preferredReplayLogs(
+            (
+              (await requestResult(
+                logs.index('replay').getAll(),
+              )) as BrowserLog[]
+            ).filter((log) => log.timestampMs >= cutoff),
+            references,
+            this.maxStoredBytes * WEB_REPLAY_RETENTION_SHARE,
+          )
+        : new Set<string>();
     const deferredReplay: { id: string; bytes: number }[] = [];
-    let deferredBytes = 0;
     let firstDeferred = 0;
     const evict = (id: string, bytes: number) => {
       logs.delete(id);
@@ -1578,7 +1689,6 @@ export class IndexedDbLogStore implements LogStore {
     };
     const evictDeferredReplay = () => {
       const { id, bytes } = deferredReplay[firstDeferred++];
-      deferredBytes -= bytes;
       evict(id, bytes);
     };
     const request = logs.index('time').openKeyCursor();
@@ -1589,14 +1699,8 @@ export class IndexedDbLogStore implements LogStore {
       const id = String(cursor.primaryKey);
       if (!references.has(id)) {
         const log = (await requestResult(logs.get(id))) as BrowserLog;
-        if (
-          !expired &&
-          log.bytes <= replayBytes &&
-          isSingleRecordWebReplay(log)
-        ) {
+        if (!expired && preferredReplayIds.has(id)) {
           deferredReplay.push({ id, bytes: log.bytes });
-          deferredBytes += log.bytes;
-          while (deferredBytes > replayBytes) evictDeferredReplay();
         } else {
           evict(id, log.bytes);
         }

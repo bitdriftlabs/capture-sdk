@@ -482,6 +482,17 @@ jobs:
       run: ./ci/cancel_buildbuddy_workflow.sh "$BUILDBUDDY_INVOCATION_ID" || true
 
   gradle_instrumentation:
+    name: ${{ matrix.job-name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: 23
+            job-name: gradle_instrumentation
+            test-class: ''
+          - api-level: 35
+            job-name: gradle_webview_instrumentation
+            test-class: io.bitdrift.gradletestapp.WebViewInstrumentationTest
     runs-on: ubuntu-latest-8-cores
     environment:
       name: ${{ github.ref == 'refs/heads/main' && 'main-cache' || '' }}
@@ -502,7 +513,7 @@ jobs:
       with:
         buildbuddy-api-key: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
         enable-bazel-cache: ${{ needs.pre_check.outputs.gradle_natives_invocation_id == '' }}
-        api-level: '23'
+        api-level: ${{ matrix.api-level }}
         target: default
         arch: x86_64
     - name: Set up Gradle caching
@@ -515,10 +526,11 @@ jobs:
         BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
         BUILDBUDDY_INVOCATION_ID: ${{ needs.pre_check.outputs.gradle_natives_invocation_id }}
         BUILDBUDDY_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        ANDROID_INSTRUMENTATION_TEST_CLASS: ${{ matrix.test-class }}
       with:
         channel: stable
         force-avd-creation: false
-        api-level: 23
+        api-level: ${{ matrix.api-level }}
         target: default
         ram-size: 2048M
         arch: x86_64

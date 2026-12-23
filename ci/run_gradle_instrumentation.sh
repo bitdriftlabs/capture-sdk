@@ -22,7 +22,12 @@ if [[ -n "${BUILDBUDDY_INVOCATION_ID:-}" ]]; then
   )
 fi
 
+test_args=()
+if [[ -n "${ANDROID_INSTRUMENTATION_TEST_CLASS:-}" ]]; then
+  test_args+=("-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_INSTRUMENTATION_TEST_CLASS")
+fi
+
 # Keep the aggregate task name so the app's Crashlytics setup stays consistent in CI.
 ./tools/android_sdk_wrapper.sh platform/jvm/gradlew -Prust-target=x86_64 -p platform/jvm \
   "${prebuilt_args[@]}" \
-  gradle-test-app:connectedCheck --build-cache --stacktrace
+  "${test_args[@]}" gradle-test-app:connectedCheck --build-cache --stacktrace

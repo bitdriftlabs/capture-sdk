@@ -43,7 +43,7 @@ describe('console capture', () => {
     describe('initConsoleCapture', () => {
         it('should capture console.log messages', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
             console.log('test message');
@@ -56,7 +56,7 @@ describe('console capture', () => {
 
         it('should capture all console levels', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
 
@@ -81,7 +81,7 @@ describe('console capture', () => {
 
         it('should capture additional arguments', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
             console.log('message', 'arg1', 42, { key: 'value' });
@@ -94,7 +94,7 @@ describe('console capture', () => {
 
         it('should stringify various argument types', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
 
@@ -110,7 +110,7 @@ describe('console capture', () => {
 
         it('should not capture bridge messages', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
             const { createMessage } = await import('../bridge');
 
             initConsoleCapture();
@@ -137,7 +137,7 @@ describe('console capture', () => {
             console.log = spy;
 
             createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
             console.log('test');
@@ -148,7 +148,7 @@ describe('console capture', () => {
 
         it('should handle objects that throw on stringify', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
 
@@ -170,7 +170,7 @@ describe('console capture', () => {
 
         it('should handle circular references in console args', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
 
@@ -186,7 +186,7 @@ describe('console capture', () => {
 
         it('should truncate very long string arguments', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
 
@@ -201,7 +201,7 @@ describe('console capture', () => {
 
         it('should cap extra arguments to 10', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
 
@@ -217,7 +217,7 @@ describe('console capture', () => {
 
         it('should handle deeply nested objects without crashing', async () => {
             const collector = createMessageCollector();
-            const { initConsoleCapture } = await import('../console-capture');
+            const { initConsoleCapture } = await import('./collectors');
 
             initConsoleCapture();
 

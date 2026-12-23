@@ -166,6 +166,7 @@ const MIN_REPLAY_INTERVAL_MS = 1_000;
 const DEFAULT_INACTIVITY_TIMEOUT_MS = 30 * 60_000;
 const DEFAULT_MAX_LOG_BYTES = 64 * 1024;
 const DEFAULT_MAX_WEB_REPLAY_LOG_BYTES = 512 * 1024;
+const MAX_PENDING_REPLAY_BYTES = 16 * 1024 * 1024;
 const MAX_GENERATED_EVENTS = 64;
 const MAX_GENERATED_BYTES = 512 * 1024;
 const SHUTDOWN_DRAIN_MS = 2_000;
@@ -505,8 +506,13 @@ export class BrowserCapture {
   private readonly activityListener = () => this.session.activity();
   private readonly navigationTarget?: EventTarget;
   private readonly visibilityListener = () => {
-    if (!document.hidden) this.session.activity();
-    if (this.replayRecorder) this.syncReplay();
+    if (document.hidden) {
+      if (this.replayRecorder) this.syncReplay();
+      return;
+    }
+    this.session.activity();
+    // Let the collector reserve the resumed page span during event dispatch.
+    if (this.replayRecorder) queueMicrotask(() => this.syncReplay());
   };
   private readonly pagehideListener = () => {
     this.pageSuspended = true;
@@ -516,7 +522,7 @@ export class BrowserCapture {
   private readonly pageshowListener = () => {
     this.pageSuspended = false;
     this.resumeConnection();
-    this.syncReplay();
+    queueMicrotask(() => this.syncReplay());
   };
   private readonly offlineListener = () => this.syncNetworkAvailability();
   private readonly onlineListener = () => this.syncNetworkAvailability();
@@ -555,8 +561,11 @@ export class BrowserCapture {
   private generatedSinceYield = 0;
   private hasWorkflowConfiguration = false;
   private pending = Promise.resolve();
+  private pendingReplayBytes = 0;
+  private captureReplayWrites?: (() => Promise<void>)[];
   private stagedLogCount = 0;
   private stagedLogBytes = 0;
+  private spanCompletionSlotUsed = false;
   private stagedStateChanges = 0;
   private stagedStateBytes = 0;
   private memoryFallback?: MemoryLogStore;
@@ -1295,13 +1304,17 @@ export class BrowserCapture {
     );
   }
 
-  private logBudgetFor(logType: number | undefined, fields: Fields): number {
-    if (logType !== LogType.REPLAY || typeof fields.rrweb !== 'string')
-      return this.logBudget;
+  private get webReplayLogBudget(): number {
     return Math.min(
       this.options.maxLogBytes ?? DEFAULT_MAX_WEB_REPLAY_LOG_BYTES,
       this.options.maxStoredBytes ?? DEFAULT_MAX_WEB_REPLAY_LOG_BYTES,
     );
+  }
+
+  private logBudgetFor(logType: number | undefined, fields: Fields): number {
+    return logType === LogType.REPLAY && typeof fields.rrweb === 'string'
+      ? this.webReplayLogBudget
+      : this.logBudget;
   }
 
   private mergeFields(maxBytes: number, ...sources: Fields[]): Fields {
@@ -1319,11 +1332,50 @@ export class BrowserCapture {
     return snapshotFields(merged, maxBytes, maxFields);
   }
 
-  log(level: LogLevel, message: string, fields: Fields = {}): Promise<void> {
-    return this.enqueueLog(level, message, fields);
+  log(
+    level: LogLevel,
+    message: string,
+    fields: Fields = {},
+    options?: { timestampMs: number },
+  ): Promise<void> {
+    const timestampMs = options?.timestampMs;
+    return this.enqueueLog(
+      level,
+      message,
+      fields,
+      undefined,
+      Number.isFinite(timestampMs) ? timestampMs : undefined,
+    );
+  }
+
+  /** Let an add-on submit the next record after the log queue drains. */
+  async withLogCapacity<T>(submit: () => T): Promise<T> {
+    while (
+      (this.stagedLogCount || this.pendingReplayBytes) &&
+      !this.drainAbandoned
+    ) {
+      await this.pending;
+    }
+    return submit();
   }
 
   startSpan(name: string, options: SpanOptions = {}): BrowserSpan | undefined {
+    return this.createSpan(name, options, false);
+  }
+
+  /** Reserve a span ID now and let the collector submit its start in order. */
+  reserveSpan(
+    name: string,
+    options: SpanOptions = {},
+  ): BrowserSpan | undefined {
+    return this.createSpan(name, options, true);
+  }
+
+  private createSpan(
+    name: string,
+    options: SpanOptions,
+    deferStart: boolean,
+  ): BrowserSpan | undefined {
     if (
       this.closed ||
       !name ||
@@ -1347,6 +1399,7 @@ export class BrowserCapture {
             timestampMs,
           ),
         { ...options, fields },
+        deferStart,
       );
     } catch (error) {
       this.options.onDiagnostic?.('invalid_span', String(error));
@@ -1370,114 +1423,50 @@ export class BrowserCapture {
   ): Promise<void> {
     if (this.closed) return Promise.resolve();
     this.syncNetworkAvailability();
-    if (
-      this.stagedLogCount >=
-      (this.options.maxStagedLogs ?? DEFAULT_MAX_STAGED_LOGS)
-    ) {
+    const maxStagedLogs = this.options.maxStagedLogs ?? DEFAULT_MAX_STAGED_LOGS;
+    const maxStagedBytes =
+      this.options.maxStagedBytes ?? DEFAULT_MAX_STAGED_BYTES;
+    // A start can occupy the last slot. Allow one terminal record to queue
+    // behind it, still bounded by the per-record staging budget.
+    const canUseCompletionSlot =
+      logType === LogType.SPAN &&
+      fields._span_type === 'end' &&
+      !this.spanCompletionSlotUsed;
+    if (this.stagedLogCount >= maxStagedLogs && !canUseCompletionSlot) {
       this.options.onDiagnostic?.('log_staging_limit', 'count');
       return Promise.resolve();
     }
-    const stagingBudget =
-      (this.options.maxStagedBytes ?? DEFAULT_MAX_STAGED_BYTES) -
-      this.stagedLogBytes;
-    if (typeof message !== 'string') {
-      this.options.onDiagnostic?.('invalid_log');
-      return Promise.resolve();
-    }
-    const logBudget = this.logBudgetFor(logType, fields);
-    if (message.length > logBudget) {
-      this.options.onDiagnostic?.('log_too_large', String(message.length));
-      return Promise.resolve();
-    }
-    if (message.length > stagingBudget) {
-      this.options.onDiagnostic?.('log_staging_limit', 'bytes');
-      return Promise.resolve();
-    }
-    const fieldBudget = Math.min(stagingBudget, logBudget) - message.length;
-    let eventFields: Fields;
-    try {
-      const provided: Fields = Object.create(null);
-      if (!this.collectingFields) {
-        this.collectingFields = true;
-        let remainingBytes = this.logBudget;
-        let remainingFields =
-          this.options.maxFieldsPerLog ?? DEFAULT_MAX_FIELDS;
-        try {
-          // Snapshot each provider's new fields before another callback can mutate them.
-          for (const provider of this.fieldProviders.slice()) {
-            try {
-              const source = provider();
-              const unseen: Fields = Object.create(null);
-              let count = 0;
-              for (const key in source) {
-                if (key in provided) continue;
-                const descriptor = Object.getOwnPropertyDescriptor(source, key);
-                if (!descriptor || !('value' in descriptor)) continue;
-                if (++count > remainingFields)
-                  throw new FieldLimit('fields', count);
-                unseen[key] = descriptor.value;
-              }
-              if (!count) continue;
-              const snapshot = copyFields(
-                unseen,
-                remainingBytes,
-                remainingFields,
-              );
-              Object.assign(provided, snapshot.fields);
-              remainingBytes = snapshot.remaining;
-              remainingFields -= Object.keys(snapshot.fields).length;
-            } catch (error) {
-              this.options.onDiagnostic?.(
-                'field_provider_failed',
-                String(error),
-              );
-            }
-          }
-        } finally {
-          this.collectingFields = false;
-        }
-      }
-      eventFields = this.mergeFields(
-        fieldBudget,
-        provided,
-        this.fields,
-        fields,
-      );
-    } catch (error) {
-      if (error instanceof FieldLimit) {
-        if (error.limit === 'bytes' && stagingBudget < logBudget)
-          this.options.onDiagnostic?.('log_staging_limit', 'bytes');
-        else
-          this.options.onDiagnostic?.(
-            error.limit === 'fields' ? 'log_field_limit' : 'log_too_large',
-            String(error.attempted),
-          );
-        return Promise.resolve();
-      }
-      this.options.onDiagnostic?.('invalid_fields', String(error));
-      // Persistent fields are already a bounded snapshot. Copy the top level
-      // because filters may assign and delete fields while recording this log.
-      eventFields = { ...this.fields };
-    }
-    let stagedBytes: number;
-    try {
-      stagedBytes = new TextEncoder().encode(
-        JSON.stringify({ level, message, fields: eventFields }),
-      ).byteLength;
-    } catch (error) {
-      this.options.onDiagnostic?.('invalid_log', String(error));
-      return Promise.resolve();
-    }
+    const stagingBudget = canUseCompletionSlot
+      ? maxStagedBytes
+      : maxStagedBytes - this.stagedLogBytes;
+    const entry = this.prepareLog(
+      level,
+      message,
+      fields,
+      logType,
+      stagingBudget,
+    );
+    if (!entry) return Promise.resolve();
+    const { fields: eventFields, bytes: stagedBytes } = entry;
+    const exceedsCount = this.stagedLogCount >= maxStagedLogs;
+    const usesCompletionSlot =
+      exceedsCount || stagedBytes > maxStagedBytes - this.stagedLogBytes;
     if (
-      stagedBytes >
-      (this.options.maxStagedBytes ?? DEFAULT_MAX_STAGED_BYTES) -
-        this.stagedLogBytes
+      usesCompletionSlot &&
+      (!canUseCompletionSlot || this.spanCompletionSlotUsed)
     ) {
-      this.options.onDiagnostic?.('log_staging_limit', 'bytes');
+      this.options.onDiagnostic?.(
+        'log_staging_limit',
+        exceedsCount ? 'count' : 'bytes',
+      );
       return Promise.resolve();
     }
+    if (usesCompletionSlot) this.spanCompletionSlotUsed = true;
     this.stagedLogCount += 1;
     this.stagedLogBytes += stagedBytes;
+    const replayFlushed =
+      logType !== LogType.REPLAY && this.workflows.hasCaptureActions;
+    if (replayFlushed) this.enqueueReplayFlush();
     this.pending = this.pending
       .then(() =>
         this.record(
@@ -1494,16 +1483,118 @@ export class BrowserCapture {
           commandPhase,
           commandToken,
           attribution,
+          replayFlushed,
         ),
       )
       .finally(() => {
         this.stagedLogCount -= 1;
         this.stagedLogBytes -= stagedBytes;
+        if (usesCompletionSlot) this.spanCompletionSlotUsed = false;
       })
       .catch((error) => {
         this.options.onDiagnostic?.('log_failed', String(error));
       });
     return this.pending;
+  }
+
+  private collectFieldProviders(): Fields {
+    const provided: Fields = Object.create(null);
+    if (this.collectingFields) return provided;
+    this.collectingFields = true;
+    let remainingBytes = this.logBudget;
+    let remainingFields = this.options.maxFieldsPerLog ?? DEFAULT_MAX_FIELDS;
+    try {
+      // Snapshot each provider's new fields before another callback can mutate them.
+      for (const provider of this.fieldProviders.slice()) {
+        try {
+          const source = provider();
+          const unseen: Fields = Object.create(null);
+          let count = 0;
+          for (const key in source) {
+            if (key in provided) continue;
+            const descriptor = Object.getOwnPropertyDescriptor(source, key);
+            if (!descriptor || !('value' in descriptor)) continue;
+            if (++count > remainingFields)
+              throw new FieldLimit('fields', count);
+            unseen[key] = descriptor.value;
+          }
+          if (!count) continue;
+          const snapshot = copyFields(unseen, remainingBytes, remainingFields);
+          Object.assign(provided, snapshot.fields);
+          remainingBytes = snapshot.remaining;
+          remainingFields -= Object.keys(snapshot.fields).length;
+        } catch (error) {
+          this.options.onDiagnostic?.('field_provider_failed', String(error));
+        }
+      }
+    } finally {
+      this.collectingFields = false;
+    }
+    return provided;
+  }
+
+  private prepareLog(
+    level: LogLevel,
+    message: string,
+    fields: Fields,
+    logType: number | undefined,
+    stagingBudget: number,
+    commonFields?: Fields,
+  ): { fields: Fields; bytes: number } | undefined {
+    if (typeof message !== 'string') {
+      this.options.onDiagnostic?.('invalid_log');
+      return;
+    }
+    const logBudget = this.logBudgetFor(logType, fields);
+    if (message.length > logBudget) {
+      this.options.onDiagnostic?.('log_too_large', String(message.length));
+      return;
+    }
+    if (message.length > stagingBudget) {
+      this.options.onDiagnostic?.('log_staging_limit', 'bytes');
+      return;
+    }
+    const fieldBudget = Math.min(stagingBudget, logBudget) - message.length;
+    let eventFields: Fields;
+    try {
+      eventFields = commonFields
+        ? this.mergeFields(fieldBudget, commonFields, fields)
+        : this.mergeFields(
+            fieldBudget,
+            this.collectFieldProviders(),
+            this.fields,
+            fields,
+          );
+    } catch (error) {
+      if (error instanceof FieldLimit) {
+        if (error.limit === 'bytes' && stagingBudget < logBudget)
+          this.options.onDiagnostic?.('log_staging_limit', 'bytes');
+        else
+          this.options.onDiagnostic?.(
+            error.limit === 'fields' ? 'log_field_limit' : 'log_too_large',
+            String(error.attempted),
+          );
+        return;
+      }
+      this.options.onDiagnostic?.('invalid_fields', String(error));
+      // Persistent fields are already a bounded snapshot. Copy the top level
+      // because filters may assign and delete fields while recording this log.
+      eventFields = { ...(commonFields ?? this.fields) };
+    }
+    let stagedBytes: number;
+    try {
+      stagedBytes = new TextEncoder().encode(
+        JSON.stringify({ level, message, fields: eventFields }),
+      ).byteLength;
+    } catch (error) {
+      this.options.onDiagnostic?.('invalid_log', String(error));
+      return;
+    }
+    if (stagedBytes > stagingBudget) {
+      this.options.onDiagnostic?.('log_staging_limit', 'bytes');
+      return;
+    }
+    return { fields: eventFields, bytes: stagedBytes };
   }
 
   /** Validate the transformed row before matching, persistence, or upload. */
@@ -1577,11 +1668,20 @@ export class BrowserCapture {
       BrowserLog,
       'sessionId' | 'tabId' | 'parentSessionId' | 'previousSessionId'
     >,
+    replayFlushed = false,
   ): Promise<void> {
     if (pendingOutput && ++this.generatedSinceYield >= 8) {
       this.generatedSinceYield = 0;
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     }
+    if (this.drainAbandoned) return;
+    if (
+      this.workflows.hasCaptureActions &&
+      !replayFlushed &&
+      (existingLog?.logType ?? pendingOutput?.logType ?? manualLogType) !==
+        LogType.REPLAY
+    )
+      await this.writeCapturedReplay(this.collectReplayWrites());
     if (this.drainAbandoned) return;
     const nowMs =
       existingLog?.timestampMs ??
@@ -2667,6 +2767,7 @@ export class BrowserCapture {
       }
       if (response.responseType.case === 'flushBuffers') {
         const flush = response.responseType.value;
+        this.enqueueReplayFlush();
         const operation = this.pending.then(() => this.applyRemoteFlush(flush));
         this.pending = operation.catch((error) => {
           this.options.onDiagnostic?.('remote_flush_failed', String(error));
@@ -2974,6 +3075,48 @@ export class BrowserCapture {
     };
   }
 
+  private collectReplayWrites(): (() => Promise<void>)[] {
+    const writes: (() => Promise<void>)[] = [];
+    const flush = this.activeRecording?.flush;
+    if (!flush || this.captureReplayWrites) return writes;
+    this.captureReplayWrites = writes;
+    try {
+      flush();
+    } catch (error) {
+      this.options.onDiagnostic?.(
+        'session_replay_capture_failed',
+        String(error),
+      );
+    } finally {
+      this.captureReplayWrites = undefined;
+    }
+    return writes;
+  }
+
+  private enqueueReplayFlush(): void {
+    // Collect at submission so later replay cannot enter this capture. Write
+    // ahead of the trigger without using its reserved log staging slot.
+    const writes = this.collectReplayWrites();
+    if (!writes.length) return;
+    const drain = () => this.writeCapturedReplay(writes);
+    this.pending = this.pending.then(drain, drain);
+  }
+
+  private async writeCapturedReplay(
+    writes: (() => Promise<void>)[],
+  ): Promise<void> {
+    for (const write of writes) {
+      try {
+        await write();
+      } catch (error) {
+        this.options.onDiagnostic?.(
+          'session_replay_capture_failed',
+          String(error),
+        );
+      }
+    }
+  }
+
   private syncReplay(): void {
     const replay = this.options.sessionReplay;
     if (
@@ -2991,11 +3134,16 @@ export class BrowserCapture {
       // stop() may synchronously flush a final batch after the session rotates.
       const { sessionId, tabId, parentSessionId, previousSessionId } =
         this.session;
+      const attribution = {
+        sessionId,
+        tabId,
+        parentSessionId,
+        previousSessionId,
+      };
       let active = true;
       try {
-        const emit: ReplayEmitter = ({ timestamp, fields }) => {
-          if (!active || !Number.isFinite(timestamp)) return;
-          void this.enqueueLog(
+        const enqueueReplay = (timestamp: number, fields: Fields) =>
+          this.enqueueLog(
             'info',
             'Screen captured',
             fields,
@@ -3004,8 +3152,149 @@ export class BrowserCapture {
             false,
             undefined,
             undefined,
-            { sessionId, tabId, parentSessionId, previousSessionId },
+            attribution,
           );
+        const stagingBudget =
+          this.options.maxStagedBytes ?? DEFAULT_MAX_STAGED_BYTES;
+        const recordReplay = (timestamp: number, fields: Fields) =>
+          this.record(
+            'info',
+            'Screen captured',
+            fields,
+            0,
+            undefined,
+            undefined,
+            timestamp,
+            undefined,
+            LogType.REPLAY,
+            false,
+            undefined,
+            undefined,
+            attribution,
+          );
+        const emit: ReplayEmitter = ({ timestamp, fields }) => {
+          if (!active || this.closed || !Number.isFinite(timestamp)) return;
+          if (!this.captureReplayWrites) {
+            void enqueueReplay(timestamp, fields);
+            return;
+          }
+          const entry = this.prepareLog(
+            'info',
+            'Screen captured',
+            fields,
+            LogType.REPLAY,
+            stagingBudget,
+          );
+          if (!entry) return;
+          if (
+            entry.bytes + this.pendingReplayBytes >
+            MAX_PENDING_REPLAY_BYTES
+          ) {
+            this.options.onDiagnostic?.(
+              'session_replay_capture_failed',
+              'replay_batch_limit',
+            );
+            return;
+          }
+          this.pendingReplayBytes += entry.bytes;
+          this.captureReplayWrites.push(async () => {
+            try {
+              await recordReplay(timestamp, entry.fields);
+            } finally {
+              this.pendingReplayBytes -= entry.bytes;
+            }
+          });
+        };
+        const maxLogBytes = Math.min(this.webReplayLogBudget, stagingBudget);
+        emit.maxLogBytes = maxLogBytes;
+        emit.batch = (logs, bytes, resize) => {
+          if (!active || this.closed) return;
+          let commonFields: Fields;
+          let contextBytes: number;
+          try {
+            commonFields = this.mergeFields(
+              maxLogBytes,
+              this.collectFieldProviders(),
+              this.fields,
+            );
+            contextBytes = new TextEncoder().encode(
+              JSON.stringify(commonFields),
+            ).byteLength;
+          } catch (error) {
+            this.options.onDiagnostic?.(
+              'session_replay_capture_failed',
+              String(error),
+            );
+            return;
+          }
+          const queuedBytes = bytes + contextBytes;
+          if (
+            bytes <= 0 ||
+            !Number.isSafeInteger(bytes) ||
+            queuedBytes + this.pendingReplayBytes > MAX_PENDING_REPLAY_BYTES
+          ) {
+            this.options.onDiagnostic?.(
+              'session_replay_capture_failed',
+              'replay_batch_limit',
+            );
+            return;
+          }
+          this.pendingReplayBytes += queuedBytes;
+          // Reserve one FIFO job for the whole batch, so a workflow triggered
+          // by a later log cannot capture between two parts of a baseline.
+          // Only one encoded part is materialized at a time.
+          const writeBatch = async () => {
+            try {
+              let parts = logs;
+              if (resize) {
+                // Use routing in effect when this job runs and fields captured when it was queued.
+                const envelopeBytes = new TextEncoder().encode(
+                  JSON.stringify({
+                    id: '0'.repeat(36),
+                    timestampMs: Number.MAX_SAFE_INTEGER,
+                    order: Number.MAX_SAFE_INTEGER,
+                    ...attribution,
+                    level: 'info',
+                    logType: LogType.REPLAY,
+                    message: 'Screen captured',
+                    fields: {},
+                    bytes: maxLogBytes,
+                    filtersApplied: this.hasWorkflowConfiguration || undefined,
+                  } satisfies BrowserLog),
+                ).byteLength;
+                const fieldBytes =
+                  maxLogBytes -
+                  envelopeBytes -
+                  (contextBytes - 2) -
+                  (this.bufferRouter?.logRoutingBytes ?? 0);
+                parts = resize(fieldBytes);
+              }
+              for (const { timestamp, fields } of parts) {
+                if (this.drainAbandoned) return;
+                if (!Number.isFinite(timestamp)) continue;
+                const entry = this.prepareLog(
+                  'info',
+                  'Screen captured',
+                  fields,
+                  LogType.REPLAY,
+                  stagingBudget,
+                  commonFields,
+                );
+                if (!entry) return;
+                await recordReplay(timestamp, entry.fields);
+              }
+            } catch (error) {
+              this.options.onDiagnostic?.(
+                'session_replay_capture_failed',
+                String(error),
+              );
+            } finally {
+              this.pendingReplayBytes -= queuedBytes;
+            }
+          };
+          if (this.captureReplayWrites)
+            this.captureReplayWrites.push(writeBatch);
+          else this.pending = this.pending.then(writeBatch, writeBatch);
         };
         const recording = this.replayRecorder(emit);
         this.activeRecording = {

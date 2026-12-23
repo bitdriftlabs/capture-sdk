@@ -8,14 +8,14 @@
 import Foundation
 import Network
 
-final class LocalHTTPServer: @unchecked Sendable {
-    static let host = "127.0.0.1"
+public final class LocalHTTPServer: @unchecked Sendable {
+    public static let host = "127.0.0.1"
     /// Requests to this path never get a response, so a task stays in flight until the client cancels it.
-    static let unansweredPath = "/hang"
+    public static let unansweredPath = "/hang"
 
-    static let shared = LocalHTTPServer()
+    public static let shared = LocalHTTPServer()
 
-    private static let responseBody = Data("ok".utf8)
+    public typealias Response = (contentType: String, body: Data)
     private static let headersTerminator = Data("\r\n\r\n".utf8)
     private static let chunkedTerminator = Data("0\r\n\r\n".utf8)
     private static let readChunkSize = 64 * 1024
@@ -24,7 +24,7 @@ final class LocalHTTPServer: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "io.bitdrift.capture.tests.local-http-server")
 
-    func url(path: String, query: String) -> URL {
+    public func url(path: String, query: String? = nil) -> URL {
         var components = URLComponents()
         components.scheme = "http"
         components.host = Self.host
@@ -35,7 +35,9 @@ final class LocalHTTPServer: @unchecked Sendable {
         return components.url!
     }
 
-    private init() {
+    public init(
+        response: @escaping @Sendable (String) -> Response = { _ in ("text/plain", Data("ok".utf8)) }
+    ) {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(Self.host), port: .any)
 
@@ -56,7 +58,8 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
         }
         listener.newConnectionHandler = { [queue] connection in
-            Self.serve(connection, on: queue)
+            connection.start(queue: queue)
+            Self.receiveRequest(on: connection, buffered: Data(), response: response)
         }
         listener.start(queue: self.queue)
 
@@ -66,12 +69,11 @@ final class LocalHTTPServer: @unchecked Sendable {
         self.port = port
     }
 
-    // MARK: - Private
-
-    private static func serve(_ connection: NWConnection, on queue: DispatchQueue) {
-        connection.start(queue: queue)
-        self.receiveRequest(on: connection, buffered: Data())
+    deinit {
+        self.listener.cancel()
     }
+
+    // MARK: - Private
 
     /// Reads until the whole request (headers and body) has arrived, then responds. Draining the body
     /// before responding matters: closing a socket with unread bytes resets the connection, and the
@@ -79,7 +81,12 @@ final class LocalHTTPServer: @unchecked Sendable {
     ///
     /// - parameter connection: The accepted client connection.
     /// - parameter buffered:   The request bytes received so far.
-    private static func receiveRequest(on connection: NWConnection, buffered: Data) {
+    /// - parameter response:   The response to serve for a request path.
+    private static func receiveRequest(
+        on connection: NWConnection,
+        buffered: Data,
+        response: @escaping @Sendable (String) -> Response
+    ) {
         connection.receive(
             minimumIncompleteLength: 1,
             maximumLength: self.readChunkSize
@@ -95,15 +102,16 @@ final class LocalHTTPServer: @unchecked Sendable {
             }
 
             if self.isCompleteRequest(buffered) {
-                if self.path(of: buffered) == self.unansweredPath {
+                let path = self.path(of: buffered)
+                if path == self.unansweredPath {
                     self.discardUntilClosed(connection)
                 } else {
-                    self.respond(on: connection)
+                    self.respond(on: connection, with: response(path))
                 }
             } else if isComplete {
                 connection.cancel()
             } else {
-                self.receiveRequest(on: connection, buffered: buffered)
+                self.receiveRequest(on: connection, buffered: buffered, response: response)
             }
         }
     }
@@ -151,17 +159,17 @@ final class LocalHTTPServer: @unchecked Sendable {
         return 0
     }
 
-    private static func respond(on connection: NWConnection) {
+    private static func respond(on connection: NWConnection, with fixture: Response) {
         var response = Data(
             (
                 "HTTP/1.1 200 OK\r\n"
-                    + "Content-Type: text/plain\r\n"
-                    + "Content-Length: \(self.responseBody.count)\r\n"
+                    + "Content-Type: \(fixture.contentType)\r\n"
+                    + "Content-Length: \(fixture.body.count)\r\n"
                     + "Connection: close\r\n"
                     + "\r\n"
             ).utf8
         )
-        response.append(self.responseBody)
+        response.append(fixture.body)
 
         connection.send(content: response, isComplete: true, completion: .contentProcessed { _ in
             connection.cancel()

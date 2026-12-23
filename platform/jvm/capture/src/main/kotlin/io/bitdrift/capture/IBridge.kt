@@ -42,4 +42,28 @@ internal interface IBridge {
         issueCallbackConfiguration: IssueCallbackConfiguration?,
         initialFields: Array<Field> = emptyArray(),
     ): Long
+
+    fun writeLog(
+        loggerId: Long,
+        logType: Int,
+        logLevel: Int,
+        log: String,
+        fieldKeys: Array<String>?,
+        fieldValues: Array<String>?,
+        matchingFieldKeys: Array<String>?,
+        matchingFieldValues: Array<String>?,
+        usePreviousProcessSessionId: Boolean,
+        overrideOccurredAtUnixMilliseconds: Long,
+    ) = CaptureJniLibrary.writeLog(
+        loggerId,
+        logType,
+        logLevel,
+        log,
+        fieldKeys,
+        fieldValues,
+        matchingFieldKeys,
+        matchingFieldValues,
+        usePreviousProcessSessionId,
+        overrideOccurredAtUnixMilliseconds,
+    )
 }

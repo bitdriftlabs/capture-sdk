@@ -11,23 +11,25 @@
  * This is used to harden the SDK against crashing client webpages.
  */
 export const safeCall = <T>(fn: () => T): T | undefined => {
-    try {
-        return fn();
-    } catch {
-        return undefined;
-    }
+  try {
+    return fn();
+  } catch {
+    return undefined;
+  }
 };
 
 /**
  * Safely execute an async function, catching any exceptions.
  * Returns undefined if an exception is thrown.
  */
-export const safeCallAsync = async <T>(fn: () => Promise<T>): Promise<T | undefined> => {
-    try {
-        return await fn();
-    } catch {
-        return undefined;
-    }
+export const safeCallAsync = async <T>(
+  fn: () => Promise<T>,
+): Promise<T | undefined> => {
+  try {
+    return await fn();
+  } catch {
+    return undefined;
+  }
 };
 
 /**
@@ -35,15 +37,15 @@ export const safeCallAsync = async <T>(fn: () => Promise<T>): Promise<T | undefi
  * Useful for wrapping callbacks passed to browser APIs.
  */
 export const makeSafe = <TArgs extends unknown[], TReturn>(
-    fn: (...args: TArgs) => TReturn,
+  fn: (...args: TArgs) => TReturn,
 ): ((...args: TArgs) => TReturn | undefined) => {
-    return (...args: TArgs): TReturn | undefined => {
-        try {
-            return fn(...args);
-        } catch {
-            return undefined;
-        }
-    };
+  return (...args: TArgs): TReturn | undefined => {
+    try {
+      return fn(...args);
+    } catch {
+      return undefined;
+    }
+  };
 };
 
 /** Maximum string length for any single field sent to the native bridge. */
@@ -55,9 +57,12 @@ const MAX_JSON_STRINGIFY_DEPTH = 20;
  * Truncate a string to a safe length to prevent excessive memory allocation
  * when passing data across the native bridge.
  */
-export const truncate = (str: string, maxLength: number = MAX_STRING_LENGTH): string => {
-    if (str.length <= maxLength) return str;
-    return `${str.slice(0, maxLength)}...<truncated>`;
+export const truncate = (
+  str: string,
+  maxLength: number = MAX_STRING_LENGTH,
+): string => {
+  if (str.length <= maxLength) return str;
+  return `${str.slice(0, maxLength)}...<truncated>`;
 };
 
 /**
@@ -67,30 +72,30 @@ export const truncate = (str: string, maxLength: number = MAX_STRING_LENGTH): st
  * - Excessively large output (truncated to maxLength)
  */
 export const safeStringify = (
-    value: unknown,
-    maxLength: number = MAX_STRING_LENGTH,
-    maxDepth: number = MAX_JSON_STRINGIFY_DEPTH,
+  value: unknown,
+  maxLength: number = MAX_STRING_LENGTH,
+  maxDepth: number = MAX_JSON_STRINGIFY_DEPTH,
 ): string => {
-    try {
-        let depth = 0;
-        const seen = new WeakSet();
-        const result = JSON.stringify(value, (_key, val: unknown) => {
-            if (typeof val === 'object' && val !== null) {
-                if (seen.has(val)) return '[Circular]';
-                seen.add(val);
-                depth++;
-                if (depth > maxDepth) {
-                    depth--;
-                    return '[MaxDepth]';
-                }
-            }
-            return val;
-        });
-        if (result && result.length > maxLength) {
-            return truncate(result, maxLength);
+  try {
+    let depth = 0;
+    const seen = new WeakSet();
+    const result = JSON.stringify(value, (_key, val: unknown) => {
+      if (typeof val === 'object' && val !== null) {
+        if (seen.has(val)) return '[Circular]';
+        seen.add(val);
+        depth++;
+        if (depth > maxDepth) {
+          depth--;
+          return '[MaxDepth]';
         }
-        return result ?? 'undefined';
-    } catch {
-        return `${value}`;
+      }
+      return val;
+    });
+    if (result && result.length > maxLength) {
+      return truncate(result, maxLength);
     }
+    return result ?? 'undefined';
+  } catch {
+    return `${value}`;
+  }
 };

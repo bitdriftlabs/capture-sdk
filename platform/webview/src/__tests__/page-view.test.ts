@@ -21,7 +21,7 @@ describe('page view tracking', () => {
     describe('initPageViewTracking', () => {
         it('should start initial page view', async () => {
             const collector = createMessageCollector();
-            const { initPageViewTracking } = await import('../page-view');
+            const { initPageViewTracking } = await import('./collectors');
 
             initPageViewTracking();
 
@@ -37,7 +37,7 @@ describe('page view tracking', () => {
 
         it('should log lifecycle events', async () => {
             const collector = createMessageCollector();
-            const { initPageViewTracking } = await import('../page-view');
+            const { initPageViewTracking } = await import('./collectors');
 
             initPageViewTracking();
 
@@ -50,7 +50,7 @@ describe('page view tracking', () => {
     describe('getCurrentPageSpanId', () => {
         it('should return current span ID after init', async () => {
             createMessageCollector();
-            const { initPageViewTracking, getCurrentPageSpanId } = await import('../page-view');
+            const { initPageViewTracking, getCurrentPageSpanId } = await import('./collectors');
 
             // Before init, should be null
             expect(getCurrentPageSpanId()).toBeNull();
@@ -68,7 +68,7 @@ describe('page view tracking', () => {
         it('should retain the page view ID after the page view ends', async () => {
             createMessageCollector();
             const { endPageView, getCurrentPageSpanId, getLatestPageSpanId, initPageViewTracking } = await import(
-                '../page-view'
+                './collectors'
             );
 
             initPageViewTracking();
@@ -86,7 +86,7 @@ describe('page view tracking', () => {
             createMessageCollector();
             const now = vi.spyOn(performance, 'now').mockReturnValue(100);
             const { startPageView, endPageView, getCurrentPageSpanId, getPageSpanIdAtTime } = await import(
-                '../page-view'
+                './collectors'
             );
 
             startPageView('https://example.com/first', 'initial');
@@ -108,7 +108,7 @@ describe('page view tracking', () => {
     describe('startPageView', () => {
         it('should end previous page view before starting new one', async () => {
             const collector = createMessageCollector();
-            const { startPageView } = await import('../page-view');
+            const { startPageView } = await import('./collectors');
 
             startPageView('https://example.com/page1', 'initial');
             startPageView('https://example.com/page2', 'navigation');
@@ -129,7 +129,7 @@ describe('page view tracking', () => {
 
         it('should use performance.timeOrigin for initial page view', async () => {
             const collector = createMessageCollector();
-            const { startPageView } = await import('../page-view');
+            const { startPageView } = await import('./collectors');
 
             const beforeStart = Date.now();
             startPageView('https://example.com', 'initial');
@@ -146,7 +146,7 @@ describe('page view tracking', () => {
         it('should calculate duration correctly', async () => {
             vi.useFakeTimers();
             const collector = createMessageCollector();
-            const { startPageView, endPageView } = await import('../page-view');
+            const { startPageView, endPageView } = await import('./collectors');
 
             startPageView('https://example.com', 'navigation');
             vi.advanceTimersByTime(5000);
@@ -163,7 +163,7 @@ describe('page view tracking', () => {
 
         it('should do nothing if no active page view', async () => {
             const collector = createMessageCollector();
-            const { endPageView } = await import('../page-view');
+            const { endPageView } = await import('./collectors');
 
             // End without starting - should not throw or log
             endPageView('unload');
@@ -176,7 +176,7 @@ describe('page view tracking', () => {
     describe('visibility change handling', () => {
         it('should end page view on visibility hidden', async () => {
             const collector = createMessageCollector();
-            const { initPageViewTracking } = await import('../page-view');
+            const { initPageViewTracking } = await import('./collectors');
 
             initPageViewTracking();
 
