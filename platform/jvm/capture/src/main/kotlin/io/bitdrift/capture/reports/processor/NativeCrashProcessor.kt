@@ -32,6 +32,8 @@ internal object NativeCrashProcessor {
     private const val SIGNAL_SEGMENTATION_VIOLATION = 11
     private const val SIGNAL_TRACE_TRAP = 5
 
+    private const val UNMAPPED_FILE_NAME = "<unknown>"
+
     private val signalsByNumber =
         mapOf(
             SIGNAL_ABORT to SignalInfo("SIGABRT", "Abort program"),
@@ -68,42 +70,19 @@ internal object NativeCrashProcessor {
         val threadOffsets = mutableListOf<Int>()
         val binaryImageOffsets = mutableListOf<Int>()
 
-        val referencedMappings = mutableSetOf<TombstoneProtos.MemoryMapping>()
+        val referencedImages = mutableSetOf<NativeImage>()
         val stackTraceOffsetsByFrames = mutableMapOf<List<Int>, Int>()
 
         tombstone.threadsMap.forEach { (tid, thread) ->
             val frameOffsets =
                 thread.currentBacktraceList
                     .map { frame ->
-                        // The tombstone doesn't tell us the load offset of the image directly, so compute it using
-                        // what we got.
-                        val imageLoadOffset = frame.pc - frame.relPc
-
-                        // Since the memory maps list can be fairly long, we rely on it being sorted and use a binary search
-                        // to look for a candidate.
-                        val binaryImageIndex =
-                            tombstone.memoryMappingsList.binarySearchBy(imageLoadOffset) { it.beginAddress }
-                        val binaryImage =
-                            if (tombstone.memoryMappingsCount > 0) {
-                                tombstone.memoryMappingsList.getOrNull(binaryImageIndex)
-                            } else {
-                                frame.toMemoryMapping(imageLoadOffset)
-                            }
-
-                        val imageId =
-                            if (binaryImage != null) {
-                                referencedMappings.add(binaryImage)
-                                binaryImage.imageId()
-                            } else {
-                                // This shouldn't really happen but if it does at least keep the filename as reported
-                                // on the tombstone for debugging purposes.
-                                frame.fileName
-                            }
+                        val image = frame.image()?.also(referencedImages::add)
 
                         val frameData =
                             FrameData(
                                 symbolName = frame.functionName,
-                                imageId = imageId,
+                                imageId = image?.id ?: frame.fileName,
                                 frameAddress = frame.pc.toULong(),
                             )
                         ReportFrameBuilder.build(
@@ -144,13 +123,13 @@ internal object NativeCrashProcessor {
                 ThreadDetails.createThreadsVector(builder, threadOffsets.toIntArray()),
             )
 
-        referencedMappings.forEach {
+        referencedImages.forEach {
             binaryImageOffsets.add(
                 BinaryImage.createBinaryImage(
                     builder,
-                    if (isFileSizeOptimizationEnabled) builder.createSharedString(it.imageId()) else builder.createString(it.imageId()),
-                    if (isFileSizeOptimizationEnabled) builder.createSharedString(it.path()) else builder.createString(it.path()),
-                    it.beginAddress.toULong(),
+                    if (isFileSizeOptimizationEnabled) builder.createSharedString(it.id) else builder.createString(it.id),
+                    if (isFileSizeOptimizationEnabled) builder.createSharedString(it.path) else builder.createString(it.path),
+                    it.loadAddress.toULong(),
                 ),
             )
         }
@@ -254,20 +233,16 @@ internal object NativeCrashProcessor {
     }
 
     /**
-     * Some Android 16 builds strip the memory mappings from the tombstones they store in DropBox. The frames still
-     * carry the build ID that symbolication needs.
+     * Returns the image a frame belongs to, or null when its address is not mapped. Frames carry everything needed, so
+     * this does not depend on the memory mappings, which some Android 16 builds strip.
      */
-    private fun TombstoneProtos.BacktraceFrame.toMemoryMapping(beginAddress: Long): TombstoneProtos.MemoryMapping? =
-        if (buildId.isBlank()) {
-            null
-        } else {
-            TombstoneProtos.MemoryMapping
-                .newBuilder()
-                .setBeginAddress(beginAddress)
-                .setMappingName(fileName)
-                .setBuildId(buildId)
-                .build()
-        }
+    private fun TombstoneProtos.BacktraceFrame.image(): NativeImage? {
+        if (fileName == UNMAPPED_FILE_NAME) return null
+        // Android names libraries at an offset inside another file `base.apk!libfoo.so`. Issues are grouped by path, so
+        // keep reporting just the file.
+        val path = if (fileMapOffset != 0L) fileName.substringBeforeLast('!') else fileName
+        return NativeImage(id = buildId.ifBlank { path }, path = path, loadAddress = pc - relPc)
+    }
 
     private fun buildStackTraceVector(
         builder: FlatBufferBuilder,
@@ -288,29 +263,14 @@ internal object NativeCrashProcessor {
         tombstone: Tombstone,
     ): Boolean = threadId == tombstone.tid
 
+    private data class NativeImage(
+        val id: String,
+        val path: String,
+        val loadAddress: Long,
+    )
+
     private data class SignalInfo(
         val name: String,
         val description: String,
     )
 }
-
-/**
- * Returns the imageId to use in the generated Report for a MemoryMapping. Ideally we want the BuildID,
- * but if this is not possible we'll use the mapping name (e.g. the filename) or generate a name if no other
- * data is available.
- */
-fun TombstoneProtos.MemoryMapping.imageId(): String =
-    buildId.ifBlank { mappingName }.ifBlank {
-        anonymousName()
-    }
-
-/**
- * Returns the path to use in the generated Report for a MemoryMapping. If a mapping name is not provided,
- * generate an anonymous name.
- */
-fun TombstoneProtos.MemoryMapping.path(): String = mappingName.ifBlank { anonymousName() }
-
-/**
- * An anonymous name for a MemoryMapping. This mimics how the Android tombstone parser handles these images.
- */
-fun TombstoneProtos.MemoryMapping.anonymousName(): String = "<anonymous:${java.lang.Long.toHexString(beginAddress)}>"
