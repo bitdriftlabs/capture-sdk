@@ -112,8 +112,8 @@ class IssueReportBenchmarkTest {
     private fun buildNativeTombstone(): TombstoneProtos.Tombstone {
         val sharedFrames =
             listOf(
-                SimpleNativeFrame("file1", "function1", 110, 10),
-                SimpleNativeFrame("file2", "function2", 210, 10),
+                SimpleNativeFrame("file1", "function1", 110, 10, "build-id-1"),
+                SimpleNativeFrame("file2", "function2", 210, 10, "build-id-2"),
             )
 
         val tombstoneBuilder = TombstoneProtos.Tombstone.newBuilder().setTid(1)
@@ -134,31 +134,13 @@ class IssueReportBenchmarkTest {
                         .setFunctionName(frame.functionName)
                         .setPc(frame.pc)
                         .setRelPc(frame.relPc)
+                        .setBuildId(frame.buildId)
                         .build(),
                 )
             }
 
             tombstoneBuilder.putThreads(threadId, threadBuilder.build())
         }
-
-        tombstoneBuilder.addMemoryMappings(
-            TombstoneProtos.MemoryMapping
-                .newBuilder()
-                .setMappingName("file1")
-                .setBeginAddress(100)
-                .setEndAddress(149)
-                .setBuildId("build-id-1")
-                .build(),
-        )
-        tombstoneBuilder.addMemoryMappings(
-            TombstoneProtos.MemoryMapping
-                .newBuilder()
-                .setMappingName("file2")
-                .setBeginAddress(200)
-                .setEndAddress(249)
-                .setBuildId("build-id-2")
-                .build(),
-        )
 
         return tombstoneBuilder.build()
     }
@@ -174,6 +156,7 @@ class IssueReportBenchmarkTest {
         val functionName: String,
         val pc: Long,
         val relPc: Long,
+        val buildId: String,
     )
 
     private companion object {

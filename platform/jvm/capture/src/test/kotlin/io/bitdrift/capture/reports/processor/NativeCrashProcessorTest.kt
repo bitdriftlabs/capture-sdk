@@ -18,17 +18,7 @@ import org.junit.Test
 class NativeCrashProcessorTest {
     @Test
     fun `populates buildId for binary images`() {
-        val tombstone =
-            makeTombstone(
-                "file1",
-                110,
-                "build-id",
-                listOf(
-                    SimpleMapping("file1", 100, 149, "build-id"),
-                    SimpleMapping("file1", 150, 199, "build-id"),
-                    SimpleMapping("mapping", 200, 250, "build-id"),
-                ),
-            )
+        val tombstone = makeTombstone("file1", 110, "build-id")
 
         val report = makeReport(tombstone)
 
@@ -47,17 +37,7 @@ class NativeCrashProcessorTest {
 
     @Test
     fun `handles missing buildId in binary images`() {
-        val tombstone =
-            makeTombstone(
-                "file",
-                410,
-                null,
-                listOf(
-                    SimpleMapping("mapping", 400, 449),
-                    SimpleMapping("mapping", 450, 499),
-                    SimpleMapping("mapping", 500, 505),
-                ),
-            )
+        val tombstone = makeTombstone("file", 410, null)
 
         val report = makeReport(tombstone)
 
@@ -65,21 +45,8 @@ class NativeCrashProcessorTest {
 
         val file = requireBinaryImage(report, 0)
         assertThat(file.loadAddress).isEqualTo(400.toULong())
-        assertThat(file.path).isEqualTo("mapping")
+        assertThat(file.path).isEqualTo("file")
 
-        val threadDetails = requireNotNull(report.threadDetails)
-        val thread = requireNotNull(threadDetails.threads(0))
-        val frame = requireNotNull(thread.stackTrace(0))
-        assertThat(frame.imageId).isEqualTo("mapping")
-    }
-
-    @Test
-    fun `tracks filename for frames without a resolved mmap`() {
-        val tombstone = makeTombstone("file", 410, null, emptyList())
-
-        val report = makeReport(tombstone)
-
-        assertThat(report.binaryImagesLength).isEqualTo(0)
         val threadDetails = requireNotNull(report.threadDetails)
         val thread = requireNotNull(threadDetails.threads(0))
         val frame = requireNotNull(thread.stackTrace(0))
@@ -87,8 +54,21 @@ class NativeCrashProcessorTest {
     }
 
     @Test
+    fun `tracks filename for frames without a resolved mmap`() {
+        val tombstone = makeTombstone("<unknown>", 410, null)
+
+        val report = makeReport(tombstone)
+
+        assertThat(report.binaryImagesLength).isEqualTo(0)
+        val threadDetails = requireNotNull(report.threadDetails)
+        val thread = requireNotNull(threadDetails.threads(0))
+        val frame = requireNotNull(thread.stackTrace(0))
+        assertThat(frame.imageId).isEqualTo("<unknown>")
+    }
+
+    @Test
     fun `handles anonymous mmap regions`() {
-        val tombstone = makeTombstone("file", 410, null, listOf(SimpleMapping("", 400, 450)))
+        val tombstone = makeTombstone("<anonymous:190>", 410, null)
 
         val report = makeReport(tombstone)
 
@@ -101,6 +81,55 @@ class NativeCrashProcessorTest {
         val thread = requireNotNull(threadDetails.threads(0))
         val frame = requireNotNull(thread.stackTrace(0))
         assertThat(frame.imageId).isEqualTo("<anonymous:190>")
+    }
+
+    @Test
+    fun `reports the library name for libraries loaded from an apk`() {
+        val withoutMappings = makeTombstone("/data/app/base.apk!libfoo.so", 410, "build-id")
+        // Mappings only name the APK.
+        val withMappings =
+            withoutMappings
+                .toBuilder()
+                .addMemoryMappings(
+                    TombstoneProtos.MemoryMapping
+                        .newBuilder()
+                        .setBeginAddress(400)
+                        .setEndAddress(500)
+                        .setMappingName("/data/app/base.apk")
+                        .setBuildId("build-id"),
+                ).build()
+
+        listOf(withoutMappings, withMappings).forEach { tombstone ->
+            val report = makeReport(tombstone)
+
+            assertThat(report.binaryImagesLength).isEqualTo(1)
+            val image = requireBinaryImage(report, 0)
+            assertThat(image.path).isEqualTo("/data/app/base.apk!libfoo.so")
+            assertThat(image.id).isEqualTo("build-id")
+            assertThat(image.loadAddress).isEqualTo(400.toULong())
+            val thread = requireNotNull(requireNotNull(report.threadDetails).threads(0))
+            assertThat(requireNotNull(thread.stackTrace(0)).imageId).isEqualTo(image.id)
+        }
+    }
+
+    @Test
+    fun `omits images whose computed load address is not the start of a mapping`() {
+        // The library is mapped at 400 but its own addresses start at 5, so pc - relPc points 5 bytes too low.
+        val tombstone =
+            makeTombstone("libfoo.so", 405, "build-id")
+                .toBuilder()
+                .addMemoryMappings(
+                    TombstoneProtos.MemoryMapping
+                        .newBuilder()
+                        .setBeginAddress(400)
+                        .setEndAddress(500),
+                ).build()
+
+        val report = makeReport(tombstone)
+
+        assertThat(report.binaryImagesLength).isEqualTo(0)
+        val thread = requireNotNull(requireNotNull(report.threadDetails).threads(0))
+        assertThat(requireNotNull(thread.stackTrace(0)).imageId).isEqualTo("libfoo.so")
     }
 
     @Test
@@ -120,14 +149,11 @@ class NativeCrashProcessorTest {
     }
 
     @Test
-    fun `real tombstone without memory mappings keeps the images of its frames`() {
+    fun `real tombstone produces the same report without memory mappings`() {
         val tombstone = buildTombstoneFromFile("app_exit_native_crash.bin")
         val stripped = tombstone.toBuilder().clearMemoryMappings().build()
 
-        val images = makeReport(stripped).images()
-
-        assertThat(images).isNotEmpty()
-        assertThat(images).containsAll(makeReport(tombstone).images())
+        assertThat(makeReport(stripped).byteBuffer).isEqualTo(makeReport(tombstone).byteBuffer)
     }
 
     @Test
@@ -144,11 +170,6 @@ class NativeCrashProcessorTest {
                         SimpleThread(1, "crashing-thread", sharedFrames),
                         SimpleThread(2, "worker-thread-1", sharedFrames),
                         SimpleThread(3, "worker-thread-2", sharedFrames),
-                    ),
-                memoryMappings =
-                    listOf(
-                        SimpleMapping("file1", 100, 149, "build-id-1"),
-                        SimpleMapping("file2", 200, 249, "build-id-2"),
                     ),
             )
 
@@ -173,11 +194,6 @@ class NativeCrashProcessorTest {
     @Test
     fun `preserves multiple threads when native backtraces are distinct`() {
         val commonFrame = SimpleFrame("file2", "common_function", 210, 10)
-        val memoryMappings =
-            listOf(
-                SimpleMapping("file1", 100, 149, "build-id-1"),
-                SimpleMapping("file2", 200, 249, "build-id-2"),
-            )
         val tombstone =
             makeTombstone(
                 threads =
@@ -207,7 +223,6 @@ class NativeCrashProcessorTest {
                             ),
                         ),
                     ),
-                memoryMappings = memoryMappings,
             )
 
         val report = makeReport(tombstone)
@@ -230,13 +245,6 @@ class NativeCrashProcessorTest {
         assertThat(errorFrame0.symbolName).isEqualTo("crash_function")
         assertThat(errorFrame1.symbolName).isEqualTo("common_function")
     }
-
-    // Images without a build ID are left out: only the mappings can name them.
-    private fun Report.images(): List<Pair<String?, ULong>> =
-        (0 until binaryImagesLength)
-            .mapNotNull { binaryImages(it) }
-            .filter { it.id != it.path && it.id?.startsWith("<anonymous") == false }
-            .map { it.id to it.loadAddress }
 
     fun Report.findBinaryImageById(id: String): BinaryImage? {
         for (i in 0 until binaryImagesLength) {
@@ -261,13 +269,6 @@ class NativeCrashProcessorTest {
         return TombstoneProtos.Tombstone.parseFrom(stream)
     }
 
-    data class SimpleMapping(
-        val name: String,
-        val start: Long,
-        val end: Long,
-        val buildId: String? = null,
-    )
-
     data class SimpleFrame(
         val fileName: String,
         val functionName: String,
@@ -286,7 +287,6 @@ class NativeCrashProcessorTest {
         frameFileName: String,
         framePc: Long,
         frameBuildId: String?,
-        memoryMappings: List<SimpleMapping>,
     ): TombstoneProtos.Tombstone {
         val tombstone =
             TombstoneProtos.Tombstone
@@ -311,38 +311,16 @@ class NativeCrashProcessorTest {
                                     }.build(),
                             ).build(),
                     )
-
-                    for (mapping in memoryMappings) {
-                        it.addMemoryMappings(
-                            TombstoneProtos.MemoryMapping
-                                .newBuilder()
-                                .also {
-                                    it.mappingName = mapping.name
-                                    it.beginAddress = mapping.start
-                                    it.endAddress = mapping.end
-                                    if (mapping.buildId != null) {
-                                        it.buildId = mapping.buildId
-                                    }
-                                }.build(),
-                        )
-                    }
                 }.build()
 
         return tombstone
     }
 
-    fun makeTombstone(
-        threads: List<SimpleThread>,
-        memoryMappings: List<SimpleMapping>,
-    ): TombstoneProtos.Tombstone {
+    fun makeTombstone(threads: List<SimpleThread>): TombstoneProtos.Tombstone {
         val tombstoneBuilder = TombstoneProtos.Tombstone.newBuilder().setTid(threads.first().id)
 
         threads.forEach { thread ->
             tombstoneBuilder.putThreads(thread.id, buildThread(thread))
-        }
-
-        memoryMappings.forEach { mapping ->
-            tombstoneBuilder.addMemoryMappings(buildMemoryMapping(mapping))
         }
 
         return tombstoneBuilder.build()
@@ -374,19 +352,6 @@ class NativeCrashProcessorTest {
         frame.buildId?.let(frameBuilder::setBuildId)
 
         return frameBuilder.build()
-    }
-
-    private fun buildMemoryMapping(mapping: SimpleMapping): TombstoneProtos.MemoryMapping {
-        val mappingBuilder =
-            TombstoneProtos.MemoryMapping
-                .newBuilder()
-                .setMappingName(mapping.name)
-                .setBeginAddress(mapping.start)
-                .setEndAddress(mapping.end)
-
-        mapping.buildId?.let(mappingBuilder::setBuildId)
-
-        return mappingBuilder.build()
     }
 
     fun makeReport(tombstone: TombstoneProtos.Tombstone): Report {

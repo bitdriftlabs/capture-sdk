@@ -51,7 +51,7 @@
 
 **Changed**
 
-- Nothing yet!
+- Native crash stacks show the library name for libraries loaded from inside an APK (`base.apk!libfoo.so`).
 
 **Fixed**
 
