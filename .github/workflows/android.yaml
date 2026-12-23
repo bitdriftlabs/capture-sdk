@@ -481,7 +481,7 @@ jobs:
           )
         fi
         ./tools/android_sdk_wrapper.sh platform/jvm/gradlew -Prust-target=x86_64 -p platform/jvm \
-          "${prebuilt_args[@]}" "${tasks[@]}" --build-cache --stacktrace
+          "${prebuilt_args[@]}" "${tasks[@]}" --build-cache --continue --stacktrace
     - name: Cancel BuildBuddy Gradle natives workflow
       if: cancelled() && needs.pre_check.outputs.gradle_natives_invocation_id != ''
       env:

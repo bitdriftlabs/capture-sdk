@@ -51,6 +51,8 @@ case "${1:-}" in
     ;;
   build)
     trap 'echo "$?" > "$build_status"' EXIT
+    # Without this, the EXIT trap can record success when the build is terminated.
+    trap 'exit 143' TERM
     download_natives
     run_gradle gradle-test-app:packageDebug gradle-test-app:packageDebugAndroidTest
     ;;
