@@ -44,7 +44,8 @@
 
 **Added**
 
-- Nothing yet!
+- Report native crash stacks for platform-signed and privileged apps on Android 12+ when the app holds the
+  permissions to read tombstones from `DropBoxManager`.
 
 **Changed**
 

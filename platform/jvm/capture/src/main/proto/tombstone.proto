@@ -62,6 +62,11 @@ message Tombstone {
   StackHistoryBuffer stack_history_buffer = 26;
   reserved 27 to 999;
 }
+// How DropBox stores tombstones since Android 14 (`android.os.TombstoneWithHeadersProto`). AOSP declares the field as
+// `bytes`, which has the same wire format.
+message TombstoneWithHeaders {
+  Tombstone tombstone = 1;
+}
 enum Architecture {
   ARM32 = 0;
   ARM64 = 1;
