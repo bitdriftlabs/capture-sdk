@@ -8,7 +8,9 @@
 package io.bitdrift.capture.events.lifecycle
 
 import android.app.ActivityManager
+import android.app.Application
 import android.app.ApplicationStartInfo
+import android.os.Process
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.google.common.util.concurrent.MoreExecutors
@@ -30,7 +32,7 @@ import io.bitdrift.capture.utils.BuildVersionChecker
 import org.junit.Before
 import org.junit.Test
 import org.mockito.ArgumentMatchers.anyInt
-import org.mockito.Mockito.RETURNS_DEEP_STUBS
+import org.mockito.Mockito.mockStatic
 import java.util.concurrent.ExecutorService
 
 class AppLifecycleListenerLoggerTest {
@@ -119,48 +121,39 @@ class AppLifecycleListenerLoggerTest {
     @Test
     fun testAppStartInfoFieldsAreLogged() {
         // ARRANGE
-        val launchTime = 10 * 1_000_000L
-        val firstFrameTime = 100 * 1_000_000L
-        val expectedTTID = (firstFrameTime - launchTime) / 1_000_000L
         val expectedFields =
-            buildMap {
-                // custom mocked values
-                put("startup_type", "COLD")
-                put("startup_state", "FIRST_FRAME_DRAWN")
-                put("startup_intent_action", "android.intent.action.MAIN")
-                put("startup_time_to_initial_display_ms", expectedTTID.toString())
-                // default mock values
-                put("startup_launch_mode", "STANDARD")
-                put("startup_was_forced_stopped", "false")
-                put("startup_reason", "ALARM")
-            }.toFields()
+            mapOf(
+                "startup_type" to "COLD",
+                "startup_reason" to "LAUNCHER",
+                "startup_launch_mode" to "STANDARD",
+                "startup_was_forced_stopped" to "false",
+                "startup_intent_action" to "android.intent.action.MAIN",
+                "startup_state" to "FIRST_FRAME_DRAWN",
+                "startup_time_to_initial_display_ms" to "90",
+            ).toFields()
 
         whenever(versionChecker.isAtLeast(35)).thenReturn(true)
 
-        val mockStartInfo = mock<ApplicationStartInfo>(defaultAnswer = RETURNS_DEEP_STUBS)
-        whenever(mockStartInfo.startType).thenReturn(ApplicationStartInfo.START_TYPE_COLD)
-        whenever(mockStartInfo.startupState).thenReturn(ApplicationStartInfo.STARTUP_STATE_FIRST_FRAME_DRAWN)
-        whenever(mockStartInfo.intent?.action).thenReturn("android.intent.action.MAIN")
-        whenever(mockStartInfo.startupTimestamps).thenReturn(
-            mapOf(
-                ApplicationStartInfo.START_TIMESTAMP_LAUNCH to launchTime,
-                ApplicationStartInfo.START_TIMESTAMP_FIRST_FRAME to firstFrameTime,
-            ),
-        )
-        whenever(activityManager.getHistoricalProcessStartReasons(1)).thenReturn(listOf(mockStartInfo))
+        // A later launch into this process, then the start that created it.
+        val warmLaunch = startInfo(launchNs = 9_000 * MS, firstFrameNs = 9_050 * MS, startType = ApplicationStartInfo.START_TYPE_WARM)
+        val processStart = startInfo(launchNs = 10 * MS, firstFrameNs = 100 * MS, bindApplicationNs = 20 * MS)
+        whenever(activityManager.getHistoricalProcessStartReasons(0)).thenReturn(listOf(warmLaunch, processStart))
 
         // ACT
-        appLifecycleLogger.onStateChanged(processLifecycleOwner, Lifecycle.Event.ON_CREATE)
+        mockStatic(Process::class.java).use { process ->
+            mockStatic(Application::class.java).use { application ->
+                application.`when`<String>(Application::getProcessName).thenReturn(PROCESS_NAME)
+                process.`when`<Long>(Process::getStartRequestedUptimeMillis).thenReturn(5L)
+                process.`when`<Long>(Process::getStartUptimeMillis).thenReturn(30L)
+                appLifecycleLogger.onStateChanged(processLifecycleOwner, Lifecycle.Event.ON_CREATE)
+            }
+        }
 
         // ASSERT
         verify(logger).logInternal(
             eq(LogType.LIFECYCLE),
             eq(LogLevel.INFO),
-            argThat<ArrayFields> { fields ->
-                val actualKeys = fields.keys.toSet()
-                val expectedKeys = expectedFields.keys.toSet()
-                actualKeys.containsAll(expectedKeys)
-            },
+            eq(expectedFields),
             eq(ArrayFields.EMPTY),
             eq(null),
             eq(false),

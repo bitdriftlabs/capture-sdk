@@ -39,6 +39,11 @@ sealed class RuntimeFeature(
     data object APP_LIFECYCLE_EVENTS : RuntimeFeature("client_feature.android.application_lifecycle_reporting", defaultValue = true)
 
     /**
+     * Whether app launch time logs (AppLaunchTTID) are enabled. Android 15+ only.
+     */
+    data object APP_LAUNCH_TIMES : RuntimeFeature("client_feature.android.app_launch_times_reporting", defaultValue = true)
+
+    /**
      * Whether application exit monitoring is enabled.
      */
     data object APP_EXIT_EVENTS : RuntimeFeature("client_feature.android.application_exit_reporting", defaultValue = true)

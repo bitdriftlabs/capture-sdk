@@ -46,6 +46,7 @@
 
 **Added**
 
+- Add an `AppLaunchTTID` lifecycle log on Android 15+ for every cold, warm and hot launch from the launcher or another activity. It carries the time from the launch intent to the first frame in `_duration_ms`, as logcat reports it, plus the `startup_*` fields. Controlled by the `client_feature.android.app_launch_times_reporting` runtime flag.
 - Report native crash stacks for platform-signed and privileged apps on Android 12+ when the app holds the
   permissions to read tombstones from `DropBoxManager`.
 
@@ -55,7 +56,7 @@
 
 **Fixed**
 
-- Nothing yet!
+- Fix the `startup_*` fields on `AppCreate` on Android 15+, which could describe a later launch instead of the start that created the process. `startup_time_to_initial_display_ms` is now only sent for launcher and activity launches with a positive value; it was negative for many launches.
 
 ### iOS
 
