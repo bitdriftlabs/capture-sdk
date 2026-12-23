@@ -50,7 +50,13 @@ val requestedDebugVariant =
         taskName.contains("Debug", ignoreCase = true)
     }
 
-if (requestedDebugVariant) {
+val enableCrashlyticsPlugin =
+    providers
+        .gradleProperty("enableCrashlyticsPlugin")
+        .map(String::toBoolean)
+        .getOrElse(requestedDebugVariant)
+
+if (enableCrashlyticsPlugin) {
     logger.lifecycle("Debug crashlytics plugin enabled")
     pluginManager.apply("com.google.firebase.crashlytics")
 } else {

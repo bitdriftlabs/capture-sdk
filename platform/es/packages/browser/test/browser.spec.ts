@@ -284,6 +284,65 @@ describe('BUF-04 triggering-tab stream output', () => {
 
 describe('BUF-01 and BUF-06 IndexedDB persistence', () => {
   it.each(['memory', 'indexeddb'])(
+    'keeps a multipart baseline with its deltas in workflow captures under %s storage pressure',
+    async (kind) => {
+      const limit = 1200;
+      const store =
+        kind === 'memory'
+          ? new MemoryLogStore(100, 1000, 1000, 1000, 10, limit)
+          : await IndexedDbLogStore.open(crypto.randomUUID(), limit, 1000);
+      try {
+        const addReplay = (
+          id: string,
+          sequence: number,
+          part: number,
+          parts: number,
+        ) =>
+          store.append({
+            ...log('session-a', id),
+            timestampMs: 100 + sequence * 2 + part,
+            bytes: 80,
+            logType: LogType.REPLAY,
+            fields: {
+              rrweb: 'W10=',
+              rrweb_recording_id: 'multipart',
+              rrweb_baseline: '0',
+              rrweb_sequence: String(sequence),
+              rrweb_part: String(part),
+              rrweb_parts: String(parts),
+            },
+          });
+        await addReplay('baseline-0', 0, 0, 2);
+        await addReplay('baseline-1', 0, 1, 2);
+        await addReplay('delta', 1, 0, 1);
+        await addReplay('delta-after-gap', 3, 0, 1);
+        for (let i = 0; i < 5; i++)
+          await store.append({
+            ...log('session-a', 'pressure-' + i),
+            timestampMs: 110 + i,
+            bytes: 275,
+          });
+
+        await store.commitWorkflowEvent(
+          { ...log('session-a', 'trigger'), timestampMs: 120 },
+          'tab-a',
+          { version: 1, configurationSignature: '[]', runs: [] },
+          1,
+        );
+        const batch = await store.claim('owner', 121, 30);
+        const rows = await store.readBatch(batch!);
+        expect(
+          rows
+            .filter((row) => row.logType === LogType.REPLAY)
+            .map((row) => row.id),
+        ).toEqual(['baseline-0', 'baseline-1', 'delta']);
+      } finally {
+        if (store instanceof IndexedDbLogStore) store.close();
+      }
+    },
+  );
+
+  it.each(['memory', 'indexeddb'])(
     'keeps a complete recent web snapshot under ordinary log pressure in %s',
     async (kind) => {
       const limit = 1024 * 1024;

@@ -1,0 +1,37 @@
+{
+  "name": "@bitdrift/web-instrumentation",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared browser and WebView automatic instrumentation for bitdrift",
+  "license": "SEE LICENSE IN LICENSE",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/browser.d.ts",
+      "import": "./dist/browser.js"
+    },
+    "./replay": {
+      "types": "./dist/replay.d.ts",
+      "import": "./dist/replay.js"
+    },
+    "./instrumentation.global.js": "./dist/instrumentation.global.js",
+    "./replay.global.js": "./dist/replay.global.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node build.mjs",
+    "test": "jest --config jest.config.cjs --runInBand --watchman=false",
+    "lint": "tsc -p tsconfig.test.json && prettier --check src test build.mjs"
+  },
+  "dependencies": {
+    "@csstools/css-tokenizer": "3.0.4",
+    "@rrweb/record": "2.4.0",
+    "@rrweb/types": "2.4.0",
+    "fflate": "0.8.2",
+    "web-vitals": "5.1.0"
+  }
+}

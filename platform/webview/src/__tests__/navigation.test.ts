@@ -33,7 +33,7 @@ describe('navigation tracking', () => {
     describe('initNavigationTracking', () => {
         it('should intercept pushState', async () => {
             const collector = createMessageCollector();
-            const { initNavigationTracking } = await import('../navigation');
+            const { initNavigationTracking } = await import('./collectors');
 
             initNavigationTracking();
             collector.clear();
@@ -51,7 +51,7 @@ describe('navigation tracking', () => {
 
         it('should intercept replaceState', async () => {
             const collector = createMessageCollector();
-            const { initNavigationTracking } = await import('../navigation');
+            const { initNavigationTracking } = await import('./collectors');
 
             initNavigationTracking();
             collector.clear();
@@ -67,7 +67,7 @@ describe('navigation tracking', () => {
 
         it('should not log navigation if URL unchanged', async () => {
             const collector = createMessageCollector();
-            const { initNavigationTracking } = await import('../navigation');
+            const { initNavigationTracking } = await import('./collectors');
 
             initNavigationTracking();
             collector.clear();
@@ -81,7 +81,7 @@ describe('navigation tracking', () => {
 
         it('should handle popstate events', async () => {
             const collector = createMessageCollector();
-            const { initNavigationTracking } = await import('../navigation');
+            const { initNavigationTracking } = await import('./collectors');
 
             initNavigationTracking();
             collector.clear();
@@ -99,7 +99,7 @@ describe('navigation tracking', () => {
 
         it('should start new page view on navigation', async () => {
             const collector = createMessageCollector();
-            const { initNavigationTracking } = await import('../navigation');
+            const { initNavigationTracking } = await import('./collectors');
 
             initNavigationTracking();
             collector.clear();
@@ -116,7 +116,7 @@ describe('navigation tracking', () => {
 
         it('should not crash when history methods throw', async () => {
             createMessageCollector();
-            const { initNavigationTracking } = await import('../navigation');
+            const { initNavigationTracking } = await import('./collectors');
 
             initNavigationTracking();
 

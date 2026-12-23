@@ -26,8 +26,8 @@ describe('web-vitals', () => {
     it('attaches a delayed INP to the page containing its entry', async () => {
         const collector = createMessageCollector();
         const now = vi.spyOn(performance, 'now').mockReturnValue(100);
-        const { startPageView, getCurrentPageSpanId } = await import('../page-view');
-        const { initWebVitals } = await import('../web-vitals');
+        const { startPageView, getCurrentPageSpanId } = await import('./collectors');
+        const { initWebVitals } = await import('./collectors');
         const { onINP } = await import('web-vitals');
 
         startPageView('https://example.com/first', 'initial');
@@ -49,10 +49,50 @@ describe('web-vitals', () => {
         now.mockRestore();
     });
 
+    it('drops delayed INP entries from before restart and attributes new metrics to the new page', async () => {
+        const { startInstrumentation } = await import('../../../es/packages/web-instrumentation/src/index.js');
+        const { onINP } = await import('web-vitals');
+        const now = vi.spyOn(performance, 'now').mockReturnValue(100);
+        const config = { capturePageViews: true, captureWebVitals: true };
+        const firstSink = vi.fn();
+        const first = startInstrumentation(config, firstSink);
+        const firstPageSpanId = first.getPageSpanId();
+        first.stop();
+
+        now.mockReturnValue(300);
+        const secondSink = vi.fn();
+        const second = startInstrumentation(config, secondSink);
+        try {
+            const secondPageSpanId = second.getPageSpanId();
+            expect(secondPageSpanId).not.toBe(firstPageSpanId);
+            expect(onINP).toHaveBeenCalledTimes(1);
+            const reportINP = vi.mocked(onINP).mock.calls[0][0];
+            const reportMetric = (id: string, entryTimes: number[]) =>
+                reportINP({
+                    id,
+                    name: 'INP',
+                    navigationType: 'navigate',
+                    entries: entryTimes.map((startTime) => ({ startTime, toJSON: () => ({ startTime }) })),
+                } as unknown as INPMetric);
+
+            reportMetric('before-restart', [150]);
+            reportMetric('mixed', [350, 150]);
+            reportMetric('entryless', []);
+            reportMetric('after-restart', [350]);
+
+            const metrics = secondSink.mock.calls.map(([event]) => event).filter((event) => event.type === 'webVital');
+            expect(metrics.map(({ metric, parentSpanId }) => [metric.id, parentSpanId])).toEqual([
+                ['after-restart', secondPageSpanId],
+            ]);
+        } finally {
+            second.stop();
+        }
+    });
+
     it('keeps entryless final metrics on the page where monitoring began', async () => {
         const collector = createMessageCollector();
-        const { startPageView, getCurrentPageSpanId } = await import('../page-view');
-        const { initWebVitals } = await import('../web-vitals');
+        const { startPageView, getCurrentPageSpanId } = await import('./collectors');
+        const { initWebVitals } = await import('./collectors');
         const { onINP } = await import('web-vitals');
 
         startPageView('https://example.com/first', 'initial');
@@ -72,7 +112,7 @@ describe('web-vitals', () => {
 
     describe('makeCloneableMetric', () => {
         it('should call toJSON on each performance entry', async () => {
-            const { makeCloneableMetric } = await import('../web-vitals');
+            const { makeCloneableMetric } = await import('./collectors');
 
             const toJSON1 = vi.fn(() => ({ name: 'entry1', entryType: 'paint', startTime: 100, duration: 0 }));
             const toJSON2 = vi.fn(() => ({ name: 'entry2', entryType: 'paint', startTime: 200, duration: 0 }));
@@ -101,7 +141,7 @@ describe('web-vitals', () => {
         });
 
         it('should preserve all non-entries metric fields', async () => {
-            const { makeCloneableMetric } = await import('../web-vitals');
+            const { makeCloneableMetric } = await import('./collectors');
 
             const metric = {
                 name: 'LCP',
@@ -125,7 +165,7 @@ describe('web-vitals', () => {
         });
 
         it('should strip non-enumerable properties from entries', async () => {
-            const { makeCloneableMetric } = await import('../web-vitals');
+            const { makeCloneableMetric } = await import('./collectors');
 
             // Simulate a PerformanceEntry with non-enumerable properties (like real browser entries)
             const entry = Object.create(null);
@@ -151,7 +191,7 @@ describe('web-vitals', () => {
         });
 
         it('should produce a result that is safely JSON-serializable', async () => {
-            const { makeCloneableMetric } = await import('../web-vitals');
+            const { makeCloneableMetric } = await import('./collectors');
 
             // Create an entry with a circular reference that toJSON resolves
             const entry = { name: 'resource', startTime: 10, duration: 5 } as Record<string, unknown>;

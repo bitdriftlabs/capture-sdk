@@ -159,7 +159,7 @@
     },
     "browser-integration": {
       "executor": "nx:run-commands",
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@bitdrift/web-instrumentation:build"],
       "options": {
         "command": "npx playwright test --config=playwright.config.ts"
       }

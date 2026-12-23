@@ -1,0 +1,27 @@
+{
+  "name": "@bitdrift/web-instrumentation",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "packages/web-instrumentation/src",
+  "projectType": "library",
+  "targets": {
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npm run test -w @bitdrift/web-instrumentation"
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npm run build -w @bitdrift/web-instrumentation"
+      },
+      "outputs": ["{projectRoot}/dist"]
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npm run lint -w @bitdrift/web-instrumentation"
+      }
+    }
+  }
+}

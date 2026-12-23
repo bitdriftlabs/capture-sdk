@@ -7,6 +7,7 @@
 
 **Added**
 
+- Web preview: Opt in to WebView-equivalent browser auto-instrumentation and a separate rrweb replay add-on.
 - Web preview: Warn about WebSocket connection failures and report server-side log drops through diagnostics.
 - Web preview: Stream matching browser logs to `bd tail` using the installation ID.
 - Web preview: Send first-class JavaScript issue reports for handled errors, uncaught exceptions, and unhandled promise rejections.
@@ -28,6 +29,7 @@
 
 **Fixed**
 
+- WebView: Deduplicate relative network requests that finish after an SPA navigation changes the page URL.
 - Web preview: Retry failed metric uploads with the original upload ID, send signed histogram
   samples, and discard unencodable stored samples without blocking the upload queue.
 - Web preview: Report the full duration of backdated spans that end without an explicit timestamp.
@@ -50,7 +52,7 @@
 
 **Changed**
 
-- Nothing yet!
+- Native crash stacks show the library name for libraries loaded from inside an APK (`base.apk!libfoo.so`).
 
 **Fixed**
 

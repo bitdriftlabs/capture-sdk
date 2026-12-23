@@ -516,6 +516,7 @@ type TransitionObserver = (
 
 /** A deliberately strict development subset. Unsupported server workflows are rejected. */
 export class WorkflowEngine {
+  hasCaptureActions = false;
   private readonly definitions = new Map<string, WorkflowDefinition>();
   private readonly runs = new Map<string, Run[]>();
   private streams: StreamingRun[] = [];
@@ -839,6 +840,15 @@ export class WorkflowEngine {
       }
     this.definitions.clear();
     for (const [id, definition] of next) this.definitions.set(id, definition);
+    this.hasCaptureActions = definitions.some(({ states }) =>
+      states.some(
+        ({ transitions, timeout }) =>
+          timeout?.actions?.some((action) => action.type === 'capture') ||
+          transitions.some(({ actions }) =>
+            actions?.some((action) => action.type === 'capture'),
+          ),
+      ),
+    );
   }
 
   /** True while a workflow run or its terminating streaming capture holds a trace lease. */

@@ -160,10 +160,17 @@ function compileMatcher(matcher: LogMatcher, depth = 0): Predicate {
 }
 
 export class BufferRouter {
+  readonly logRoutingBytes: number;
+
   private constructor(
     private readonly buffers: ConfiguredBuffer[],
     private readonly configurationBytes: Uint8Array,
-  ) {}
+  ) {
+    // A retained log can be routed to any subset of these buffer IDs.
+    this.logRoutingBytes = new TextEncoder().encode(
+      JSON.stringify({ bufferIds: buffers.map(({ id }) => id) }),
+    ).byteLength;
+  }
 
   static compile(configuration: BufferConfigList): BufferRouter {
     const ids = new Set<string>();
