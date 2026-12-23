@@ -2,6 +2,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "objc_library")
 load("@rules_swift//swift:swift.bzl", "swift_library")
 load("//bazel:bitdrift_build_system.bzl", "bitdrift_rust_library")
 load("//bazel:config.bzl", "APPLE_TARGET_COMPATIBILITY")
+load("//bazel/ios:linux_rust_cross_compile.bzl", "linux_ios_rust_cc_library")
 
 swift_library(
     name = "CaptureTestBridging",
@@ -41,7 +42,7 @@ objc_library(
 
 # objc_library doesn't let us depend directly on a rust lib, so add this indirection.
 cc_library(
-    name = "logger_test_bridge",
+    name = "logger_test_bridge_raw",
     testonly = True,
     tags = ["macos_only"],
     target_compatible_with = APPLE_TARGET_COMPATIBILITY,
@@ -52,10 +53,22 @@ cc_library(
     alwayslink = True,
 )
 
+linux_ios_rust_cc_library(
+    name = "logger_test_bridge",
+    testonly = True,
+    dep = ":logger_test_bridge_raw",
+    tags = ["macos_only"],
+    target_compatible_with = APPLE_TARGET_COMPATIBILITY,
+)
+
+# Pure C-FFI test bridge for iOS XCTest with no Rust #[test] functions. Skip generating an empty
+# native macOS rust_test and a duplicate macOS CI Clippy target; iOS XCTest targets already compile
+# this library with clippy-in-compile, and standalone run_clippy.sh still lints it via clippy tags.
 bitdrift_rust_library(
     name = "test_swift_bridge",
     testonly = True,
-    run_on_macos = True,
+    create_ci_clippy_check = False,
+    create_test = False,
     tags = ["macos_only"],
     target_compatible_with = APPLE_TARGET_COMPATIBILITY,
     visibility = ["//visibility:public"],

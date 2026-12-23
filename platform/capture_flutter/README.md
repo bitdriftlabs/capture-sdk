@@ -1,25 +1,16 @@
 # bitdrift_capture
 
-> Alpha prototype. This package is not yet published to pub.dev. Install an immutable Git tag as described below.
-
 Official Flutter plugin for the [Bitdrift Capture SDK](https://bitdrift.io).
 
 Provides logging, session management, entity correlation, distributed tracing, wireframe session replay, and Dart error reporting for Flutter apps on iOS and Android.
 
 ## Installation
 
-The latest published tag (0.0.4) uses the name `capture_flutter`. For the next alpha, use `bitdrift_capture` as the dependency name and update imports as shown in Quick Start.
+Install from pub.dev:
 
-```yaml
-dependencies:
-  capture_flutter:
-    git:
-      url: https://github.com/bitdriftlabs/capture-sdk.git
-      ref: flutter-prototype-0.0.4
-      path: platform/capture_flutter
+```sh
+flutter pub add bitdrift_capture
 ```
-
-The Flutter package version is defined in [`pubspec.yaml`](pubspec.yaml). Each published alpha is available from an immutable `flutter-prototype-<version>` Git tag; see [`ALPHA_RELEASES.md`](ALPHA_RELEASES.md) for release history and the latest tag.
 
 ## Quick Start
 
@@ -145,7 +136,7 @@ This is a first step: Dart errors are regular logs, so they appear in session ti
 
 | Area | Android | iOS | Notes |
 | :-- | :-- | :-- | :-- |
-| SDK start | ✅ | ✅ | `apiKey`, `apiUrl`, `sessionStrategy`, `enableSessionReplay`, `enableDartErrorReporting` |
+| SDK start | ✅ | ✅ | `apiKey`, `apiUrl`, `sessionConfiguration`, `enableSessionReplay`, `enableDartErrorReporting` |
 | Logging | ✅ | ✅ | All levels; fields are `Map<String, String>` |
 | Screen views | ✅ | ✅ | Manual `logScreenView` |
 | Sessions, session URL, device ID | ✅ | ✅ | |
@@ -180,12 +171,4 @@ Not supported yet:
 
 ## Releases
 
-The `version` in `pubspec.yaml` is the release source of truth. The matching customer-facing Git tag is `flutter-prototype-<version>`.
-
-Prepare a release in a PR: update `pubspec.yaml`, the installation tag above, and move the reviewed notes from `## [Next release]` to a matching versioned entry in `ALPHA_RELEASES.md`; then restore the empty `Next release` template. When that PR merges to `main`, the `Publish Flutter Alpha Release Tag` GitHub Actions workflow validates the prepared release metadata and creates `flutter-prototype-<version>` from the merge commit.
-
-Before publishing the next alpha, verify the native iOS SDK dependency in `ios/bitdrift_capture/Package.swift`.
-
-Do not retag an existing prototype release: Git consumers depend on its commit remaining immutable.
-
-See `ALPHA_RELEASES.md` for the customer-facing history of Flutter alpha tags.
+See the [package changelog](CHANGELOG.md) for release notes and migration instructions. Starting with 0.0.5, pub.dev versions correspond to `flutter-v<version>` Git tags. The [Git alpha release history](ALPHA_RELEASES.md) covers earlier versions.

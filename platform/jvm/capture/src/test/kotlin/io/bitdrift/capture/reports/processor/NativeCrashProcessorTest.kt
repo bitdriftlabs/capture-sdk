@@ -14,8 +14,6 @@ import io.bitdrift.capture.reports.binformat.v1.issue_reporting.BinaryImage
 import io.bitdrift.capture.reports.binformat.v1.issue_reporting.Report
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 
 class NativeCrashProcessorTest {
     @Test
@@ -122,6 +120,17 @@ class NativeCrashProcessorTest {
     }
 
     @Test
+    fun `real tombstone without memory mappings keeps the images of its frames`() {
+        val tombstone = buildTombstoneFromFile("app_exit_native_crash.bin")
+        val stripped = tombstone.toBuilder().clearMemoryMappings().build()
+
+        val images = makeReport(stripped).images()
+
+        assertThat(images).isNotEmpty()
+        assertThat(images).containsAll(makeReport(tombstone).images())
+    }
+
+    @Test
     fun `preserves multiple threads when native backtraces are identical`() {
         val sharedFrames =
             listOf(
@@ -221,6 +230,13 @@ class NativeCrashProcessorTest {
         assertThat(errorFrame0.symbolName).isEqualTo("crash_function")
         assertThat(errorFrame1.symbolName).isEqualTo("common_function")
     }
+
+    // Images without a build ID are left out: only the mappings can name them.
+    private fun Report.images(): List<Pair<String?, ULong>> =
+        (0 until binaryImagesLength)
+            .mapNotNull { binaryImages(it) }
+            .filter { it.id != it.path && it.id?.startsWith("<anonymous") == false }
+            .map { it.id to it.loadAddress }
 
     fun Report.findBinaryImageById(id: String): BinaryImage? {
         for (i in 0 until binaryImagesLength) {
@@ -382,7 +398,7 @@ class NativeCrashProcessorTest {
                 0,
                 0,
                 "description",
-                tombstone.toInputStream(),
+                tombstone,
                 terminatingSignalNumber = 0,
                 isFileSizeOptimizationEnabled = true,
             )
@@ -390,11 +406,5 @@ class NativeCrashProcessorTest {
         flatBufferBuilder.finish(reportOffset)
 
         return Report.getRootAsReport(flatBufferBuilder.dataBuffer())
-    }
-
-    private fun TombstoneProtos.Tombstone.toInputStream(): ByteArrayInputStream {
-        val tombstoneBytes = ByteArrayOutputStream()
-        writeTo(tombstoneBytes)
-        return ByteArrayInputStream(tombstoneBytes.toByteArray())
     }
 }

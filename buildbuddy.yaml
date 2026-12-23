@@ -6,6 +6,8 @@
 
 actions:
   - name: Test
+    allow_concurrent_runs: false
+    allow_concurrent_runs_on_branches: []
     triggers:
       push:
         branches:
@@ -15,21 +17,51 @@ actions:
           - "*"
     container_image: ubuntu-24.04
     steps:
-      - run: >-
-          bazel test
-          --config=workflows
-          --config=mixed-rbe
-          --config=ios27-tests
-          --config=clippy-in-compile
-          --noexperimental_remote_cache_chunking
-          --keep_going
-          --lockfile_mode=error
-          --test_output=errors
-          --test_env=RUST_LOG=debug
-          -- //...
+      - run: |
+          set -euo pipefail
+          mode="full"
+          if [[ "${BUILDBUDDY_TRIGGER_EVENT:-}" == pull_request && -n "${GIT_BASE_BRANCH:-}" ]]; then
+            mode="$(python3 ci/ci_changes.py bazel-test-mode "refs/remotes/origin/$GIT_BASE_BRANCH" HEAD || echo full)"
+          fi
+
+          case "$mode" in
+            skip)
+              echo "Skipping native Bazel tests for non-native PR changes."
+              exit 0
+              ;;
+            linux)
+              echo "Running Linux-only Bazel tests (no iOS/macOS-relevant changes)."
+              bazel test \
+                --config=workflows \
+                --config=rbe \
+                --config=libunwind \
+                --config=clippy-in-compile \
+                --noexperimental_remote_cache_chunking \
+                --keep_going \
+                --lockfile_mode=error \
+                --test_output=errors \
+                --test_env=RUST_LOG=debug \
+                -- //...
+              ;;
+            *)
+              bazel test \
+                --config=workflows \
+                --config=mixed-rbe \
+                --config=ios27-tests \
+                --config=clippy-in-compile \
+                --noexperimental_remote_cache_chunking \
+                --keep_going \
+                --lockfile_mode=error \
+                --test_output=errors \
+                --test_env=RUST_LOG=debug \
+                -- //...
+              ;;
+          esac
 
   # GitHub Actions may dispatch this while Test is still running; both share the Mac executor.
   - name: iOS CI artifacts
+    allow_concurrent_runs: false
+    allow_concurrent_runs_on_branches: []
     triggers: {}
     container_image: ubuntu-24.04
     steps:
@@ -41,6 +73,7 @@ actions:
             --config=workflows \
             --config=release-ios \
             --config=apple-device-rbe \
+            --//bazel:ios_xcframework_include_x86_64=false \
             --nobuild_tests_only \
             --define=ios_produce_framework_plist=true \
             --build_event_json_file="$events" \
@@ -55,6 +88,8 @@ actions:
             ios_capture_archive_breakdown.json
 
   - name: Android CI artifacts
+    allow_concurrent_runs: false
+    allow_concurrent_runs_on_branches: []
     triggers: {}
     container_image: ubuntu-24.04
     steps:
@@ -76,3 +111,28 @@ actions:
           python3 ci/stage_bazel_artifacts.py "$events" "$BUILDBUDDY_ARTIFACTS_DIRECTORY" \
             android_app.apk capture_aar_so_size_arm64_v8a_kb.txt \
             capture_aar_so_size_x86_64_kb.txt
+
+  - name: Android Gradle debug natives
+    allow_concurrent_runs: false
+    allow_concurrent_runs_on_branches: []
+    triggers: {}
+    container_image: ubuntu-24.04
+    steps:
+      - run: |
+          set -euo pipefail
+          events="$(mktemp)"
+          trap 'rm -f "$events"' EXIT
+          bazel build \
+            --config=workflows \
+            --config=rbe \
+            --config=android \
+            --platforms=@rules_android//:x86_64 \
+            --define=capture_rust_strip_level=debuginfo \
+            --remote_download_outputs=toplevel \
+            --build_event_json_file="$events" \
+            --build_event_json_file_path_conversion=false \
+            --lockfile_mode=error \
+            -- //platform/jvm:capture_shared \
+            //platform/jvm/gradle-test-app/src/main/cpp:libgradletestapp_native.so
+          python3 ci/stage_bazel_artifacts.py "$events" "$BUILDBUDDY_ARTIFACTS_DIRECTORY" \
+            libcapture.so libgradletestapp_native.so

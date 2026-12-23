@@ -9,6 +9,7 @@ load("@sdk_version//:sdk_version.bzl", "SDK_VERSION")
 load("//bazel:bitdrift_build_system.bzl", "bitdrift_rust_library")
 load("//bazel:config.bzl", "APPLE_TARGET_COMPATIBILITY", "MINIMUM_IOS_VERSION")
 load("//bazel:swift_header_collector.bzl", "swift_header_collector")
+load("//bazel/ios:linux_rust_cross_compile.bzl", "linux_ios_rust_cc_library")
 
 swift_library(
     name = "ios_lib",
@@ -81,6 +82,12 @@ swift_library(
 
 bitdrift_rust_library(
     name = "swift_bridge",
+    linux_macos_test = True,
+    linux_macos_test_link_deps = [
+        "//bazel/platforms:macos_rust_test_iconv",
+        "//bazel/platforms:macos_rust_test_objc",
+        "//bazel/platforms:macos_rust_test_swift_bridge_deps",
+    ],
     run_on_macos = True,
     tags = [
         "macos_only",
@@ -95,10 +102,15 @@ bitdrift_rust_library(
 )
 
 rust_static_library(
-    name = "capture_rust",
+    name = "capture_rust_raw",
     srcs = ["capture_rust.rs"],
     crate_root = "capture_rust.rs",
     edition = "2024",
+    proc_macro_deps = all_crate_deps(
+        cargo_only = True,
+        normal = True,
+    ),
+    skip_deps_verification = True,
     tags = ["macos_only"],
     target_compatible_with = APPLE_TARGET_COMPATIBILITY,
     deps = [
@@ -108,6 +120,13 @@ rust_static_library(
         cargo_only = True,
         normal = True,
     ),
+)
+
+linux_ios_rust_cc_library(
+    name = "capture_rust",
+    dep = ":capture_rust_raw",
+    tags = ["macos_only"],
+    target_compatible_with = APPLE_TARGET_COMPATIBILITY,
 )
 
 objc_library(
@@ -184,6 +203,31 @@ apple_static_xcframework(
     },
     tags = [
         "macos_only",
+    ],
+    target_compatible_with = APPLE_TARGET_COMPATIBILITY,
+    visibility = ["//visibility:public"],
+    deps = [
+        ":ios_lib",
+    ],
+)
+
+apple_static_xcframework(
+    name = "Capture_arm64_only",
+    bundle_name = "Capture",
+    ios = {
+        "device": [
+            "arm64",
+        ],
+        "simulator": [
+            "arm64",
+        ],
+    },
+    minimum_os_versions = {
+        "ios": MINIMUM_IOS_VERSION,
+    },
+    tags = [
+        "macos_only",
+        "manual",
     ],
     target_compatible_with = APPLE_TARGET_COMPATIBILITY,
     visibility = ["//visibility:public"],

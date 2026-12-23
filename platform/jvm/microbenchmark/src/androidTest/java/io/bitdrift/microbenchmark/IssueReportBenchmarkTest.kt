@@ -74,7 +74,7 @@ class IssueReportBenchmarkTest {
                 appMetrics = 0,
                 deviceMetrics = 0,
                 description = "benchmark-native-crash",
-                traceInputStream = tombstone.toInputStream(),
+                tombstone = TombstoneProtos.Tombstone.parseFrom(tombstone.toInputStream()),
                 terminatingSignalNumber = 0,
                 isFileSizeOptimizationEnabled = true,
             )

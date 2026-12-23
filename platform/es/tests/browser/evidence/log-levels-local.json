@@ -1,0 +1,19 @@
+{
+  "date": "2026-10-30",
+  "environment": "task-owned local universe; WebSocket through Envoy; Web ingest flag enabled",
+  "appId": "browser-demo",
+  "sessionId": "b6e1c319-22ee-4382-ae5b-fda170110aa1",
+  "uploadId": "9a1ff5f6-d591-47c5-8ee9-bd03446e2500",
+  "uploadAcknowledgements": 2,
+  "markerPrefix": "web-six-levels-20261031-",
+  "timelineMatchingLogs": [
+    { "message": "web-six-levels-20261031-trace", "logLevel": "TRACE" },
+    { "message": "web-six-levels-20261031-debug", "logLevel": "DEBUG" },
+    { "message": "web-six-levels-20261031-info", "logLevel": "INFO" },
+    { "message": "web-six-levels-20261031-warning", "logLevel": "WARN" },
+    { "message": "web-six-levels-20261031-error", "logLevel": "ERROR" },
+    { "message": "web-six-levels-20261031-critical", "logLevel": "CRITICAL" }
+  ],
+  "expectedMatchingLogCount": 6,
+  "actualMatchingLogCount": 6
+}

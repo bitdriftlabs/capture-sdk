@@ -13,7 +13,14 @@
       "!{projectRoot}/test-setup.[jt]s",
       "!{projectRoot}/**/*.cy.[jt]s?(x)"
     ],
-    "sharedGlobals": []
+    "sharedGlobals": [],
+    "browserBindings": [
+      "{workspaceRoot}/buf.gen.yaml",
+      "{workspaceRoot}/scripts/generate-browser-bindings.mjs",
+      "{workspaceRoot}/scripts/normalize-browser-protos.mjs",
+      "{workspaceRoot}/package-lock.json",
+      { "runtime": "node scripts/generate-browser-bindings.mjs --print-api-revision" }
+    ]
   },
   "targetDefaults": {
     "@nx/js:tsc": {

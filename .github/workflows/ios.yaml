@@ -10,9 +10,10 @@ on:
         description: Successful BuildBuddy iOS CI artifacts invocation for this commit
         required: true
         type: string
-# Cancel in-progress CI jobs when a new commit is pushed to a PR.
+# Cancel in-progress CI jobs when a new commit is pushed to a PR or main.
+# Keep manual workflow_dispatch runs isolated so they are not cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -43,21 +44,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # Exclude only paths known to be unrelated to the iOS artifacts.
-          # Disable rename detection so moves out of relevant paths still count.
-          result=0
-          git diff --quiet --no-renames "$BASE_SHA...$HEAD_SHA" -- . \
-            ':(exclude,glob)**/*.md' ':(exclude)docs/' \
-            ':(exclude)examples/android/' \
-            ':(exclude,glob)platform/jvm/**/*.kt' ':(exclude,glob)platform/jvm/**/*.kts' \
-            ':(exclude,glob)platform/jvm/**/*.java' ':(exclude,glob)platform/jvm/**/*.rs' \
-            ':(exclude).github/workflows/android.yaml' \
-            ':(exclude)ci/android_ci_changes.sh' || result=$?
-          case "$result" in
-            0) echo "should_run=false" >> "$GITHUB_OUTPUT" ;;
-            1) echo "should_run=true" >> "$GITHUB_OUTPUT" ;;
-            *) exit "$result" ;;
-          esac
+          should_run="$(python3 ci/ci_changes.py run-ios-artifacts "$BASE_SHA" "$HEAD_SHA" || echo true)"
+          echo "should_run=$should_run" >> "$GITHUB_OUTPUT"
 
   ios_release_artifacts:
     name: iOS CI artifacts

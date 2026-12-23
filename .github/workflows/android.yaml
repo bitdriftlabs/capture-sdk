@@ -10,9 +10,10 @@ on:
         description: Successful BuildBuddy Android CI artifacts invocation for this commit
         required: true
         type: string
-# Cancel in-progress CI jobs when a new commit is pushed to a PR.
+# Cancel in-progress CI jobs when a new commit is pushed to a PR or main.
+# Keep manual workflow_dispatch runs isolated so they are not cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.head_ref || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -35,6 +36,8 @@ jobs:
       plugin: ${{ steps.changes.outputs.plugin }}
       licenses: ${{ steps.changes.outputs.licenses }}
       instrumentation: ${{ steps.changes.outputs.instrumentation }}
+      artifact_invocation_id: ${{ steps.buildbuddy.outputs.artifact_invocation_id }}
+      gradle_natives_invocation_id: ${{ steps.buildbuddy.outputs.gradle_natives_invocation_id }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,6 +49,60 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash ci/android_ci_changes.sh "$BASE_SHA" "$HEAD_SHA"
+      # Start BuildBuddy workflows here so downstream jobs overlap runner/emulator setup and
+      # non-native Gradle checks with remote Bazel builds.
+      - name: Start BuildBuddy workflows
+        id: buildbuddy
+        if: >-
+          (steps.changes.outputs.artifacts == 'true' || steps.changes.outputs.instrumentation == 'true') &&
+          (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+          SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_ARTIFACTS: ${{ steps.changes.outputs.artifacts }}
+          RUN_INSTRUMENTATION: ${{ steps.changes.outputs.instrumentation }}
+          ARTIFACT_INVOCATION_FILE: ${{ runner.temp }}/buildbuddy_artifact_invocation
+          GRADLE_NATIVES_INVOCATION_FILE: ${{ runner.temp }}/buildbuddy_gradle_natives_invocation
+        run: |
+          set -euo pipefail
+          uuid_re='^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$'
+          artifact_invocation=""
+          gradle_natives_invocation=""
+          if [[ "$RUN_ARTIFACTS" == "true" ]]; then
+            artifact_invocation="$(
+              BUILDBUDDY_INVOCATION_FILE="$ARTIFACT_INVOCATION_FILE" \
+                ./ci/start_buildbuddy_workflow.sh 'Android CI artifacts' "$SOURCE_BRANCH" "$COMMIT_SHA"
+            )"
+            if [[ ! "$artifact_invocation" =~ $uuid_re ]]; then
+              echo "Invalid BuildBuddy artifact invocation ID." >&2
+              exit 1
+            fi
+          fi
+          if [[ "$RUN_INSTRUMENTATION" == "true" && -n "${BUILDBUDDY_API_KEY:-}" ]]; then
+            gradle_natives_invocation="$(
+              BUILDBUDDY_INVOCATION_FILE="$GRADLE_NATIVES_INVOCATION_FILE" \
+                ./ci/start_buildbuddy_workflow.sh 'Android Gradle debug natives' "$SOURCE_BRANCH" "$COMMIT_SHA"
+            )"
+            if [[ ! "$gradle_natives_invocation" =~ $uuid_re ]]; then
+              echo "Invalid BuildBuddy Gradle natives invocation ID." >&2
+              exit 1
+            fi
+          fi
+          echo "artifact_invocation_id=$artifact_invocation" >> "$GITHUB_OUTPUT"
+          echo "gradle_natives_invocation_id=$gradle_natives_invocation" >> "$GITHUB_OUTPUT"
+      - name: Cancel started BuildBuddy workflows
+        if: failure() || cancelled()
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+          ARTIFACT_INVOCATION_FILE: ${{ runner.temp }}/buildbuddy_artifact_invocation
+          GRADLE_NATIVES_INVOCATION_FILE: ${{ runner.temp }}/buildbuddy_gradle_natives_invocation
+        run: |
+          for file in "$ARTIFACT_INVOCATION_FILE" "$GRADLE_NATIVES_INVOCATION_FILE"; do
+            if [[ -s "$file" ]]; then
+              ./ci/cancel_buildbuddy_workflow.sh "$(<"$file")" || true
+            fi
+          done
 
   build_and_compare_sizes:
     runs-on: ubuntu-latest
@@ -70,13 +127,16 @@ jobs:
         env:
           BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
           SOURCE_BRANCH: ${{ github.head_ref || github.ref_name }}
-          EXISTING_INVOCATION_ID: ${{ inputs.artifact_invocation_id }}
+          EXISTING_INVOCATION_ID: ${{ inputs.artifact_invocation_id || needs.pre_check.outputs.artifact_invocation_id }}
           BUILDBUDDY_INVOCATION_FILE: ${{ runner.temp }}/buildbuddy_invocation
         run: |
           set -euo pipefail
           commit="$(git rev-parse HEAD)"
           invocation="$EXISTING_INVOCATION_ID"
-          if [[ -z "$invocation" ]]; then
+          if [[ -n "$invocation" ]]; then
+            printf '%s\n' "$invocation" > "$BUILDBUDDY_INVOCATION_FILE"
+            ./ci/wait_buildbuddy_workflow.sh 'Android CI artifacts' "$invocation" "$commit" > /dev/null
+          else
             invocation="$(./ci/run_buildbuddy_workflow.sh 'Android CI artifacts' "$SOURCE_BRANCH" "$commit")"
           fi
           ./ci/download_buildbuddy_artifacts.sh "$invocation" "$commit" android-release-artifacts \
@@ -89,10 +149,15 @@ jobs:
         if: failure() || cancelled()
         env:
           BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+          EXISTING_INVOCATION_ID: ${{ inputs.artifact_invocation_id || needs.pre_check.outputs.artifact_invocation_id }}
           BUILDBUDDY_INVOCATION_FILE: ${{ runner.temp }}/buildbuddy_invocation
         run: |
-          if [[ -s "$BUILDBUDDY_INVOCATION_FILE" ]]; then
-            ./ci/cancel_buildbuddy_workflow.sh "$(<"$BUILDBUDDY_INVOCATION_FILE")"
+          invocation="$EXISTING_INVOCATION_ID"
+          if [[ -z "$invocation" && -s "$BUILDBUDDY_INVOCATION_FILE" ]]; then
+            invocation="$(<"$BUILDBUDDY_INVOCATION_FILE")"
+          fi
+          if [[ -n "$invocation" ]]; then
+            ./ci/cancel_buildbuddy_workflow.sh "$invocation"
           fi
 
       - name: Upload PR APK
@@ -334,7 +399,8 @@ jobs:
             }
 
   gradle_tests:
-    # Only emulator instrumentation needs nested virtualization.
+    # Run non-emulator Gradle checks separately from emulator instrumentation so lint and unit
+    # tests do not block emulator boot or keep the emulator alive after device tests finish.
     runs-on: ${{ needs.pre_check.outputs.instrumentation == 'true' && 'ubuntu-latest-8-cores' || 'ubuntu-latest' }}
     environment:
       name: ${{ github.ref == 'refs/heads/main' && 'main-cache' || '' }}
@@ -351,27 +417,20 @@ jobs:
 
     - name: Checkout project sources
       uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.sha || '' }}
 
     - name: Set up JDK
-      if: needs.pre_check.outputs.instrumentation != 'true'
       uses: actions/setup-java@v4
       with:
         distribution: zulu
         java-version: '17'
     - name: Set up Android SDK
-      if: needs.pre_check.outputs.instrumentation != 'true'
       uses: ./.github/actions/android-setup
       with:
-        enable-bazel-cache: "false"
-        setup-local-android-sdk: "true"
-    - name: Setup Android emulator
-      if: needs.pre_check.outputs.instrumentation == 'true'
-      uses: ./.github/actions/setup-android-emulator
-      with:
         buildbuddy-api-key: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
-        api-level: '23'
-        target: default
-        arch: x86_64
+        enable-bazel-cache: ${{ needs.pre_check.outputs.instrumentation == 'true' && needs.pre_check.outputs.gradle_natives_invocation_id == '' }}
+        setup-local-android-sdk: "true"
     - name: Set up Gradle caching
       uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       with:
@@ -387,10 +446,75 @@ jobs:
     - name: Check Licenses for modules
       if: needs.pre_check.outputs.licenses == 'true'
       working-directory: ./platform/jvm
-      run: ./gradlew replay:checkLicense common:checkLicense capture:checkLicense
-    - name: Instrumentation Tests
+      run: ./gradlew replay:checkLicense common:checkLicense capture:checkLicense --build-cache
+    - name: Download prebuilt debug native library
+      if: needs.pre_check.outputs.instrumentation == 'true' && needs.pre_check.outputs.gradle_natives_invocation_id != ''
+      env:
+        BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+        BUILDBUDDY_INVOCATION_ID: ${{ needs.pre_check.outputs.gradle_natives_invocation_id }}
+        BUILDBUDDY_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      run: |
+        set -euo pipefail
+        ./ci/wait_buildbuddy_workflow.sh 'Android Gradle debug natives' \
+          "$BUILDBUDDY_INVOCATION_ID" "$BUILDBUDDY_COMMIT" > /dev/null
+        ./ci/download_buildbuddy_artifacts.sh "$BUILDBUDDY_INVOCATION_ID" "$BUILDBUDDY_COMMIT" \
+          "$RUNNER_TEMP/gradle-debug-natives" libcapture.so
+    - name: Gradle test app lint and unit tests
       if: needs.pre_check.outputs.instrumentation == 'true'
+      env:
+        PREBUILT_CAPTURE_SO: ${{ needs.pre_check.outputs.gradle_natives_invocation_id != '' && format('{0}/gradle-debug-natives/libcapture.so', runner.temp) || '' }}
+      run: |
+        set -euo pipefail
+        prebuilt_args=()
+        if [[ -n "$PREBUILT_CAPTURE_SO" ]]; then
+          prebuilt_args+=("-PprebuiltDebugCaptureNativeLib=$PREBUILT_CAPTURE_SO")
+        fi
+        # Keep the aggregate task name so the app's Crashlytics setup stays consistent in CI.
+        ./tools/android_sdk_wrapper.sh platform/jvm/gradlew -Prust-target=x86_64 -p platform/jvm \
+          "${prebuilt_args[@]}" \
+          gradle-test-app:check --build-cache --stacktrace \
+          -x gradle-test-app:testReleaseUnitTest -x gradle-test-app:testProfileableUnitTest
+    - name: Cancel BuildBuddy Gradle natives workflow
+      if: cancelled() && needs.pre_check.outputs.gradle_natives_invocation_id != ''
+      env:
+        BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+        BUILDBUDDY_INVOCATION_ID: ${{ needs.pre_check.outputs.gradle_natives_invocation_id }}
+      run: ./ci/cancel_buildbuddy_workflow.sh "$BUILDBUDDY_INVOCATION_ID" || true
+
+  gradle_instrumentation:
+    runs-on: ubuntu-latest-8-cores
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'main-cache' || '' }}
+      deployment: false
+    env:
+      SKIP_PROTO_GEN: 1
+    if: needs.pre_check.outputs.instrumentation == 'true'
+    needs: pre_check
+    steps:
+
+    - name: Checkout project sources
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.sha || '' }}
+
+    - name: Setup Android emulator
+      uses: ./.github/actions/setup-android-emulator
+      with:
+        buildbuddy-api-key: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+        enable-bazel-cache: ${{ needs.pre_check.outputs.gradle_natives_invocation_id == '' }}
+        api-level: '23'
+        target: default
+        arch: x86_64
+    - name: Set up Gradle caching
+      uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      with:
+        cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+    - name: Instrumentation Tests
       uses: reactivecircus/android-emulator-runner@e89f39f1abbbd05b1113a29cf4db69e7540cae5a # pin@v2.37.0
+      env:
+        BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+        BUILDBUDDY_INVOCATION_ID: ${{ needs.pre_check.outputs.gradle_natives_invocation_id }}
+        BUILDBUDDY_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       with:
         channel: stable
         force-avd-creation: false
@@ -402,20 +526,25 @@ jobs:
         profile: Nexus 6
         disable-animations: true
         emulator-options: -no-snapshot-save -no-window -accel on -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-        # Keep the aggregate task names so the app's Crashlytics setup stays consistent in CI.
-        script: >-
-          cd platform/jvm && adb uninstall io.bitdrift.gradletestapp.test;
-          adb uninstall io.bitdrift.gradletestapp;
-          cd ../.. && ./tools/android_sdk_wrapper.sh platform/jvm/gradlew -Prust-target=x86_64 -p platform/jvm
-          gradle-test-app:check gradle-test-app:connectedCheck --build-cache --stacktrace
-          -x gradle-test-app:testReleaseUnitTest -x gradle-test-app:testProfileableUnitTest
+        script: ./ci/run_gradle_instrumentation.sh
+    - name: Cancel BuildBuddy Gradle natives workflow
+      if: cancelled() && needs.pre_check.outputs.gradle_natives_invocation_id != ''
+      env:
+        BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+        BUILDBUDDY_INVOCATION_ID: ${{ needs.pre_check.outputs.gradle_natives_invocation_id }}
+      run: ./ci/cancel_buildbuddy_workflow.sh "$BUILDBUDDY_INVOCATION_ID" || true
 
   verify_android_hello_world_per_version:
-    needs: build_and_compare_sizes
+    needs: pre_check
     runs-on: ubuntu-latest-8-cores
     environment:
       name: ${{ github.ref == 'refs/heads/main' && 'main-cache' || '' }}
       deployment: false
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name == 'workflow_dispatch' ||
+       (needs.pre_check.result == 'success' && needs.pre_check.outputs.artifacts == 'true' &&
+        (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)))
     strategy:
       matrix:
         api-level: [23, 35]
@@ -424,12 +553,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: android_app.apk
-          path: .
       - name: Setup Android emulator
         uses: ./.github/actions/setup-android-emulator
         with:
@@ -437,9 +563,16 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
+          # Restoring a ~2.1 GB AVD snapshot archive takes as long as cold-booting API 35 (~24s)
+          # and breaks whenever the latest stable emulator upgrades across major/minor versions.
+          use-avd-snapshot: "false"
       - name: run tests
         uses: reactivecircus/android-emulator-runner@e89f39f1abbbd05b1113a29cf4db69e7540cae5a # pin@v2.37.0
-        timeout-minutes: 15
+        timeout-minutes: 30
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+          BUILDBUDDY_INVOCATION_ID: ${{ inputs.artifact_invocation_id || needs.pre_check.outputs.artifact_invocation_id }}
+          BUILDBUDDY_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         with:
           force-avd-creation: false
           channel: stable
@@ -449,7 +582,7 @@ jobs:
           arch: x86_64
           disk-size: 6144M
           profile: Nexus 6
-          emulator-options: -no-snapshot-save -no-window -accel on -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot -no-window -accel on -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: ./ci/verify_android.sh
       - name: Cache hint on hello world failure
         if: ${{ failure() }}
@@ -466,11 +599,40 @@ jobs:
             /tmp/android-runner/**
           if-no-files-found: warn
 
+  # Backstop cancellation for BuildBuddy workflows started in pre_check when a superseding push
+  # cancels the run before downstream consumer jobs acquire runners.
+  cancel_buildbuddy_workflows:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.ref == 'refs/heads/main' && 'main-cache' || '' }}
+      deployment: false
+    needs: ["pre_check", "build_and_compare_sizes", "gradle_tests", "gradle_instrumentation"]
+    if: >-
+      cancelled() &&
+      (needs.pre_check.outputs.artifact_invocation_id != '' ||
+       needs.pre_check.outputs.gradle_natives_invocation_id != '')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Cancel BuildBuddy workflows
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_RW_API_KEY || secrets.BUILDBUDDY_API_KEY }}
+          ARTIFACT_INVOCATION_ID: ${{ needs.pre_check.outputs.artifact_invocation_id }}
+          GRADLE_NATIVES_INVOCATION_ID: ${{ needs.pre_check.outputs.gradle_natives_invocation_id }}
+        run: |
+          for invocation in "$ARTIFACT_INVOCATION_ID" "$GRADLE_NATIVES_INVOCATION_ID"; do
+            if [[ -n "$invocation" ]]; then
+              ./ci/cancel_buildbuddy_workflow.sh "$invocation" || true
+            fi
+          done
+
   # This is a noop job that completes once all the jobs spawned by the previous step completes. By blocking PR merges on this
   # job completing, we are able to gate it on all the previous jobs without explicitly enumerating them.
   verify_android:
     runs-on: ubuntu-latest
-    needs: ["pre_check", "build_and_compare_sizes", "verify_android_hello_world_per_version", "gradle_tests"]
+    needs: ["pre_check", "build_and_compare_sizes", "verify_android_hello_world_per_version", "gradle_tests", "gradle_instrumentation"]
     if: always() && github.event_name != 'workflow_dispatch'
     steps:
     # Checkout repo to Github Actions runner
@@ -479,4 +641,9 @@ jobs:
       with:
         fetch-depth: 1
     - name: check result
-      run: ./ci/check_result.sh ${{ needs.pre_check.result }} && ./ci/check_result.sh ${{ needs.build_and_compare_sizes.result }} && ./ci/check_result.sh ${{ needs.verify_android_hello_world_per_version.result }} && ./ci/check_result.sh ${{ needs.gradle_tests.result }}
+      run: >-
+        ./ci/check_result.sh ${{ needs.pre_check.result }} &&
+        ./ci/check_result.sh ${{ needs.build_and_compare_sizes.result }} &&
+        ./ci/check_result.sh ${{ needs.verify_android_hello_world_per_version.result }} &&
+        ./ci/check_result.sh ${{ needs.gradle_tests.result }} &&
+        ./ci/check_result.sh ${{ needs.gradle_instrumentation.result }}

@@ -56,7 +56,11 @@ common --java_runtime_version=remotejdk_17
 build:clippy-in-compile --//tools/lint:clippy_in_compile
 
 # Shared configuration for all CI tasks.
-build:ci --config=force-xcode-version
+# Do not pin --xcode_version / --ios_simulator_version globally here: Bazel's exec transition
+# propagates Apple flags into Linux exec tools, splitting their configuration hash from
+# Xcode-agnostic Linux transitions (e.g. //proto:schema_codegen.bzl). Apple RBE builds rely on
+# //bazel/platforms:executor_xcodes (defaulting to Xcode 26) plus _macos_transition's simulator
+# default; release-ios and non-RBE macOS CI scripts opt into --config=force-xcode-version explicitly.
 build:ci --define build_config=ci
 
 # Ensure that the output of the `ios_static_framework` rule is a zip as opposed to an unzipped
@@ -89,8 +93,9 @@ build:release-android --linkopt=-fuse-ld=lld
 # Investigate what this is and track when we can use it.
 # build:release-android --linkopt=-Wl,--use-android-relr-tags
 
-# Use the hermetic LLVM toolchain for Linux CI's LLD linker.
-build:linux-hermetic-llvm --extra_toolchains=@llvm//toolchain:all
+# Use the hermetic LLVM toolchain for Linux CI's LLD linker without overriding Apple's Xcode toolchain.
+build:linux-hermetic-llvm --extra_toolchains=@llvm//toolchain:linux_x86_64_to_linux_x86_64,@llvm//toolchain:cc_runtimes_linux
+build:linux-hermetic-llvm --define=capture_linux_schema_codegen=true
 
 # BuildBuddy Workflows runners keep their disk between runs, so a local repository cache only grows
 # the runner snapshot. Fetch external archives through BuildBuddy's remote asset cache instead.
@@ -127,18 +132,19 @@ build:rbe --remote_download_minimal
 # The rules-based Apple toolchain works from a Linux Bazel runner.
 build:apple-rbe-common --config=rbe-common
 build:apple-rbe-common --define=capture_mixed_rbe=true
-build:apple-rbe-common --jobs=10
+build:apple-rbe-common --define=capture_linux_schema_codegen=true
+# Let Linux actions, including iOS Rust cross-compiles, run concurrently.
+# BuildBuddy queues Apple actions according to macOS executor capacity.
+build:apple-rbe-common --jobs=200
 build:apple-rbe-common --xcode_version_config=//bazel/platforms:executor_xcodes
 build:apple-rbe-common --repo_env=APPLE_SUPPORT_RULES_BASED_TOOLCHAIN=1
 build:apple-rbe-common --modify_execution_info=^(AppleLipo|BitcodeSymbolsCopy|BundleApp|BundleTreeApp|DsymDwarf|DsymLipo|GenerateAppleSymbolsFile|ObjcBinarySymbolStrip|ObjcLink|ProcessAndSign|SignBinary|SwiftArchive|SwiftStdlibCopy)$=-no-remote,^(BundleResources|ImportedDynamicFrameworkProcessor)$=-no-remote-exec
 
 # Prefer Linux for tools with no OS constraint in the mixed test graph.
 build:mixed-rbe --config=apple-rbe-common
-# Most of the mixed test graph runs on Linux, so don't inherit the Apple-only limit of 10: it
-# queued Linux and Android actions behind each other and slowed full Test runs. BuildBuddy queues
-# Mac work beyond the shared executor's capacity, so Test can now hold more of that executor while
-# other workflows wait for it.
-build:mixed-rbe --jobs=200
+# macOS Rust tests compile on Linux and link on Mac with Xcode, so keep the fallback macOS SDK out
+# of Linux actions. Roll back with --//bazel/platforms:linux_compile_macos_rust_tests=false.
+build:mixed-rbe --@rules_rust//rust/settings:use_hermetic_macos_sdkroot=false
 build:mixed-rbe --ios_multi_cpus=sim_arm64
 build:mixed-rbe --config=linux-hermetic-llvm
 build:mixed-rbe --config=libunwind
@@ -148,8 +154,10 @@ build:mixed-rbe --remote_download_minimal
 
 # Apple-only CI builds use the same remote executor and fetch their final
 # products for simulator launch, measurement, or upload on the caller.
+# Pure-Rust iOS libraries, proc-macros, and build scripts cross-compile on Linux RBE.
 build:apple-rbe-base --config=apple-rbe-common
-build:apple-rbe-base --extra_execution_platforms=//bazel/platforms:buildbuddy_macos_arm64
+build:apple-rbe-base --config=linux-hermetic-llvm
+build:apple-rbe-base --extra_execution_platforms=//bazel/platforms:buildbuddy_macos_arm64,//bazel/platforms:buildbuddy_linux_x86_64
 build:apple-rbe-base --platforms=//bazel/platforms:buildbuddy_macos_arm64
 build:apple-rbe-base --remote_download_outputs=toplevel
 build:apple-rbe --config=apple-rbe-base

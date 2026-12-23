@@ -1,0 +1,76 @@
+{
+  "date": "2026-10-31",
+  "endpoint": "local Loop API via Envoy at 127.0.0.1:8001",
+  "sdkRevision": "9099dfe",
+  "appId": "browser-demo",
+  "marker": "chunked-d5dd5b97-8b96-4da2-9b73-7447eeb7f45a",
+  "sessionId": "0b41b015-e4a8-4e6c-8b2f-7f251cc90391",
+  "captureId": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb",
+  "expectedLogs": 40,
+  "lostAckChunkIndex": 3,
+  "firstConnection": [
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb",
+      "bytes": 241958
+    },
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:1",
+      "bytes": 241962
+    },
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:2",
+      "bytes": 241966
+    },
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:3",
+      "bytes": 241966
+    }
+  ],
+  "lostAckId": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:3",
+  "retryConnectionChunks": [
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb",
+      "logs": 6,
+      "bytes": 241958
+    },
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:1",
+      "logs": 6,
+      "bytes": 241962
+    },
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:2",
+      "logs": 6,
+      "bytes": 241966
+    },
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:3",
+      "logs": 6,
+      "bytes": 241966
+    },
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:4",
+      "logs": 6,
+      "bytes": 241966
+    },
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:5",
+      "logs": 6,
+      "bytes": 241966
+    },
+    {
+      "id": "bd6f3e6b-5aa5-4861-aa7f-2034d7c1facb:6",
+      "logs": 4,
+      "bytes": 161338
+    }
+  ],
+  "maxFrameBytes": 241966,
+  "timeline": {
+    "totalLogs": 40,
+    "matchingLogs": 40,
+    "uniqueEventIds": 40,
+    "uniqueMessages": 40
+  },
+  "diagnostics": [],
+  "method": "First connection ACKed chunks 0-2, withheld chunk 3 ACK from uploader, then closed. A second connection retried stable chunks 0-3 and completed remaining chunks; Timeline hydrated the exact session."
+}

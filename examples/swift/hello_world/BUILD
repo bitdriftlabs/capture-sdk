@@ -49,9 +49,30 @@ genrule(
     cmd = "rsync -a $< $(RULEDIR)",
 )
 
+genrule(
+    name = "expanded_xcframework_arm64_only",
+    srcs = [":distribution_xcframework"],
+    outs = [
+        "arm64_only/Capture.xcframework/ios-arm64-simulator/Capture.framework/Modules/Capture.swiftmodule/arm64.swiftinterface",
+        "arm64_only/Capture.xcframework/ios-arm64-simulator/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface",
+        "arm64_only/Capture.xcframework/ios-arm64-simulator/Capture.framework/Modules/Capture.swiftmodule/arm64.swiftdoc",
+        "arm64_only/Capture.xcframework/ios-arm64-simulator/Capture.framework/Capture",
+        "arm64_only/Capture.xcframework/ios-arm64/Capture.framework/Modules/Capture.swiftmodule/arm64.swiftinterface",
+        "arm64_only/Capture.xcframework/ios-arm64/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface",
+        "arm64_only/Capture.xcframework/ios-arm64/Capture.framework/Modules/Capture.swiftmodule/arm64.swiftdoc",
+        "arm64_only/Capture.xcframework/ios-arm64/Capture.framework/Capture",
+        "arm64_only/Capture.xcframework/Info.plist",
+    ],
+    cmd = "mkdir -p $(RULEDIR)/arm64_only && rsync -a $< $(RULEDIR)/arm64_only/",
+    tags = ["manual"],
+)
+
 apple_static_xcframework_import(
     name = "capture_xcframework",
-    xcframework_imports = [":expanded_xcframework"],
+    xcframework_imports = select({
+        "//bazel:ios_xcframework_arm64_only": [":expanded_xcframework_arm64_only"],
+        "//conditions:default": [":expanded_xcframework"],
+    }),
 )
 
 apple_bundle_version(
@@ -79,11 +100,17 @@ swift_library(
     srcs = glob(["**/*.swift"]),
     # The XCFramework import only supplies the public Swift interface to swiftc.
     # The demo uses SDK SPI and the compiler needs its private companion as an input.
-    swiftc_inputs = [
-        "Capture.xcframework/ios-arm64/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface",
-        "Capture.xcframework/ios-arm64_x86_64-simulator/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface",
-        "Capture.xcframework/ios-arm64_x86_64-simulator/Capture.framework/Modules/Capture.swiftmodule/x86_64.private.swiftinterface",
-    ],
+    swiftc_inputs = select({
+        "//bazel:ios_xcframework_arm64_only": [
+            "arm64_only/Capture.xcframework/ios-arm64/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface",
+            "arm64_only/Capture.xcframework/ios-arm64-simulator/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface",
+        ],
+        "//conditions:default": [
+            "Capture.xcframework/ios-arm64/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface",
+            "Capture.xcframework/ios-arm64_x86_64-simulator/Capture.framework/Modules/Capture.swiftmodule/arm64.private.swiftinterface",
+            "Capture.xcframework/ios-arm64_x86_64-simulator/Capture.framework/Modules/Capture.swiftmodule/x86_64.private.swiftinterface",
+        ],
+    }),
     tags = ["manual"],
     deps = [
         ":capture_xcframework",

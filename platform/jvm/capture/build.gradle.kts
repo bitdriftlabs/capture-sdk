@@ -1,5 +1,3 @@
-import org.gradle.api.Task
-import org.gradle.api.tasks.TaskProvider
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
@@ -153,15 +151,53 @@ val bazelAndroidTarget =
         else -> throw GradleException("Unsupported Rust Android target: $rustTarget")
     }
 
+val bazelWorkspaceLock =
+    gradle.sharedServices.registerIfAbsent("bazelWorkspaceLock", BazelWorkspaceLock::class.java) {
+        maxParallelUsages.set(1)
+    }
+
+val prebuiltDebugCaptureNativeLib =
+    providers
+        .gradleProperty("prebuiltDebugCaptureNativeLib")
+        .orNull
+        ?.takeIf { it.isNotBlank() }
+        ?.let { path -> File(path).let { if (it.isAbsolute) it else rootProject.file(path) } }
+
 fun registerBazelRustBuild(
     buildType: String,
     release: Boolean,
     stripLevel: BazelRustStripLevel = BazelRustStripLevel.DEFAULT,
-) =
-    tasks.register<Exec>("buildBazel${buildType.replaceFirstChar(Char::uppercase)}Rust") {
-        description = "Build the $buildType Android Rust library with Bazel"
+): TaskProvider<out Task> {
+    val taskName = "buildBazel${buildType.replaceFirstChar(Char::uppercase)}Rust"
+    val destinationFile =
+        layout.buildDirectory
+            .file("generated/jniLibs/$buildType/${bazelAndroidTarget.abi}/libcapture.so")
+            .get()
+            .asFile
+    val prebuiltLib = if (buildType == "debug") prebuiltDebugCaptureNativeLib else null
+    if (prebuiltLib != null) {
+        return tasks.register(taskName) {
+            description = "Stage the prebuilt $buildType Android Rust library"
+            inputs.file(prebuiltLib)
+            outputs.file(destinationFile)
+            doLast {
+                copyBazelNativeLibrary(prebuiltLib, destinationFile)
+            }
+        }
+    }
+    return tasks.register<Exec>(taskName) {
+        description = "Build and stage the $buildType Android Rust library with Bazel"
+        usesService(bazelWorkspaceLock)
         workingDir = bazelWorkspace
         val packaged = release && stripLevel == BazelRustStripLevel.DEFAULT
+        val sourceFile =
+            bazelWorkspace.resolve(
+                if (packaged) {
+                    "bazel-bin/${bazelAndroidTarget.abi}/libcapture.so"
+                } else {
+                    "bazel-bin/platform/jvm/libcapture.so"
+                },
+            )
         commandLine(
             "./bazelw",
             "build",
@@ -184,56 +220,17 @@ fun registerBazelRustBuild(
             // This define is consumed by //platform/jvm:capture_shared, not by AGP.
             args("--define=capture_rust_strip_level=${stripLevel.bazelDefineValue}")
         }
-    }
-
-fun registerBazelRustCopy(
-    buildType: String,
-    buildTask: TaskProvider<out Task>,
-    packaged: Boolean = false,
-) =
-    tasks.register<Copy>("copyBazel${buildType.replaceFirstChar(Char::uppercase)}Rust") {
-        dependsOn(buildTask)
-        from(
-            bazelWorkspace.resolve(
-                if (packaged) {
-                    "bazel-bin/${bazelAndroidTarget.abi}/libcapture.so"
-                } else {
-                    "bazel-bin/platform/jvm/libcapture.so"
-                },
-            ),
-        )
-        into(layout.buildDirectory.dir("generated/jniLibs/$buildType/${bazelAndroidTarget.abi}"))
-
-        // Bazel outputs are read-only. Keep Gradle's generated copy writable so that a later
-        // invocation can replace it after Bazel rebuilds the library.
-        doFirst {
-            destinationDir.resolve("libcapture.so").setWritable(true)
-        }
-        filePermissions {
-            user {
-                read = true
-                write = true
-                execute = true
-            }
-            group {
-                read = true
-                execute = true
-            }
-            other {
-                read = true
-                execute = true
-            }
+        doLast {
+            copyBazelNativeLibrary(sourceFile, destinationFile)
         }
     }
+}
 
 val buildBazelDebugRust =
     registerBazelRustBuild("debug", release = false, stripLevel = BazelRustStripLevel.DEBUG_INFO)
 val buildBazelReleaseRust = registerBazelRustBuild("release", release = true)
 val buildBazelProfileableRust =
     registerBazelRustBuild("profileable", release = true, stripLevel = BazelRustStripLevel.NONE)
-val copyBazelDebugRust = registerBazelRustCopy("debug", buildBazelDebugRust)
-val copyBazelReleaseRust = registerBazelRustCopy("release", buildBazelReleaseRust, packaged = true)
-val copyBazelProfileableRust = registerBazelRustCopy("profileable", buildBazelProfileableRust)
 
 android.sourceSets {
     getByName("debug").jniLibs.srcDir(layout.buildDirectory.dir("generated/jniLibs/debug"))
@@ -242,41 +239,58 @@ android.sourceSets {
 }
 
 tasks.matching { it.name == "mergeDebugJniLibFolders" }.configureEach {
-    dependsOn(copyBazelDebugRust)
+    dependsOn(buildBazelDebugRust)
 }
 
 tasks.matching { it.name == "mergeReleaseJniLibFolders" }.configureEach {
-    dependsOn(copyBazelReleaseRust)
+    dependsOn(buildBazelReleaseRust)
 }
 
 tasks.matching { it.name == "mergeProfileableJniLibFolders" }.configureEach {
-    dependsOn(copyBazelProfileableRust)
+    dependsOn(buildBazelProfileableRust)
 }
+
+val testJniOutputDir = layout.buildDirectory.dir("generated/testJni")
 
 // Task to build the test JNI library (combines production + test code)
 // This mirrors the Bazel setup where //test/platform/jvm:capture builds a
 // shared library that includes both production and test JNI functions
 tasks.register<Exec>("buildTestJni") {
-    description = "Build the combined test JNI library (production + test helpers)"
+    description = "Build and stage the combined test JNI library (production + test helpers)"
+    usesService(bazelWorkspaceLock)
 
     workingDir = bazelWorkspace
+    val sourceDir = bazelWorkspace.resolve("bazel-bin/test/platform/jvm")
+    val destinationDir = testJniOutputDir.get().asFile
 
     // Build the Bazel test target, which adds test helpers to the production JNI library.
     commandLine(
         "./bazelw",
         "build",
-        // Linux CI builds remotely; the unit tests load this library from bazel-bin.
+        // Linux CI builds remotely; download the library copied out of bazel-bin below.
         "--remote_download_toplevel",
         "//test/platform/jvm:capture",
     )
+    doLast {
+        val libs =
+            sourceDir.listFiles { file ->
+                file.isFile && (file.name == "libcapture.so" || file.name == "libcapture.dylib")
+            } ?: emptyArray()
+        require(libs.isNotEmpty()) {
+            "Expected libcapture.{so,dylib} under ${sourceDir.absolutePath}"
+        }
+        libs.forEach { lib ->
+            copyBazelNativeLibrary(lib, destinationDir.resolve(lib.name))
+        }
+    }
 }
 
-// Configure tests to use the test JNI library and build it first
+// Configure tests to use the staged test JNI library and build it first
 afterEvaluate {
     tasks.named<Test>("testDebugUnitTest") {
-        val testJniLib = bazelWorkspace.resolve("bazel-bin/test/platform/jvm")
+        val testJniLib = testJniOutputDir.get().asFile
 
-        // Set java.library.path to the test library location
+        // Set java.library.path to the staged test library location
         systemProperty("java.library.path", testJniLib.absolutePath)
 
         // Build test library before running tests
@@ -308,9 +322,9 @@ afterEvaluate {
     }
 
     tasks.named<Test>("testReleaseUnitTest") {
-        val testJniLib = bazelWorkspace.resolve("bazel-bin/test/platform/jvm")
+        val testJniLib = testJniOutputDir.get().asFile
 
-        // Set java.library.path to the test library location
+        // Set java.library.path to the staged test library location
         systemProperty("java.library.path", testJniLib.absolutePath)
 
         // Build test library before running tests

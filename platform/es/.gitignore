@@ -13,8 +13,14 @@ device_id
 .nx/workspace-data
 .nx
 
+# Browser protocol bindings
+/packages/browser/src/generated/bitdrift_public/
+/packages/browser/src/generated/validate/
+/packages/browser/src/generated/issue-report/
+
 # compiled output
 dist
+tests/browser/public/
 tmp
 /out-tsc
 bitdrift-logger-*
@@ -90,6 +96,8 @@ packages/react-native/ios/vendor/
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 
 # Expo
 node_modules/

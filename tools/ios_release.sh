@@ -66,7 +66,7 @@ if [[ "$build_doccarchive" == "true" ]]; then
   targets+=("//:ios_doccarchive")
 fi
 
-# --xcode_version goes last so that it wins over the one `--config=ci` pins.
+# --xcode_version goes last so that it wins over the one `--config=release-ios` pins.
 ./bazelw build \
   --announce_rc \
   --config=ci \

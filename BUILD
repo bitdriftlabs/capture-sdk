@@ -61,14 +61,28 @@ strip_rust_metadata_xcframework(
     exec_compatible_with = ["@platforms//os:macos"],
     metadata_stripper = "//bazel/ios:strip_rust_metadata",
     visibility = ["//visibility:public"],
-    xcframework = "//platform/swift/source:Capture",
+    xcframework = select({
+        "//bazel:ios_xcframework_arm64_only": "//platform/swift/source:Capture_arm64_only",
+        "//conditions:default": "//platform/swift/source:Capture",
+    }),
 )
 
 genrule(
     name = "check_ios_release_xcframework",
     srcs = [":ios_xcframework_for_distribution"],
     outs = ["ios_release_xcframework.checked"],
-    cmd = """
+    cmd = select({
+        "//bazel:ios_xcframework_arm64_only": """
+set -euo pipefail
+IOS_CAPTURE_AR="$(location //bazel/ios:llvm_ar)" \
+IOS_CAPTURE_XCFRAMEWORK_ROOT="$(location :ios_xcframework_for_distribution)" \
+IOS_CAPTURE_SIMULATOR_ARCHS="arm64" \
+    bash "$(location ci/check_ios_xcframework_archive_members.sh)"
+bash "$(location //bazel:check_no_proto_reflection.sh)" "$(location //bazel/ios:llvm_nm)" \
+    "$(location :ios_xcframework_for_distribution)/ios-arm64/Capture.framework/Capture"
+touch "$@"
+""",
+        "//conditions:default": """
 set -euo pipefail
 IOS_CAPTURE_AR="$(location //bazel/ios:llvm_ar)" \
 IOS_CAPTURE_XCFRAMEWORK_ROOT="$(location :ios_xcframework_for_distribution)" \
@@ -77,6 +91,7 @@ bash "$(location //bazel:check_no_proto_reflection.sh)" "$(location //bazel/ios:
     "$(location :ios_xcframework_for_distribution)/ios-arm64/Capture.framework/Capture"
 touch "$@"
 """,
+    }),
     exec_compatible_with = ["@platforms//os:macos"],
     tags = ["manual"],
     tools = [
@@ -396,6 +411,17 @@ py_test(
     ],
     imports = ["ci"],
     main = "ci/check_release_config_version_test.py",
+)
+
+py_test(
+    name = "ci_changes_test",
+    size = "small",
+    srcs = [
+        "ci/ci_changes.py",
+        "ci/ci_changes_test.py",
+    ],
+    imports = ["ci"],
+    main = "ci/ci_changes_test.py",
 )
 
 py_test(

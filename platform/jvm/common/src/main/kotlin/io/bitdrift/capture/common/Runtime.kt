@@ -142,6 +142,11 @@ sealed class RuntimeFeature(
      * to JVM OutOfMemoryError reports.
      */
     data object CRASH_PROFILES_OOM : RuntimeFeature("client_feature.android.crash_profiles.oom", defaultValue = true)
+
+    /**
+     * Whether native crashes without a trace look for their tombstone in DropBox.
+     */
+    data object DROPBOX_TOMBSTONES : RuntimeFeature("client_feature.android.dropbox_tombstones", defaultValue = true)
 }
 
 /**

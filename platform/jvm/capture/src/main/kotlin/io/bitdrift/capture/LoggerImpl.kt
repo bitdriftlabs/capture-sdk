@@ -11,6 +11,7 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import android.os.DropBoxManager
 import android.os.Process
 import android.util.Log
 import androidx.annotation.VisibleForTesting
@@ -84,6 +85,7 @@ import io.bitdrift.capture.providers.toFields
 import io.bitdrift.capture.providers.toLegacyJniFields
 import io.bitdrift.capture.reports.IssueCallbackConfiguration
 import io.bitdrift.capture.reports.IssueReporter
+import io.bitdrift.capture.reports.exitinfo.DropBoxTombstoneProvider
 import io.bitdrift.capture.reports.exitinfo.ILatestAppExitInfoProvider
 import io.bitdrift.capture.reports.exitinfo.LatestAppExitInfoProvider
 import io.bitdrift.capture.reports.exitinfo.PreviousRunInfo
@@ -232,6 +234,13 @@ internal class LoggerImpl(
                 anrSource = { exit ->
                     if (Build.VERSION.SDK_INT >= API_ANR) {
                         previousRunInfoResolver.anrSourceFor(exit) { CrashProfileSource.capture(context) }
+                    } else {
+                        null
+                    }
+                },
+                tombstoneFallback = { exit ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        context.getSystemService(DropBoxManager::class.java)?.let { DropBoxTombstoneProvider(it).find(exit) }
                     } else {
                         null
                     }

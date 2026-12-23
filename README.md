@@ -4,6 +4,8 @@ The bitdrift Capture SDK is a highly optimized, lightweight library built to ena
 
 See [here](https://docs.bitdrift.io/product/overview) for more information.
 
+The [SDK capability coverage specification](docs/sdk-coverage.md) tracks Apple, Android, and browser support and is the canonical feature matrix.
+
 For setup, please refer to the [wiki](https://github.com/bitdriftlabs/capture-sdk/wiki)
 
 ## Documentation
@@ -17,7 +19,8 @@ For setup, please refer to the [wiki](https://github.com/bitdriftlabs/capture-sd
 ## Running tests
 
 Use `./bazelw test //...` for the default tests supported on your machine. To work on one
-part of the SDK, run the owning target directly.
+part of the SDK, run the owning target directly. Run Rust tests through Bazel. Direct Cargo
+test runs are unsupported.
 
 | Coverage | Command |
 | --- | --- |
