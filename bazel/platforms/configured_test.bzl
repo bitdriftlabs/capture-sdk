@@ -132,7 +132,7 @@ def ci_clippy_check(name, deps, in_compile = False, macos = False, tags = [], ta
         linux_compile = _linux_compile(linux_compile),
         remote = macos,
         size = "small",
-        tags = ["no-remote-exec"],
+        tags = ["no-remote-exec"] + (["macos_only"] if macos else []),
         target_compatible_with = target_compatible_with + select({
             "//tools/lint:clippy_in_compile_enabled": [],
             "//conditions:default": ["@platforms//:incompatible"],
@@ -225,7 +225,8 @@ def macos_test(name, test, xcode = "", simulator = "", xctest = False, timeout =
             "@platforms//os:macos": [],
             "//conditions:default": ["@platforms//:incompatible"],
         }) + target_compatible_with,
-        tags = tags,
+        # Linux-only CI runs skip Mac tests by this tag.
+        tags = tags + ([] if "macos_only" in tags else ["macos_only"]),
         visibility = visibility,
     )
 
