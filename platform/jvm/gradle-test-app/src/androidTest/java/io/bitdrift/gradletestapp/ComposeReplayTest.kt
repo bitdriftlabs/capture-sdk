@@ -7,7 +7,6 @@
 
 package io.bitdrift.gradletestapp
 
-import android.os.Build
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -71,6 +70,7 @@ fun ComposeContentTestRule.setContentWithExplicitRoot(content: @Composable () ->
 }
 
 // These tests run via github actions using a Nexus 6 on API 23 and API 35, which has a screen size of 1440 x 2560
+// and three-button navigation. Dialogs are centered between the system bars, so gesture navigation moves them.
 // emulator -avd Nexus_6_API_23 \
 // -no-window -accel on -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
 class ComposeReplayTest {
@@ -79,9 +79,6 @@ class ComposeReplayTest {
     private lateinit var replayClient: ReplayPreviewClient
     private val replay: AtomicReference<Pair<List<ReplayRect>, ReplayCaptureMetrics>?> = AtomicReference(null)
     private lateinit var latch: CountDownLatch
-
-    /** Top of the centered 200px tall dialog content, whose window spans the whole screen from API 35. */
-    private val dialogChildTop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) 1180 else 1138
 
     @Before
     fun setUp() {
@@ -476,7 +473,7 @@ class ComposeReplayTest {
         assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, contentTop, 300, 400))
         // Dialog - Child Box: should be centered. Transparent because it has no background and so
         // paints nothing; inside an overlay window a generic container is not assumed opaque.
-        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 645, dialogChildTop, 150, 200))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 645, 1138, 150, 200))
     }
 
     @Test
@@ -512,7 +509,7 @@ class ComposeReplayTest {
         assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 0, contentTop, 300, 400))
         // Dialog - Child Box: should be centered. Transparent because it has no background and so
         // paints nothing; inside an overlay window a generic container is not assumed opaque.
-        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 645, dialogChildTop, 150, 200))
+        assertThat(capture).contains(ReplayRect(ReplayType.TransparentView, 645, 1138, 150, 200))
     }
 
     @Test
