@@ -5,14 +5,20 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
+import { sanitizeEventUrls } from './event-privacy.js';
 import { safeCall } from './safe-call.js';
-import type { InstrumentationEvent } from './types.js';
+import type {
+  InstrumentationEvent,
+  InstrumentationEventSanitizer,
+} from './types.js';
 
 export type EventSink = (event: InstrumentationEvent) => void;
 
 export type CollectorOptions = {
   getPageSpanId: () => string | null;
   ignoreConsole?: (value: unknown) => boolean;
+  ignoreRequest?: (url: string) => boolean;
+  sanitizeEvent?: InstrumentationEventSanitizer;
   originalConsole?: Pick<
     Console,
     'log' | 'warn' | 'error' | 'info' | 'debug' | 'trace'
@@ -108,6 +114,20 @@ export function withoutCollecting<T>(callback: () => T): T {
 
 export function emit(event: InstrumentationEvent): void {
   if (!active || sending) return;
-  const { sink } = active;
-  withoutCollecting(() => safeCall(() => sink(event)));
+  const { sink, options } = active;
+  withoutCollecting(() =>
+    safeCall(() => {
+      if (
+        (event.type === 'networkRequest' || event.type === 'resourceError') &&
+        options.ignoreRequest?.(event.url)
+      )
+        return;
+
+      const safeEvent = sanitizeEventUrls(event);
+      const sanitized = options.sanitizeEvent
+        ? options.sanitizeEvent(safeEvent)
+        : safeEvent;
+      if (sanitized) sink(sanitized);
+    }),
+  );
 }

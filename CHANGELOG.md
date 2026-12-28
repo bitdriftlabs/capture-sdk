@@ -11,7 +11,7 @@
 
 **Changed**
 
-- Nothing yet!
+- Web and WebView: Remove query strings, fragments, and credentials from automatically collected URL fields.
 
 **Fixed**
 
@@ -51,6 +51,7 @@
 
 **Added**
 
+- Optionally sanitize automatic instrumentation events before queuing them.
 - Opt in to WebView-equivalent browser auto-instrumentation and a separate rrweb replay add-on.
 - Warn about WebSocket connection failures and report server-side log drops through diagnostics.
 - Stream matching browser logs to `bd tail` using the installation ID.

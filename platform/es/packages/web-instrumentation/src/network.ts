@@ -14,6 +14,7 @@ import {
 } from './collectors.js';
 import { getCurrentPageSpanId, getPageSpanIdAtTime } from './page-view.js';
 import { safeCall, makeSafe } from './safe-call.js';
+import type { NetworkRequestMessage } from './types.js';
 
 let requestCounter = 0;
 let networkAttached = false;
@@ -175,9 +176,7 @@ const checkResourceFailed = (
  * Try to get resource timing data for a URL.
  * Uses getEntriesByName for O(1) lookup instead of scanning all entries.
  */
-const getResourceTiming = (
-  url: string,
-): PerformanceResourceTiming | undefined => {
+const getResourceTiming = (url: string): NetworkRequestMessage['timing'] => {
   return safeCall(() => {
     if (typeof performance === 'undefined' || !performance.getEntriesByName) {
       return undefined;
@@ -511,7 +510,7 @@ const initResourceObserver = (minimumStartTime: number): void => {
                   durationMs,
                   success,
                   requestType: resourceEntry.initiatorType,
-                  timing: resourceEntry,
+                  timing: resourceEntry.toJSON?.() ?? resourceEntry,
                 });
 
                 // Mark as observed so resource-errors doesn't double-log

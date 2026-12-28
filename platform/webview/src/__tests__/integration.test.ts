@@ -66,21 +66,11 @@ describe('integration: message structure validation', () => {
     });
 
     describe('bridgeReady message', () => {
-        it('should match Kotlin WebViewBridgeMessage structure', async () => {
+        it('sends a sanitized bridgeReady URL to the native bridge', async () => {
             const collector = createMessageCollector();
-            const { initBridge, log, createMessage } = await import('../bridge');
+            window.location.href = 'https://user:secret@example.com/callback?code=private#fragment';
 
-            initBridge();
-            log(
-                createMessage({
-                    type: 'bridgeReady',
-                    url: 'https://example.com',
-                    instrumentationConfig: {
-                        captureNetworkRequests: true,
-                        captureWebVitals: true,
-                    },
-                } as Omit<BridgeReadyMessage, 'tag' | 'v' | 'timestamp'>),
-            );
+            await import('../index');
 
             const message = collector.getLastMessage() as BridgeReadyMessage;
 
@@ -91,8 +81,7 @@ describe('integration: message structure validation', () => {
             expect(typeof message.timestamp).toBe('number');
 
             // bridgeReady specific fields
-            expect(message.url).toBe('https://example.com');
-            expect(message.instrumentationConfig).toBeDefined();
+            expect(message.url).toBe('https://example.com/callback');
         });
     });
 
@@ -101,7 +90,7 @@ describe('integration: message structure validation', () => {
             const collector = createMessageCollector();
             const { startPageView } = await import('./collectors');
 
-            startPageView('https://example.com/page', 'initial');
+            startPageView('https://example.com/page?token=private#fragment', 'initial');
 
             const message = collector.getLastMessage() as PageViewMessage;
 
@@ -350,7 +339,7 @@ describe('integration: network interception', () => {
             const { initNetworkInterceptor } = await import('./collectors');
             initNetworkInterceptor();
 
-            await fetch('https://api.example.com/data');
+            await fetch('https://api.example.com/data?query=private#fragment');
 
             const messages = collector.getMessagesByType('networkRequest') as NetworkRequestMessage[];
             expect(messages.length).toBe(1);
@@ -450,12 +439,15 @@ describe('integration: network interception', () => {
             resourceObserver.triggerEntries(
                 [
                     {
-                        name: 'https://example.com/image.png',
+                        name: 'https://example.com/image.png?token=private#fragment',
                         entryType: 'resource',
                         startTime: 150,
                         responseEnd: 350,
                         initiatorType: 'img',
-                        toJSON: () => ({ name: 'https://example.com/image.png', startTime: 150 }),
+                        toJSON: () => ({
+                            name: 'https://example.com/image.png?token=private#fragment',
+                            startTime: 150,
+                        }),
                     } as Partial<PerformanceResourceTiming>,
                 ],
                 'resource',
@@ -465,6 +457,8 @@ describe('integration: network interception', () => {
             const messages = collector.getMessagesByType('networkRequest') as NetworkRequestMessage[];
             expect(messages).toHaveLength(1);
             expect(messages[0].parentSpanId).toBe(initiatingPageSpanId);
+            expect(messages[0].url).toBe('https://example.com/image.png');
+            expect(messages[0].timing?.name).toBe('https://example.com/image.png');
             now.mockRestore();
         });
 

@@ -14,6 +14,7 @@ import {
   type MetricType,
 } from 'web-vitals';
 import { emit, createEvent, onStop } from './collectors.js';
+import { sanitizeInstrumentationUrl } from './event-privacy.js';
 import { safeCall, makeSafe } from './safe-call.js';
 import {
   getCurrentPageSpanId,
@@ -30,7 +31,16 @@ export const makeCloneableMetric = (metric: MetricType): MetricType => {
   // The Metric object from web-vitals contains some cloneable properties, namely PerformanceResourceTiming instances, which have circular references and non-enumerable properties that cause issues when we try to serialize the metric to send it across the native bridge. To work around this, we create a shallow clone of the metric object that only includes the enumerable properties, which are sufficient for our use case.
   return {
     ...rest,
-    entries: metric.entries.map((entry) => entry.toJSON()),
+    entries: metric.entries.map((entry) => {
+      const snapshot = entry.toJSON();
+      if (entry.entryType === 'resource' || entry.entryType === 'navigation') {
+        snapshot.name = sanitizeInstrumentationUrl(entry.name);
+      }
+      if (typeof snapshot.url === 'string') {
+        snapshot.url = sanitizeInstrumentationUrl(snapshot.url);
+      }
+      return snapshot;
+    }),
   };
 };
 

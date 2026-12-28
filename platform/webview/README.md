@@ -60,6 +60,10 @@ The build process:
 2. Embeds the bundle as a string constant in the Android SDK source file:
    - `platform/jvm/capture/src/main/kotlin/io/bitdrift/capture/webview/WebViewBridgeScript.kt`
 
+## URL collection
+
+The shared collectors remove query strings, fragments, and credentials from structured URLs before sending events across the native bridge. This also applies to the initial bridge-ready URL. Page paths and request timing remain available.
+
 ## Integration
 
 The generated native files are automatically included in the SDK build. The JavaScript is injected into WebViews at runtime by the native SDK when WebView capture is enabled.

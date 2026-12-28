@@ -8,6 +8,7 @@
 import {
     getCurrentPageSpanId,
     safeCall,
+    sanitizeInstrumentationUrl,
     startInstrumentation,
 } from '../../es/packages/web-instrumentation/src/index.js';
 import { initBridge, log, createMessage, isAnyBridgeMessage, pristine, registerPageViewSpanIdProvider } from './bridge';
@@ -35,7 +36,7 @@ const init = (config?: Exclude<(typeof window)['bitdrift'], undefined>['config']
         log(
             createMessage({
                 type: 'bridgeReady',
-                url: window.location.href,
+                url: sanitizeInstrumentationUrl(window.location.href),
                 instrumentationConfig: window.bitdrift.config,
             }),
         );

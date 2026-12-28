@@ -6,7 +6,10 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import { TextEncoder } from 'node:util';
-import { startBrowserInstrumentation } from '../src/browser.js';
+import {
+  omitDiagnosticDetails,
+  startBrowserInstrumentation,
+} from '../src/browser.js';
 
 Object.assign(globalThis, { TextEncoder });
 
@@ -98,7 +101,89 @@ it('reserves the resumed page ID before the backpressured start is submitted', a
   expect(start).toHaveBeenCalledTimes(1);
 });
 
-it('records full startup events with timestamps and page links once the SDK is ready', async () => {
+it('sanitizes startup and live events before sending them to the SDK', async () => {
+  const sdk = target();
+  const oldUrl = window.location.href;
+  const oldFetch = window.fetch;
+  const fetch = jest.fn().mockResolvedValue({ status: 204, ok: true });
+  window.fetch = fetch;
+  history.replaceState(null, '', '/start?code=private#fragment');
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const ignoreRequest = jest.fn((url: string) => url.startsWith('/telemetry?'));
+  const sanitizeEvent = jest.fn(
+    (event: Parameters<typeof omitDiagnosticDetails>[0]) =>
+      event.type === 'console' ? undefined : omitDiagnosticDetails(event),
+  );
+  try {
+    instrumentation = startBrowserInstrumentation({
+      ignoreRequest,
+      sanitizeEvent,
+    });
+    await window.fetch('/telemetry?key=private');
+    await window.fetch('/api?token=private#fragment');
+    window.dispatchEvent(new ErrorEvent('error', { message: 'private error' }));
+    console.warn('private console');
+
+    await instrumentation.attach(sdk);
+    expect(ignoreRequest).toHaveBeenCalledWith('/telemetry?key=private');
+    expect(sanitizeEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'networkRequest',
+        url: '/api',
+      }),
+    );
+    expect(sdk.startSpan).toHaveBeenCalledWith('web_page_view', {
+      fields: { url: window.location.origin + '/start', reason: 'initial' },
+      startTimeMs: expect.any(Number),
+    });
+    expect(
+      sdk.log.mock.calls.filter(
+        ([, message]) => message === 'web_networkRequest',
+      ),
+    ).toEqual([
+      [
+        'info',
+        'web_networkRequest',
+        expect.objectContaining({ url: '/api' }),
+        expect.anything(),
+      ],
+    ]);
+    expect(
+      sdk.log.mock.calls.filter(([, message]) => message === 'web_error')[0][2],
+    ).not.toHaveProperty('message');
+    expect(sanitizeEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'console' }),
+    );
+    expect(
+      sdk.log.mock.calls.some(([, message]) => message === 'web_console'),
+    ).toBe(false);
+
+    history.pushState(null, '', '/next?query=private#fragment');
+    await instrumentation.stop();
+    expect(sdk.log).toHaveBeenCalledWith(
+      'info',
+      'web_navigation',
+      expect.objectContaining({
+        fromUrl: window.location.origin + '/start',
+        toUrl: window.location.origin + '/next',
+      }),
+      expect.anything(),
+    );
+    expect(sdk.end).toHaveBeenCalledWith(
+      'success',
+      expect.objectContaining({
+        url: window.location.origin + '/next',
+      }),
+      expect.any(Number),
+    );
+  } finally {
+    await instrumentation?.stop();
+    window.fetch = oldFetch;
+    history.replaceState(null, '', oldUrl);
+  }
+});
+
+it('records sanitized startup events with timestamps and page links once the SDK is ready', async () => {
   const sdk = target();
   const originalFetch = window.fetch;
   const mockFetch = jest.fn().mockResolvedValue({ status: 200, ok: true });
@@ -131,7 +216,7 @@ it('records full startup events with timestamps and page links once the SDK is r
         'info',
         'web_networkRequest',
         expect.objectContaining({
-          url: '/startup?feature=enabled#section',
+          url: '/startup',
           _span_parent_id: 'sdk-page',
         }),
         { timestampMs: 1000 },

@@ -18,6 +18,13 @@ export interface InstrumentationConfig {
   captureUserInteractions?: boolean;
 }
 
+type ResourceTiming = Omit<
+  PerformanceResourceTiming,
+  'toJSON' | 'serverTiming'
+> & {
+  serverTiming?: PerformanceResourceTiming['serverTiming'];
+};
+
 interface InstrumentationEventBase {
   timestamp: number;
   parentSpanId?: string;
@@ -54,7 +61,7 @@ export interface NetworkRequestMessage extends InstrumentationEventBase {
   /** Request type: 'fetch' | 'xhr' */
   requestType: PerformanceResourceTiming['initiatorType'];
   /** Resource timing data if available */
-  timing?: PerformanceResourceTiming;
+  timing?: ResourceTiming;
 }
 
 /**
@@ -96,7 +103,7 @@ export interface ErrorMessage extends InstrumentationEventBase {
   /** Error name (e.g., "TypeError", "ReferenceError") */
   name: string;
   /** Error message */
-  message: string;
+  message?: string;
 }
 
 /**
@@ -180,7 +187,7 @@ export interface ConsoleMessage extends InstrumentationEventBase {
 export interface PromiseRejectionMessage extends InstrumentationEventBase {
   type: 'promiseRejection';
   /** Rejection reason/message */
-  reason: string;
+  reason?: string;
 }
 
 /**
@@ -207,6 +214,10 @@ export interface UserInteractionMessage extends InstrumentationEventBase {
   /** Actual duration of the rage click time window in ms */
   duration?: number;
 }
+
+export type InstrumentationEventSanitizer = (
+  event: InstrumentationEvent,
+) => InstrumentationEvent | undefined;
 
 export type InstrumentationEvent =
   | WebVitalMessage
