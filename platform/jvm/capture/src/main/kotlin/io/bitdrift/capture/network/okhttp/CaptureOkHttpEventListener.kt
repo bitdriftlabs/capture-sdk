@@ -443,7 +443,7 @@ internal class CaptureOkHttpEventListener internal constructor(
                 path = HttpUrlPath(request.url.encodedPath),
                 query = request.url.query,
                 result =
-                    if (isInterruptedException(ioe)) {
+                    if (isCanceled(call, ioe)) {
                         HttpResponse.HttpResult.CANCELED
                     } else {
                         HttpResponse.HttpResult.FAILURE
@@ -504,6 +504,17 @@ internal class CaptureOkHttpEventListener internal constructor(
             responseLatencyMs = responseLatencyMs,
             protocolName = lastResponse?.protocol?.toString(),
         )
+
+    private fun isCanceled(
+        call: Call,
+        ioe: IOException,
+    ): Boolean {
+        // OkHttp reports `Call.cancel()` as a regular `IOException` i.e., "Canceled" or "Socket closed".
+        // It also cancels the calls that exceed their call timeout, but those fail with an
+        // `InterruptedIOException` and should not be reported as canceled by the app.
+        val isCanceledByApp = call.isCanceled() && ioe !is InterruptedIOException
+        return isCanceledByApp || isInterruptedException(ioe)
+    }
 
     private fun isInterruptedException(e: Throwable): Boolean {
         val cause = (if (e.cause == null) e else e.cause) ?: return false

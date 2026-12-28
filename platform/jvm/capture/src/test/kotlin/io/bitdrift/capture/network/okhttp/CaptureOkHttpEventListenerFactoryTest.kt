@@ -24,20 +24,25 @@ import io.bitdrift.capture.utils.toStringMap
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.Headers.Companion.toHeaders
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.mockito.MockedStatic
 import org.mockito.Mockito
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.util.concurrent.TimeUnit
 
 class CaptureOkHttpEventListenerFactoryTest {
     private val endpoint = "https://api.bitdrift.io/my_path/12345?my_query=my_value"
@@ -442,6 +447,35 @@ class CaptureOkHttpEventListenerFactoryTest {
         assertThat(httpResponseInfo.arrayFields["_result"].toString()).isEqualTo("canceled")
         assertThat(httpResponseInfo.arrayFields["_error_type"].toString()).isEqualTo(err::javaClass.get().simpleName)
         assertThat(httpResponseInfo.arrayFields["_error_message"].toString()).isEqualTo(errorMessage)
+    }
+
+    @Test
+    fun testCallCanceledByAppIsReportedAsCanceled() {
+        val httpResponseInfo =
+            executeFailingCall { chain ->
+                chain.call().cancel()
+                chain.proceed(chain.request())
+            }
+
+        assertThat(httpResponseInfo.arrayFields["_result"].toString()).isEqualTo("canceled")
+        assertThat(httpResponseInfo.arrayFields["_error_type"].toString()).isEqualTo("IOException")
+        assertThat(httpResponseInfo.arrayFields["_error_message"].toString()).isEqualTo("Canceled")
+    }
+
+    @Test
+    fun testCallTimeoutIsReportedAsFailure() {
+        val httpResponseInfo =
+            executeFailingCall(callTimeoutMs = 50) { chain ->
+                // OkHttp cancels the call by itself once the timeout is exceeded.
+                while (!chain.call().isCanceled()) {
+                    Thread.sleep(5)
+                }
+                chain.proceed(chain.request())
+            }
+
+        assertThat(httpResponseInfo.arrayFields["_result"].toString()).isEqualTo("failure")
+        assertThat(httpResponseInfo.arrayFields["_error_type"].toString()).isEqualTo("InterruptedIOException")
+        assertThat(httpResponseInfo.arrayFields["_error_message"].toString()).isEqualTo("timeout")
     }
 
     @Test
@@ -886,6 +920,26 @@ class CaptureOkHttpEventListenerFactoryTest {
         assertThat(singleFactoryArgConstructor)
             .describedAs("Single EventListener.Factory arg constructor must exist")
             .isNotNull()
+    }
+
+    private fun executeFailingCall(
+        callTimeoutMs: Long = 0,
+        interceptor: Interceptor,
+    ): HttpResponseInfo {
+        val client =
+            OkHttpClient
+                .Builder()
+                .eventListenerFactory(createListenerFactory())
+                .callTimeout(callTimeoutMs, TimeUnit.MILLISECONDS)
+                .addInterceptor(interceptor)
+                .build()
+        val request = Request.Builder().url(endpoint).build()
+
+        assertThatThrownBy { client.newCall(request).execute() }.isInstanceOf(IOException::class.java)
+
+        val httpResponseInfoCapture = argumentCaptor<HttpResponseInfo>()
+        verify(logger).log(httpResponseInfoCapture.capture())
+        return httpResponseInfoCapture.firstValue
     }
 
     private fun createListenerFactory(

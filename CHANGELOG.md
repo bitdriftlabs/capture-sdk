@@ -55,7 +55,8 @@
 
 **Fixed**
 
-- Nothing yet!
+- OkHttp requests canceled with `Call.cancel()`, including the ones canceled by a coroutine, are now
+  reported with a `canceled` result instead of `failure`.
 
 ### iOS
 
