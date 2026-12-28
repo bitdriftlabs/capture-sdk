@@ -6,21 +6,28 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import { expect, test } from '@playwright/test';
-import { EventType } from '@rrweb/types';
+import { EventType, IncrementalSource } from '@rrweb/types';
 import { build } from 'esbuild';
 import { inflateSync } from 'fflate';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { initialize } from '../../packages/browser/src/index.js';
 import type { startBrowserInstrumentation } from '../../packages/web-instrumentation/src/browser.js';
-import type { registerReplay } from '../../packages/web-instrumentation/src/replay.js';
+import type {
+  registerReplay,
+  startReplay,
+} from '../../packages/web-instrumentation/src/replay.js';
 
 type Globals = {
   BitdriftCapture: { initialize: typeof initialize };
   BitdriftInstrumentation: {
     startBrowserInstrumentation: typeof startBrowserInstrumentation;
   };
-  BitdriftReplay: { registerReplay: typeof registerReplay };
+  BitdriftReplay: {
+    registerReplay: typeof registerReplay;
+    startReplay: typeof startReplay;
+  };
+  rrweb: typeof import('rrweb');
 };
 
 const workspace = resolve(__dirname, '../..');
@@ -204,3 +211,95 @@ for (const install of ['script tags', 'npm imports']) {
     expect(snapshot).not.toMatch(/private-text|private-value/);
   });
 }
+
+test('keeps scroll alignment as media resizes without recording images or canvas content', async ({
+  page,
+}) => {
+  await page.setContent(`<!doctype html>
+    <style>
+      body { margin: 0 }
+      video, img { display: block; width: 100%; height: auto !important; transform: scale(.9) }
+      canvas { display: block }
+      canvas[data-expanded] { width: 600px; height: 200px }
+      main { height: 2000px }
+    </style>
+    <div style="width:900px">
+      <video muted loop></video>
+      <img alt="private-image">
+      <canvas width="1200" height="600"></canvas>
+    </div><main></main>`);
+  await page.addScriptTag({ path: resolve(addonDist, 'replay.global.js') });
+  const player = await build({
+    entryPoints: ['rrweb'],
+    bundle: true,
+    globalName: 'rrweb',
+    write: false,
+  });
+  await page.addScriptTag({ content: player.outputFiles[0].text });
+
+  const result = await page.evaluate(async (canvasMutation) => {
+    const { BitdriftReplay, rrweb } = window as unknown as Globals;
+    const video = document.querySelector('video')!;
+    const image = document.querySelector('img')!;
+    const canvas = document.querySelector('canvas')!;
+    const context = canvas.getContext('2d')!;
+    context.fillRect(0, 0, 30, 30);
+    const frame = () => new Promise(requestAnimationFrame);
+    const batches: string[] = [];
+    const recording = BitdriftReplay.startReplay((log) =>
+      batches.push(atob(log.fields.rrweb)),
+    );
+    await frame();
+    image.src =
+      'data:image/svg+xml,' +
+      encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="2700" height="1500"/>',
+      );
+    await image.decode();
+    video.poster = image.src;
+    // This attribute is stripped on replay, so CSS alone cannot size the canvas.
+    canvas.setAttribute('data-expanded', '');
+    context.fillText('private-drawing', 50, 50);
+    for (let i = 0; i < 60 && video.offsetHeight !== 500; i++) await frame();
+    await frame();
+    window.scrollTo(0, 1100);
+    await frame();
+    await frame();
+    recording.stop();
+    const events = batches.flatMap((batch) => JSON.parse(batch));
+    const layout = (doc: Document) => ({
+      top: doc.querySelector('main')!.getBoundingClientRect().top,
+      sizes: Array.from(
+        doc.querySelectorAll<HTMLElement>('video,img,canvas'),
+        (el) => [el.offsetWidth, el.offsetHeight],
+      ),
+    });
+    const live = layout(document);
+    const replay = new rrweb.Replayer(events);
+    replay.pause(events[events.length - 1].timestamp - events[0].timestamp + 1);
+    await frame();
+    const playback = layout(replay.iframe.contentDocument!);
+    replay.destroy();
+    return {
+      live,
+      playback,
+      hasMedia: batches.some((batch) =>
+        /data:image|rr_dataURL|private-image|private-drawing/.test(batch),
+      ),
+      hasCanvasCommands: events.some(
+        (event) => event.data?.source === canvasMutation,
+      ),
+    };
+  }, IncrementalSource.CanvasMutation);
+  expect(result.live).toEqual({
+    top: 100,
+    sizes: [
+      [900, 500],
+      [900, 500],
+      [600, 200],
+    ],
+  });
+  expect(result.playback).toEqual(result.live);
+  expect(result.hasMedia).toBe(false);
+  expect(result.hasCanvasCommands).toBe(false);
+});

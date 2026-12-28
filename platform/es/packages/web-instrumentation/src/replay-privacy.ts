@@ -10,12 +10,14 @@ import {
   EventType,
   IncrementalSource,
   NodeType,
+  type attributeMutation,
   type eventWithTime,
   type styleSheetAddRule,
   type serializedNodeWithId,
 } from '@rrweb/types';
 
 import { sanitizeCss } from './replay-css.js';
+import { safeCall } from './safe-call.js';
 
 export const mask = (value: string) => value.replace(/\S/g, '*');
 
@@ -101,43 +103,135 @@ function sanitizeText(value: string, id: number, captureStyles: boolean) {
   return mask(value);
 }
 
-function sanitizeNode(
-  node: serializedNodeWithId,
-  captureStyles: boolean,
-): serializedNodeWithId {
-  switch (node.type) {
-    case NodeType.Document:
-      return {
-        ...node,
-        childNodes: node.childNodes.map((child) =>
-          sanitizeNode(child, captureStyles),
-        ),
-      };
-    case NodeType.Element:
-      return {
-        ...node,
-        attributes: layout(node.attributes, captureStyles, node.id),
-        childNodes: isVisible(node.id)
-          ? node.childNodes.map((child) => sanitizeNode(child, captureStyles))
-          : [],
-      };
-    case NodeType.DocumentType:
-      return { ...node, publicId: '', systemId: '' };
-    case NodeType.Text:
-      return {
-        ...node,
-        textContent: sanitizeText(node.textContent, node.id, captureStyles),
-      };
-    default:
-      return { ...node, textContent: '' };
-  }
+const mediaTags = new Set(['video', 'img', 'canvas']);
+
+// Stripped sources lose their intrinsic size, and canvas bitmap dimensions
+// can differ from the displayed size. CSS pixels exclude transforms, which
+// replay applies separately.
+function mediaSize(element: Element) {
+  const { width, height } = getComputedStyle(element);
+  const pixels = /^\d+(?:\.\d+)?px$/;
+  if (pixels.test(width) && pixels.test(height)) return { width, height };
 }
 
 function sanitizeRule(rule: styleSheetAddRule) {
   return { ...rule, rule: sanitizeCss(rule.rule) };
 }
 
-export function createReplaySanitizer(captureStyles: boolean) {
+export function createReplaySanitizer(
+  captureStyles: boolean,
+  emit: (event: eventWithTime) => void,
+) {
+  const mediaSizes = new WeakMap<Element, ReturnType<typeof mediaSize>>();
+  const observer =
+    typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver((entries) => safeCall(() => resized(entries)))
+      : undefined;
+
+  // Image loads, video metadata and responsive layout can resize media without DOM mutations.
+  function resized(entries: ResizeObserverEntry[]) {
+    const attributes: attributeMutation[] = [];
+    for (const { target } of entries) {
+      const id = record.mirror.getId(target);
+      if (!target.isConnected || record.mirror.getNode(id) !== target) {
+        observer?.unobserve(target);
+        continue;
+      }
+      if (isPrivate(target)) continue;
+      const size = mediaSize(target);
+      const previous = mediaSizes.get(target);
+      if (
+        !size ||
+        (size.width === previous?.width && size.height === previous.height)
+      )
+        continue;
+      mediaSizes.set(target, size);
+      // Reuse the normal mutation sanitizer, including for inline CSS.
+      attributes.push({
+        id,
+        attributes: { style: target.getAttribute('style') },
+      });
+    }
+    if (attributes.length)
+      emit({
+        type: EventType.IncrementalSnapshot,
+        timestamp: Date.now(),
+        data: {
+          source: IncrementalSource.Mutation,
+          adds: [],
+          removes: [],
+          texts: [],
+          attributes,
+        },
+      });
+  }
+
+  function sanitizeAttributes(
+    id: number,
+    attributes: Record<string, unknown>,
+    tagName?: string,
+  ) {
+    const result = layout(attributes, captureStyles, id);
+    const snapshot = tagName !== undefined;
+    if (snapshot && !mediaTags.has(tagName)) return result;
+    if (!snapshot && captureStyles && !('style' in attributes)) return result;
+    const element = record.mirror.getNode(id);
+    if (!(element instanceof HTMLElement)) return result;
+    if (snapshot) {
+      if (attributes.rr_width !== undefined || isPrivate(element))
+        return result;
+      mediaSizes.set(
+        element,
+        safeCall(() => mediaSize(element)),
+      );
+      observer?.observe(element);
+    }
+    const size = mediaSizes.get(element);
+    if (!size) return result;
+    if (!captureStyles) {
+      result.width = size.width.slice(0, -2);
+      result.height = size.height.slice(0, -2);
+    } else {
+      // An inline style mutation replaces the whole declaration. Keep the
+      // measured size even when the page sets height: auto !important.
+      result.style =
+        (result.style ? result.style + ';' : '') +
+        `width:${size.width}!important;height:${size.height}!important`;
+    }
+    return result;
+  }
+
+  function sanitizeNode(node: serializedNodeWithId): serializedNodeWithId {
+    switch (node.type) {
+      case NodeType.Document:
+        return {
+          ...node,
+          childNodes: node.childNodes.map(sanitizeNode),
+        };
+      case NodeType.Element:
+        return {
+          ...node,
+          attributes: sanitizeAttributes(
+            node.id,
+            node.attributes,
+            node.tagName,
+          ),
+          childNodes: isVisible(node.id)
+            ? node.childNodes.map(sanitizeNode)
+            : [],
+        };
+      case NodeType.DocumentType:
+        return { ...node, publicId: '', systemId: '' };
+      case NodeType.Text:
+        return {
+          ...node,
+          textContent: sanitizeText(node.textContent, node.id, captureStyles),
+        };
+      default:
+        return { ...node, textContent: '' };
+    }
+  }
+
   // Constructed stylesheets have no owner node. Remember the recorded adopters
   // before accepting later CSSOM changes addressed only by stylesheet ID.
   const styleOwners = new Map<number, Map<number, CSSStyleSheet | undefined>>();
@@ -178,18 +272,19 @@ export function createReplaySanitizer(captureStyles: boolean) {
     return owners.size > 0 && [...owners.keys()].every(isVisible);
   }
 
-  return function sanitize(event: eventWithTime): eventWithTime | undefined {
+  function sanitize(event: eventWithTime): eventWithTime | undefined {
     switch (event.type) {
       case EventType.Meta:
         return { ...event, data: { ...event.data, href: 'about:blank' } };
       case EventType.FullSnapshot:
+        observer?.disconnect();
         styleOwners.clear();
         hostStyles.clear();
         return {
           ...event,
           data: {
             ...event.data,
-            node: sanitizeNode(event.data.node, captureStyles),
+            node: sanitizeNode(event.data.node),
           },
         };
       case EventType.DomContentLoaded:
@@ -207,7 +302,7 @@ export function createReplaySanitizer(captureStyles: boolean) {
                   .filter((add) => isVisible(add.parentId))
                   .map((add) => ({
                     ...add,
-                    node: sanitizeNode(add.node, captureStyles),
+                    node: sanitizeNode(add.node),
                   })),
                 texts: data.texts
                   .filter((text) => isVisible(text.id))
@@ -221,10 +316,9 @@ export function createReplaySanitizer(captureStyles: boolean) {
                   .filter((change) => isVisible(change.id))
                   .map((change) => ({
                     ...change,
-                    attributes: layout(
-                      change.attributes,
-                      captureStyles,
+                    attributes: sanitizeAttributes(
                       change.id,
+                      change.attributes,
                     ),
                   })),
               },
@@ -301,5 +395,7 @@ export function createReplaySanitizer(captureStyles: boolean) {
       }
     }
     // Exclude fonts, plugins, arbitrary custom events and unknown sources.
-  };
+  }
+
+  return { sanitize, disconnect: () => observer?.disconnect() };
 }

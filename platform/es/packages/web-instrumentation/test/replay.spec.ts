@@ -148,6 +148,48 @@ it('omits styles when explicitly disabled', () => {
   expect(JSON.stringify(decode())).not.toMatch(/badge|color|5px|_cssText/);
 });
 
+it('keeps media dimensions without capturing styles, sources or blocked identifiers', () => {
+  document.body.innerHTML = `<video style="width:640px;height:360px" poster="/secret"><source src="/secret"></video>
+    <img style="width:128px;height:96px" srcset="/secret 2x" alt="secret">
+    <canvas width="1200" height="600" style="width:480px;height:240px"></canvas>
+    <img data-redacted class="secret" style="width:720px;height:400px">
+    <div data-redacted><canvas style="width:500px;height:300px"></canvas></div>`;
+  begin(false);
+  const json = JSON.stringify(decode());
+  expect(json).toContain('"width":"640"');
+  expect(json).toContain('"height":"360"');
+  expect(json).toContain('"width":"128","height":"96"');
+  expect(json).toContain('"width":"480","height":"240"');
+  expect(json).not.toMatch(
+    /secret|style|"width":"(720|500)"|"height":"(400|300)"/,
+  );
+});
+
+it.each(['video', 'img', 'canvas'])(
+  'preserves inserted %s sizes across sanitized style changes',
+  async (tag) => {
+    begin();
+    const element = document.createElement(tag);
+    element.style.cssText = 'width:320.5px;height:200px;object-fit:cover';
+    if (tag !== 'canvas') element.setAttribute('src', '/secret');
+    document.body.append(element);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    replay.flush();
+    const added = JSON.stringify(decode().slice(2));
+    expect(added).toContain('width:320.5px!important;height:200px!important');
+    expect(added).toContain('object-fit');
+    expect(added).not.toContain('secret');
+
+    logs.length = 0;
+    element.style.backgroundImage = 'url(/secret)';
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    replay.flush();
+    const edited = JSON.stringify(decode());
+    expect(edited).toContain('width:320.5px!important;height:200px!important');
+    expect(edited).not.toMatch(/secret|url\(/);
+  },
+);
+
 it('keeps CSS and layout mutations while masking content, inputs and blocked identifiers', async () => {
   document.body.innerHTML = `<style>.card { color: red; background: url("/secret"); } .card::before {content: "secret"}</style>
     <p id="title" class="card" style="margin:8px;background:url(/secret)">secret</p>
@@ -326,7 +368,7 @@ it('prunes former stylesheet adopters while keeping updates blocked for current 
     .spyOn(record.mirror, 'getNode')
     .mockImplementation((id) => owners[id - 1] ?? null);
   try {
-    const sanitize = createReplaySanitizer(true);
+    const { sanitize } = createReplaySanitizer(true, jest.fn());
     const adopt = (id: number, styleIds: number[]) =>
       sanitize({
         type: EventType.IncrementalSnapshot,

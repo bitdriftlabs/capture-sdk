@@ -15,6 +15,7 @@
 
 **Fixed**
 
+- Web preview: Preserve video, image, and canvas dimensions in session replay so content stays aligned when scrolling.
 - WebView: Deduplicate relative network requests that finish after an SPA navigation changes the page URL.
 
 ### Android
