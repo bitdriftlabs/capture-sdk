@@ -10,6 +10,9 @@ package io.bitdrift.gradletestapp
 import android.content.Context
 import android.util.Base64
 import android.util.Log
+import com.google.common.truth.Correspondence
+import com.google.common.truth.IterableSubject
+import com.google.common.truth.Truth.assertThat
 import io.bitdrift.capture.common.ErrorHandler
 import io.bitdrift.capture.replay.IReplayLogger
 import io.bitdrift.capture.replay.ReplayCaptureMetrics
@@ -17,8 +20,23 @@ import io.bitdrift.capture.replay.ReplayPreviewClient
 import io.bitdrift.capture.replay.internal.ReplayRect
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 
 object TestUtils {
+    /** Text measures a few pixels wider or narrower across Android versions. Everything else must match. */
+    private val textRects =
+        Correspondence.from<ReplayRect, ReplayRect>(
+            { actual, expected ->
+                actual!!.copy(x = expected!!.x, width = expected.width) == expected &&
+                    abs(actual.x - expected.x) <= 2 &&
+                    abs(actual.width - expected.width) <= 8
+            },
+            "matches, within a few pixels of text width,",
+        )
+
+    fun assertThatTextRects(rects: List<ReplayRect>): IterableSubject.UsingCorrespondence<ReplayRect, ReplayRect> =
+        assertThat(rects).comparingElementsUsing(textRects)
+
     fun createReplayPreviewClient(
         replay: AtomicReference<Pair<List<ReplayRect>, ReplayCaptureMetrics>?>,
         latch: CountDownLatch,

@@ -73,11 +73,7 @@ case "${1:-}" in
     else
       download_natives
     fi
-    test_args=()
-    if [[ -n "${ANDROID_INSTRUMENTATION_TEST_CLASS:-}" ]]; then
-      test_args+=("-Pandroid.testInstrumentationRunnerArguments.class=$ANDROID_INSTRUMENTATION_TEST_CLASS")
-    fi
-    run_gradle ${test_args[@]+"${test_args[@]}"} gradle-test-app:connectedCheck
+    run_gradle gradle-test-app:connectedCheck
     ;;
   *)
     echo "Unknown argument: $1" >&2

@@ -38,6 +38,12 @@ enum class ReplayDeviceProfile(
         private const val ARG = "replayDevice"
 
         /**
+         * Top of an activity's content on [NEXUS_6]: below the 84px status bar, or behind it from
+         * API 35, which draws apps edge to edge.
+         */
+        val contentTop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) 0 else 84
+
+        /**
          * Live display bounds, matching the first rect of every replay capture. Mirrors the API
          * split in the SDK's own `DisplayManagers.computeDisplayRect`.
          */
