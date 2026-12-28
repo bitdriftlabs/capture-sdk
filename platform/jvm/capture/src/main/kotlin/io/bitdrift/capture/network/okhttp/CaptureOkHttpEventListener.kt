@@ -508,16 +508,17 @@ internal class CaptureOkHttpEventListener internal constructor(
     private fun isCanceled(
         call: Call,
         ioe: IOException,
-    ): Boolean {
-        // OkHttp reports `Call.cancel()` as a regular `IOException` i.e., "Canceled" or "Socket closed".
-        // It also cancels the calls that exceed their call timeout, but those fail with an
-        // `InterruptedIOException` and should not be reported as canceled by the app.
-        val isCanceledByApp = call.isCanceled() && ioe !is InterruptedIOException
-        return isCanceledByApp || isInterruptedException(ioe)
-    }
+    ): Boolean =
+        when {
+            isThreadInterruption(ioe) -> true
+            // Any other InterruptedIOException is a timeout, including its subclass SocketTimeoutException.
+            // OkHttp cancels the call on a call timeout, so this must come before `isCanceled()`.
+            ioe is InterruptedIOException -> false
+            else -> call.isCanceled()
+        }
 
-    private fun isInterruptedException(e: Throwable): Boolean {
-        val cause = (if (e.cause == null) e else e.cause) ?: return false
+    private fun isThreadInterruption(ioe: IOException): Boolean {
+        val cause = ioe.cause ?: ioe
         return cause::class == InterruptedIOException::class || cause::class == InterruptedException::class
     }
 
