@@ -1,0 +1,74 @@
+:root {
+  color-scheme: light dark;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+
+main {
+  max-width: 42rem;
+  margin: 3rem auto;
+  padding: 0 1rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+h2 {
+  font-size: 1.2rem;
+}
+
+fieldset {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid GrayText;
+  border-radius: 0.5rem;
+}
+
+input,
+button {
+  font: inherit;
+}
+
+input {
+  padding: 0.35rem 0.55rem;
+  margin-bottom: 0.65rem;
+}
+
+button {
+  padding: 0.25rem 0.65rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+#status {
+  min-height: 1.5em;
+}
+
+#sites {
+  padding: 0;
+  list-style: none;
+}
+
+#sites li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid GrayText;
+}
+
+.site-info {
+  display: grid;
+  overflow-wrap: anywhere;
+}

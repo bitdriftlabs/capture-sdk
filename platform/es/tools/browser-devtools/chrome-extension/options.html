@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bitdrift Capture settings</title>
+    <link rel="stylesheet" href="options.css" />
+    <script type="module" src="options.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Bitdrift Capture settings</h1>
+      <p>Capture starts when you open or reload a saved domain.</p>
+      <form id="site-form" autocomplete="off">
+        <fieldset id="site-fields">
+          <label for="domain">Domain</label>
+          <input id="domain" type="text" placeholder="example.com" required />
+          <label for="app-id">App ID</label>
+          <input id="app-id" type="text" required />
+          <label for="api-key">Web SDK key</label>
+          <input id="api-key" type="password" required />
+          <label for="entity-id">Entity ID (optional)</label>
+          <input id="entity-id" type="text" value="Jackson" />
+          <div class="actions">
+            <button type="submit">Save site</button>
+            <button id="cancel" type="button" hidden>Cancel edit</button>
+          </div>
+        </fieldset>
+      </form>
+      <p id="status" role="status"></p>
+      <h2>Saved sites</h2>
+      <p id="empty" hidden>No sites configured.</p>
+      <ul id="sites"></ul>
+      <template id="site-row">
+        <li>
+          <div class="site-info"><strong></strong><span></span></div>
+          <div class="actions">
+            <button type="button" data-action="edit">Edit</button>
+            <button type="button" data-action="remove">Remove</button>
+          </div>
+        </li>
+      </template>
+    </main>
+  </body>
+</html>

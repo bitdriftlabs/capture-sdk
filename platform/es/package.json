@@ -15,6 +15,8 @@
   "scripts": {
     "build": "nx affected --target=build --parallel --",
     "build-debug": "nx run-many --target=build --parallel --",
+    "build:browser-devtools": "npm run generate:browser-bindings && node scripts/build-browser-devtools.mjs snippet",
+    "build:browser-extension": "npm run generate:browser-bindings && node scripts/build-browser-devtools.mjs extension",
     "test": "nx affected --target=test --parallel",
     "lint": "nx affected --target=lint --parallel",
     "lint:all": "nx run-many --target=lint --parallel",
