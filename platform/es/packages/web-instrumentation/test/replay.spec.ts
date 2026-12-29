@@ -190,6 +190,20 @@ it.each(['video', 'img', 'canvas'])(
   },
 );
 
+it('remeasures border-box media on inline style edits without a resize notification', async () => {
+  document.body.innerHTML =
+    '<canvas style="box-sizing:border-box;width:300px;height:100px;padding:0 50px"></canvas>';
+  begin();
+  const canvas = document.querySelector('canvas')!;
+  canvas.style.width = '400px';
+  canvas.style.padding = '0 100px';
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  replay.flush();
+  const updates = JSON.stringify(decode().slice(2));
+  expect(updates).toContain('width:400px!important');
+  expect(updates).not.toContain('width:300px!important');
+});
+
 it('keeps CSS and layout mutations while masking content, inputs and blocked identifiers', async () => {
   document.body.innerHTML = `<style>.card { color: red; background: url("/secret"); } .card::before {content: "secret"}</style>
     <p id="title" class="card" style="margin:8px;background:url(/secret)">secret</p>

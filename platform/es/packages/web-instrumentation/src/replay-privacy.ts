@@ -109,9 +109,13 @@ const mediaTags = new Set(['video', 'img', 'canvas']);
 // can differ from the displayed size. CSS pixels exclude transforms, which
 // replay applies separately.
 function mediaSize(element: Element) {
-  const { width, height } = getComputedStyle(element);
+  const { width, height, boxSizing, display } = getComputedStyle(element);
   const pixels = /^\d+(?:\.\d+)?px$/;
-  if (pixels.test(width) && pixels.test(height)) return { width, height };
+  if (!pixels.test(width) || !pixels.test(height)) return;
+  const box: ResizeObserverBoxOptions =
+    boxSizing === 'border-box' ? 'border-box' : 'content-box';
+  const inlineCanvas = element.localName === 'canvas' && display === 'inline';
+  return { width, height, box, inlineCanvas };
 }
 
 function sanitizeRule(rule: styleSheetAddRule) {
@@ -128,6 +132,16 @@ export function createReplaySanitizer(
       ? new ResizeObserver((entries) => safeCall(() => resized(entries)))
       : undefined;
 
+  function measure(element: Element, snapshot = false) {
+    const previous = mediaSizes.get(element);
+    const size = safeCall(() => mediaSize(element));
+    mediaSizes.set(element, size);
+    // A padding change can resize the border box without resizing the content.
+    if (snapshot || size?.box !== previous?.box)
+      observer?.observe(element, { box: size?.box ?? 'content-box' });
+    return size;
+  }
+
   // Image loads, video metadata and responsive layout can resize media without DOM mutations.
   function resized(entries: ResizeObserverEntry[]) {
     const attributes: attributeMutation[] = [];
@@ -138,14 +152,15 @@ export function createReplaySanitizer(
         continue;
       }
       if (isPrivate(target)) continue;
-      const size = mediaSize(target);
       const previous = mediaSizes.get(target);
+      const size = measure(target);
       if (
         !size ||
-        (size.width === previous?.width && size.height === previous.height)
+        (size.width === previous?.width &&
+          size.height === previous.height &&
+          size.inlineCanvas === previous.inlineCanvas)
       )
         continue;
-      mediaSizes.set(target, size);
       // Reuse the normal mutation sanitizer, including for inline CSS.
       attributes.push({
         id,
@@ -180,23 +195,25 @@ export function createReplaySanitizer(
     if (snapshot) {
       if (attributes.rr_width !== undefined || isPrivate(element))
         return result;
-      mediaSizes.set(
-        element,
-        safeCall(() => mediaSize(element)),
-      );
-      observer?.observe(element);
-    }
-    const size = mediaSizes.get(element);
+    } else if (!mediaSizes.has(element)) return result;
+    // Style mutations can arrive before resize notifications or change which box we observe.
+    const size =
+      snapshot || 'style' in attributes
+        ? measure(element, snapshot)
+        : mediaSizes.get(element);
     if (!size) return result;
     if (!captureStyles) {
       result.width = size.width.slice(0, -2);
       result.height = size.height.slice(0, -2);
     } else {
-      // An inline style mutation replaces the whole declaration. Keep the
-      // measured size even when the page sets height: auto !important.
+      // The measured size already includes flex layout. Use it as the basis
+      // without growing or shrinking the media a second time in replay.
       result.style =
         (result.style ? result.style + ';' : '') +
-        `width:${size.width}!important;height:${size.height}!important`;
+        `width:${size.width}!important;height:${size.height}!important;flex:none!important`;
+      // In rrweb's script-free iframe, an inline canvas can render as fallback
+      // text, where width and height have no effect.
+      if (size.inlineCanvas) result.style += ';display:inline-block!important';
     }
     return result;
   }

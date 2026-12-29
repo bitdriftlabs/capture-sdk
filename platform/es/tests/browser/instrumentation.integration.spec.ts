@@ -5,7 +5,7 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { EventType, IncrementalSource } from '@rrweb/types';
 import { build } from 'esbuild';
 import { inflateSync } from 'fflate';
@@ -212,6 +212,17 @@ for (const install of ['script tags', 'npm imports']) {
   });
 }
 
+async function loadReplay(page: Page) {
+  await page.addScriptTag({ path: resolve(addonDist, 'replay.global.js') });
+  const player = await build({
+    entryPoints: ['rrweb'],
+    bundle: true,
+    globalName: 'rrweb',
+    write: false,
+  });
+  await page.addScriptTag({ content: player.outputFiles[0].text });
+}
+
 test('keeps scroll alignment as media resizes without recording images or canvas content', async ({
   page,
 }) => {
@@ -228,14 +239,7 @@ test('keeps scroll alignment as media resizes without recording images or canvas
       <img alt="private-image">
       <canvas width="1200" height="600"></canvas>
     </div><main></main>`);
-  await page.addScriptTag({ path: resolve(addonDist, 'replay.global.js') });
-  const player = await build({
-    entryPoints: ['rrweb'],
-    bundle: true,
-    globalName: 'rrweb',
-    write: false,
-  });
-  await page.addScriptTag({ content: player.outputFiles[0].text });
+  await loadReplay(page);
 
   const result = await page.evaluate(async (canvasMutation) => {
     const { BitdriftReplay, rrweb } = window as unknown as Globals;
@@ -302,4 +306,50 @@ test('keeps scroll alignment as media resizes without recording images or canvas
   expect(result.playback).toEqual(result.live);
   expect(result.hasMedia).toBe(false);
   expect(result.hasCanvasCommands).toBe(false);
+});
+
+test('preserves border-box and flex media sizes in replay', async ({
+  page,
+}) => {
+  await page.setContent(`<!doctype html>
+    <style>
+      .padded canvas { box-sizing: border-box; width: 300px; padding: 0 50px }
+      .padded.expanded canvas { width: 400px; padding: 0 100px }
+      .row { display: flex; width: 300px }
+      .row > * { min-width: 0; width: 300px }
+      .row canvas { width: 600px }
+    </style>
+    <div class="padded"><canvas></canvas></div>
+    <div class="row"><canvas></canvas><div></div></div>`);
+  await loadReplay(page);
+  const result = await page.evaluate(async () => {
+    const { BitdriftReplay, rrweb } = window as unknown as Globals;
+    const widths = (doc: Document) =>
+      Array.from(
+        doc.querySelectorAll('canvas'),
+        (canvas) => canvas.offsetWidth,
+      );
+    const frame = () => new Promise(requestAnimationFrame);
+    const batches: string[] = [];
+    const recording = BitdriftReplay.startReplay((log) =>
+      batches.push(atob(log.fields.rrweb)),
+    );
+    await frame();
+    await frame();
+    // The content stays 200px wide. Only the border box grows.
+    document.querySelector('.padded')!.classList.add('expanded');
+    await frame();
+    await frame();
+    recording.stop();
+    const live = widths(document);
+    const events = batches.flatMap((batch) => JSON.parse(batch));
+    const replay = new rrweb.Replayer(events);
+    replay.pause(events[events.length - 1].timestamp - events[0].timestamp + 1);
+    await frame();
+    const playback = widths(replay.iframe.contentDocument!);
+    replay.destroy();
+    return { live, playback };
+  });
+  expect(result.live).toEqual([400, 200]);
+  expect(result.playback).toEqual(result.live);
 });
