@@ -148,6 +148,20 @@ it('omits styles when explicitly disabled', () => {
   expect(JSON.stringify(decode())).not.toMatch(/badge|color|5px|_cssText/);
 });
 
+it('flushes pending canvas layout on stop without capturing page styles', () => {
+  document.body.innerHTML = `<style>canvas { display: block }</style>
+    <canvas style="width:120px;height:60px;background:url(/secret)"></canvas>`;
+  begin(false);
+  expect(JSON.stringify(decode())).toContain('display:block');
+  logs.length = 0;
+  document.querySelector('style')!.textContent =
+    'canvas { display: inline-block; color: red }';
+  replay.stop();
+  const changes = JSON.stringify(decode());
+  expect(changes).toContain('display:inline-block;width:120px;height:60px');
+  expect(changes).not.toMatch(/secret|color|background/);
+});
+
 it('keeps media dimensions without capturing page styles, sources or blocked identifiers', () => {
   document.body.innerHTML = `<video style="width:640px;height:360px" poster="/secret"><source src="/secret"></video>
     <img style="width:128px;height:96px" srcset="/secret 2x" alt="secret">

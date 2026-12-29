@@ -435,3 +435,66 @@ for (const captureStyles of [true, false]) {
       );
   });
 }
+
+for (const edit of ['rule', 'declaration', 'text', 'replace', 'remove']) {
+  test(`refreshes fixed-size canvas flow after a stylesheet edit (${edit})`, async ({
+    page,
+  }) => {
+    await page.setContent(`<!doctype html>
+      <style>canvas { display: block }</style>
+      <canvas width="120" height="60"></canvas>
+      <canvas width="120" height="60"></canvas>
+      <main></main>`);
+    await loadReplay(page);
+    const result = await page.evaluate(async (edit) => {
+      const { BitdriftReplay, rrweb } = window as unknown as Globals;
+      const frame = () => new Promise(requestAnimationFrame);
+      const top = (doc: Document) =>
+        doc.querySelector('main')!.getBoundingClientRect().top;
+      const style = document.querySelector('style')!;
+      const batches: string[] = [];
+      const recording = BitdriftReplay.startReplay((log) =>
+        batches.push(atob(log.fields.rrweb)),
+      );
+      await frame();
+      await frame();
+      const initial = top(document);
+      const css = 'canvas { display: inline-block }';
+      switch (edit) {
+        case 'rule':
+          style.sheet!.insertRule(css, 1);
+          break;
+        case 'declaration':
+          (style.sheet!.cssRules[0] as CSSStyleRule).style.setProperty(
+            'display',
+            'inline-block',
+          );
+          break;
+        case 'text':
+          style.firstChild!.textContent = css;
+          break;
+        case 'replace':
+          style.textContent = css;
+          break;
+        case 'remove':
+          style.remove();
+          break;
+      }
+      await frame();
+      await frame();
+      recording.stop();
+      const live = top(document);
+      const events = batches.flatMap((batch) => JSON.parse(batch));
+      const replay = new rrweb.Replayer(events);
+      replay.pause(
+        events[events.length - 1].timestamp - events[0].timestamp + 1,
+      );
+      await frame();
+      const playback = top(replay.iframe.contentDocument!);
+      replay.destroy();
+      return { initial, live, playback };
+    }, edit);
+    expect(result.live).toBeLessThan(result.initial);
+    expect(result.playback).toBe(result.live);
+  });
+}

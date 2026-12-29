@@ -12,6 +12,7 @@ import {
   NodeType,
   type attributeMutation,
   type eventWithTime,
+  type mutationData,
   type styleSheetAddRule,
   type serializedNodeWithId,
 } from '@rrweb/types';
@@ -158,10 +159,18 @@ export function createReplaySanitizer(
   emit: (event: eventWithTime) => void,
 ) {
   const canvasAncestors = new WeakSet<Element>();
+  const canvasIds = new Set<number>();
+  const sheetNodeIds = new Set<number>();
+  let refreshFrame: number | undefined;
+  // rrweb can inline a stylesheet without mirroring its text nodes, so
+  // editing that text need not produce a recorded mutation.
+  const styleObserver = new MutationObserver(scheduleCanvasRefresh);
   const mediaSizes = new WeakMap<Element, ReturnType<typeof mediaSize>>();
   const observer =
     typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver((entries) => safeCall(() => resized(entries)))
+      ? new ResizeObserver((entries) =>
+          safeCall(() => refreshMedia(entries.map(({ target }) => target))),
+        )
       : undefined;
 
   function measure(element: Element, snapshot = false) {
@@ -174,10 +183,36 @@ export function createReplaySanitizer(
     return size;
   }
 
-  // Image loads, video metadata and responsive layout can resize media without DOM mutations.
-  function resized(entries: ResizeObserverEntry[]) {
+  // rrweb reports CSSOM edits before applying them. Read the final layout
+  // once per frame, even when the stylesheet itself is excluded from replay.
+  function scheduleCanvasRefresh() {
+    if (!canvasIds.size || refreshFrame !== undefined) return;
+    refreshFrame = requestAnimationFrame(flushCanvasRefresh);
+  }
+
+  function flushCanvasRefresh() {
+    const pendingText = styleObserver.takeRecords().length > 0;
+    if (refreshFrame === undefined && !pendingText) return;
+    if (refreshFrame !== undefined) cancelAnimationFrame(refreshFrame);
+    refreshFrame = undefined;
+    safeCall(() =>
+      refreshMedia(Array.from(canvasIds, (id) => record.mirror.getNode(id))),
+    );
+  }
+
+  function resetMedia() {
+    if (refreshFrame !== undefined) cancelAnimationFrame(refreshFrame);
+    refreshFrame = undefined;
+    canvasIds.clear();
+    sheetNodeIds.clear();
+    styleObserver.disconnect();
+    observer?.disconnect();
+  }
+
+  function refreshMedia(targets: (Node | null)[]) {
     const attributes: attributeMutation[] = [];
-    for (const { target } of entries) {
+    for (const target of targets) {
+      if (!(target instanceof Element)) continue;
       const id = record.mirror.getId(target);
       if (!target.isConnected || record.mirror.getNode(id) !== target) {
         observer?.unobserve(target);
@@ -230,6 +265,7 @@ export function createReplaySanitizer(
       if (attributes.rr_width !== undefined || isPrivate(element))
         return result;
       if (tagName === 'canvas') {
+        canvasIds.add(id);
         for (
           let parent = element.parentElement;
           parent;
@@ -286,7 +322,27 @@ export function createReplaySanitizer(
     return result;
   }
 
-  function sanitizeChanges(changes: attributeMutation[]) {
+  function sanitizeChanges({
+    attributes: changes,
+    adds,
+    removes,
+  }: mutationData) {
+    // rrweb detaches removed subtrees from the mirror before emitting the batch.
+    if (removes.length) {
+      for (const id of canvasIds)
+        if (!record.mirror.has(id)) canvasIds.delete(id);
+      for (const id of sheetNodeIds) {
+        if (record.mirror.has(id)) continue;
+        sheetNodeIds.delete(id);
+        scheduleCanvasRefresh();
+      }
+    }
+    if (
+      canvasIds.size &&
+      (adds.some(({ node }) => sheetNodeIds.has(node.id)) ||
+        changes.some(({ id }) => sheetNodeIds.has(id)))
+    )
+      scheduleCanvasRefresh();
     if (!changes.length) return [];
     const updates: attributeMutation[] = [];
     const descendants = new Set<HTMLCanvasElement>();
@@ -331,6 +387,18 @@ export function createReplaySanitizer(
           childNodes: node.childNodes.map(sanitizeNode),
         };
       case NodeType.Element:
+        if (node.tagName === 'style' || node.tagName === 'link') {
+          const sheetNode = record.mirror.getNode(node.id);
+          if (sheetNode && !isPrivate(sheetNode)) {
+            sheetNodeIds.add(node.id);
+            if (node.tagName === 'style')
+              styleObserver.observe(sheetNode, {
+                childList: true,
+                characterData: true,
+                subtree: true,
+              });
+          }
+        }
         return {
           ...node,
           attributes: sanitizeAttributes(
@@ -399,7 +467,7 @@ export function createReplaySanitizer(
       case EventType.Meta:
         return { ...event, data: { ...event.data, href: 'about:blank' } };
       case EventType.FullSnapshot:
-        observer?.disconnect();
+        resetMedia();
         styleOwners.clear();
         hostStyles.clear();
         return {
@@ -434,10 +502,11 @@ export function createReplaySanitizer(
                       text.value &&
                       sanitizeText(text.value, text.id, captureStyles),
                   })),
-                attributes: sanitizeChanges(data.attributes),
+                attributes: sanitizeChanges(data),
               },
             };
           case IncrementalSource.StyleSheetRule:
+            scheduleCanvasRefresh();
             if (!captureStyles || !visibleStyle(data)) return;
             return {
               ...event,
@@ -449,6 +518,7 @@ export function createReplaySanitizer(
               },
             };
           case IncrementalSource.StyleDeclaration:
+            scheduleCanvasRefresh();
             if (!captureStyles || !visibleStyle(data)) return;
             if (!data.set) return event;
             return {
@@ -462,6 +532,7 @@ export function createReplaySanitizer(
               },
             };
           case IncrementalSource.AdoptedStyleSheet:
+            scheduleCanvasRefresh();
             if (!captureStyles) return;
             for (const styleId of hostStyles.get(data.id) ?? [])
               removeOwner(styleId, data.id);
@@ -511,5 +582,5 @@ export function createReplaySanitizer(
     // Exclude fonts, plugins, arbitrary custom events and unknown sources.
   }
 
-  return { sanitize, disconnect: () => observer?.disconnect() };
+  return { sanitize, flushCanvasRefresh, disconnect: resetMedia };
 }

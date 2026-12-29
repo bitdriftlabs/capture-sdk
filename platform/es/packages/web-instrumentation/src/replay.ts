@@ -229,22 +229,27 @@ export function startReplay(
     window.clearTimeout(timer);
     throw new Error('bitdrift could not start replay');
   }
+  function flushRecording() {
+    sanitizer.flushCanvasRefresh();
+    flush();
+  }
   function visibility() {
-    if (document.hidden) flush();
+    if (document.hidden) flushRecording();
   }
   document.addEventListener('visibilitychange', visibility);
-  window.addEventListener('pagehide', flush);
+  window.addEventListener('pagehide', flushRecording);
   return {
-    flush,
+    flush: flushRecording,
     takeSnapshot() {
       if (!stopped) record.takeFullSnapshot(true);
     },
     stop() {
       if (stopped) return;
+      sanitizer.flushCanvasRefresh();
       stopped = true;
       sanitizer.disconnect();
       document.removeEventListener('visibilitychange', visibility);
-      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('pagehide', flushRecording);
       safeCall(stopRecorder);
       try {
         flush();
