@@ -148,10 +148,10 @@ it('omits styles when explicitly disabled', () => {
   expect(JSON.stringify(decode())).not.toMatch(/badge|color|5px|_cssText/);
 });
 
-it('keeps media dimensions without capturing styles, sources or blocked identifiers', () => {
+it('keeps media dimensions without capturing page styles, sources or blocked identifiers', () => {
   document.body.innerHTML = `<video style="width:640px;height:360px" poster="/secret"><source src="/secret"></video>
     <img style="width:128px;height:96px" srcset="/secret 2x" alt="secret">
-    <canvas width="1200" height="600" style="width:480px;height:240px"></canvas>
+    <canvas width="1200" height="600" style="width:480px;height:240px;opacity:.5;background:url(/secret)"></canvas>
     <img data-redacted class="secret" style="width:720px;height:400px">
     <div data-redacted><canvas style="width:500px;height:300px"></canvas></div>`;
   begin(false);
@@ -160,8 +160,11 @@ it('keeps media dimensions without capturing styles, sources or blocked identifi
   expect(json).toContain('"height":"360"');
   expect(json).toContain('"width":"128","height":"96"');
   expect(json).toContain('"width":"480","height":"240"');
+  expect(json.match(/"style":"[^"]*"/g)).toEqual([
+    '"style":"display:inline-block;width:480px;height:240px"',
+  ]);
   expect(json).not.toMatch(
-    /secret|style|"width":"(720|500)"|"height":"(400|300)"/,
+    /secret|opacity|background|"width":"(720|500)"|"height":"(400|300)"/,
   );
 });
 

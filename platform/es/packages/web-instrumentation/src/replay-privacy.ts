@@ -114,8 +114,8 @@ function mediaSize(element: Element) {
   if (!pixels.test(width) || !pixels.test(height)) return;
   const box: ResizeObserverBoxOptions =
     boxSizing === 'border-box' ? 'border-box' : 'content-box';
-  const inlineCanvas = element.localName === 'canvas' && display === 'inline';
-  return { width, height, box, inlineCanvas };
+  const canvasDisplay = element.localName === 'canvas' ? display : undefined;
+  return { width, height, box, canvasDisplay };
 }
 
 function sanitizeRule(rule: styleSheetAddRule) {
@@ -158,7 +158,7 @@ export function createReplaySanitizer(
         !size ||
         (size.width === previous?.width &&
           size.height === previous.height &&
-          size.inlineCanvas === previous.inlineCanvas)
+          size.canvasDisplay === previous.canvasDisplay)
       )
         continue;
       // Reuse the normal mutation sanitizer, including for inline CSS.
@@ -189,22 +189,42 @@ export function createReplaySanitizer(
     const result = layout(attributes, captureStyles, id);
     const snapshot = tagName !== undefined;
     if (snapshot && !mediaTags.has(tagName)) return result;
-    if (!snapshot && captureStyles && !('style' in attributes)) return result;
+    const selectorChanged = 'class' in attributes || 'id' in attributes;
+    const remeasure = snapshot || selectorChanged || 'style' in attributes;
+    if (captureStyles && !remeasure) return result;
     const element = record.mirror.getNode(id);
     if (!(element instanceof HTMLElement)) return result;
     if (snapshot) {
       if (attributes.rr_width !== undefined || isPrivate(element))
         return result;
     } else if (!mediaSizes.has(element)) return result;
-    // Style mutations can arrive before resize notifications or change which box we observe.
-    const size =
-      snapshot || 'style' in attributes
-        ? measure(element, snapshot)
-        : mediaSizes.get(element);
+    // Class and ID changes can switch display modes without a resize. Rebuild
+    // the entire inline declaration so obsolete replay overrides disappear.
+    if (
+      captureStyles &&
+      !snapshot &&
+      selectorChanged &&
+      !('style' in attributes)
+    ) {
+      const style = element.getAttribute('style');
+      result.style = style === null ? null : sanitizeCss(style);
+    }
+    const size = remeasure
+      ? measure(element, snapshot)
+      : mediaSizes.get(element);
     if (!size) return result;
     if (!captureStyles) {
       result.width = size.width.slice(0, -2);
       result.height = size.height.slice(0, -2);
+      // Canvas attributes alone don't size fallback content in the sandbox.
+      // Generate only geometry, never copy page CSS when styles are disabled.
+      if (size.canvasDisplay !== undefined) {
+        const display =
+          size.canvasDisplay === 'block' || size.canvasDisplay === 'none'
+            ? size.canvasDisplay
+            : 'inline-block';
+        result.style = `display:${display};width:${size.width};height:${size.height}`;
+      }
     } else {
       // The measured size already includes flex layout. Use it as the basis
       // without growing or shrinking the media a second time in replay.
@@ -213,7 +233,8 @@ export function createReplaySanitizer(
         `width:${size.width}!important;height:${size.height}!important;flex:none!important`;
       // In rrweb's script-free iframe, an inline canvas can render as fallback
       // text, where width and height have no effect.
-      if (size.inlineCanvas) result.style += ';display:inline-block!important';
+      if (size.canvasDisplay === 'inline')
+        result.style += ';display:inline-block!important';
     }
     return result;
   }

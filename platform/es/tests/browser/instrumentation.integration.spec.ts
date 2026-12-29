@@ -353,3 +353,65 @@ test('preserves border-box and flex media sizes in replay', async ({
   expect(result.live).toEqual([400, 200]);
   expect(result.playback).toEqual(result.live);
 });
+
+for (const captureStyles of [true, false]) {
+  test(`keeps canvas layout across class and ID changes with captureStyles=${captureStyles}`, async ({
+    page,
+  }) => {
+    await page.setContent(`<!doctype html>
+      <style>.stacked, #stacked { display: block }</style>
+      <canvas width="240" height="120" style="opacity:.5;background:url(/private.png)"></canvas>
+      <canvas id="stacked" width="180" height="90"></canvas>
+      <canvas width="400" height="200" style="width:100px;height:50px"></canvas>
+      <main></main>`);
+    await loadReplay(page);
+    const result = await page.evaluate(async (captureStyles) => {
+      const { BitdriftReplay, rrweb } = window as unknown as Globals;
+      const frame = () => new Promise(requestAnimationFrame);
+      const layout = (doc: Document) => ({
+        sizes: Array.from(doc.querySelectorAll('canvas'), (canvas) => [
+          canvas.offsetWidth,
+          canvas.offsetHeight,
+        ]),
+        top: doc.querySelector('main')!.getBoundingClientRect().top,
+      });
+      const [first, second] = document.querySelectorAll('canvas');
+      const batches: string[] = [];
+      const recording = BitdriftReplay.startReplay(
+        (log) => batches.push(atob(log.fields.rrweb)),
+        undefined,
+        { captureStyles },
+      );
+      await frame();
+      await frame();
+      // Switch the two display modes without changing either canvas's dimensions.
+      first.className = 'stacked';
+      second.removeAttribute('id');
+      await frame();
+      await frame();
+      recording.stop();
+      const live = layout(document);
+      const events = batches.flatMap((batch) => JSON.parse(batch));
+      const replay = new rrweb.Replayer(events);
+      replay.pause(
+        events[events.length - 1].timestamp - events[0].timestamp + 1,
+      );
+      await frame();
+      const doc = replay.iframe.contentDocument!;
+      const playback = layout(doc);
+      const displays = Array.from(
+        doc.querySelectorAll('canvas'),
+        (canvas) => doc.defaultView!.getComputedStyle(canvas).display,
+      );
+      const opacity = doc.querySelector('canvas')!.style.opacity;
+      replay.destroy();
+      return { live, playback, displays, opacity, batches };
+    }, captureStyles);
+    expect(result.playback).toEqual(result.live);
+    expect(result.displays).toEqual(['block', 'inline-block', 'inline-block']);
+    expect(result.opacity).toBe(captureStyles ? '0.5' : '');
+    expect(result.batches.join('')).not.toContain('private.png');
+    if (!captureStyles)
+      expect(result.batches.join('')).not.toMatch(/stacked|opacity|background/);
+  });
+}
