@@ -31,13 +31,13 @@ export async function startCapture(
     replayOptions,
     ...sdkOptions
   }: Options = {},
-): Promise<void> {
+): Promise<boolean> {
   if (!apiKey || !appId) throw new Error('Pass apiKey and appId to the IIFE.');
 
   const page = window as Window & {
     bitdriftDevTools?: { sdk?: BrowserCapture; stop(): Promise<void> };
   };
-  if ('bitdriftDevTools' in page) return;
+  if ('bitdriftDevTools' in page) return false;
 
   let instrumentation:
     | ReturnType<typeof startBrowserInstrumentation>
@@ -54,6 +54,7 @@ export async function startCapture(
     await stop().catch(() => {});
     throw error;
   }
+  return true;
 
   async function start() {
     instrumentation = startBrowserInstrumentation(instrumentationOptions);

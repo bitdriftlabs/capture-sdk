@@ -8,7 +8,10 @@ if (target !== 'snippet' && target !== 'extension') {
 }
 
 const tools = new URL('../tools/browser-devtools/', import.meta.url);
-const entry = new URL('bootstrap.ts', tools);
+const entry = new URL(
+  target === 'snippet' ? 'bootstrap.ts' : 'extension-bootstrap.ts',
+  tools,
+);
 const [licenseHeader] = (await readFile(entry, 'utf8')).split(/\r?\n\r?\n/, 1);
 const { outputFiles } = await build({
   entryPoints: [fileURLToPath(entry)],
