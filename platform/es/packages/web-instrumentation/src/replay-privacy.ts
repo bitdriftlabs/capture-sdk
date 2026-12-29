@@ -109,13 +109,44 @@ const mediaTags = new Set(['video', 'img', 'canvas']);
 // can differ from the displayed size. CSS pixels exclude transforms, which
 // replay applies separately.
 function mediaSize(element: Element) {
-  const { width, height, boxSizing, display } = getComputedStyle(element);
+  const css = getComputedStyle(element);
+  const canvas = element.localName === 'canvas';
+  const box: ResizeObserverBoxOptions =
+    canvas || css.boxSizing === 'border-box' ? 'border-box' : 'content-box';
+  // Hidden canvases can report auto dimensions. A redacted selector won't
+  // hide the placeholder on its own.
+  if (canvas && css.display === 'none')
+    return { width: '0px', height: '0px', box, canvasDisplay: 'none' };
+  let { width, height } = css;
   const pixels = /^\d+(?:\.\d+)?px$/;
   if (!pixels.test(width) || !pixels.test(height)) return;
-  const box: ResizeObserverBoxOptions =
-    boxSizing === 'border-box' ? 'border-box' : 'content-box';
-  const canvasDisplay = element.localName === 'canvas' ? display : undefined;
-  return { width, height, box, canvasDisplay };
+  // Canvas placeholders must occupy the same outer box even when the page's
+  // border and padding rules are omitted or their selectors are redacted.
+  if (canvas && css.boxSizing !== 'border-box') {
+    const sum = (...values: string[]) =>
+      values.reduce((total, value) => total + (parseFloat(value) || 0), 0) +
+      'px';
+    width = sum(
+      width,
+      css.paddingLeft,
+      css.paddingRight,
+      css.borderLeftWidth,
+      css.borderRightWidth,
+    );
+    height = sum(
+      height,
+      css.paddingTop,
+      css.paddingBottom,
+      css.borderTopWidth,
+      css.borderBottomWidth,
+    );
+  }
+  return {
+    width,
+    height,
+    box,
+    canvasDisplay: canvas ? css.display : undefined,
+  };
 }
 
 function sanitizeRule(rule: styleSheetAddRule) {
@@ -126,6 +157,7 @@ export function createReplaySanitizer(
   captureStyles: boolean,
   emit: (event: eventWithTime) => void,
 ) {
+  const canvasAncestors = new WeakSet<Element>();
   const mediaSizes = new WeakMap<Element, ReturnType<typeof mediaSize>>();
   const observer =
     typeof ResizeObserver !== 'undefined'
@@ -197,6 +229,14 @@ export function createReplaySanitizer(
     if (snapshot) {
       if (attributes.rr_width !== undefined || isPrivate(element))
         return result;
+      if (tagName === 'canvas') {
+        for (
+          let parent = element.parentElement;
+          parent;
+          parent = parent.parentElement
+        )
+          canvasAncestors.add(parent);
+      }
     } else if (!mediaSizes.has(element)) return result;
     // Class and ID changes can switch display modes without a resize. Rebuild
     // the entire inline declaration so obsolete replay overrides disappear.
@@ -213,17 +253,19 @@ export function createReplaySanitizer(
       ? measure(element, snapshot)
       : mediaSizes.get(element);
     if (!size) return result;
+    // An inline canvas renders as fallback text in rrweb's script-free
+    // iframe. Preserve its flow even when a selector is redacted.
+    const display =
+      size.canvasDisplay === 'inline' ? 'inline-block' : size.canvasDisplay;
     if (!captureStyles) {
       result.width = size.width.slice(0, -2);
       result.height = size.height.slice(0, -2);
       // Canvas attributes alone don't size fallback content in the sandbox.
       // Generate only geometry, never copy page CSS when styles are disabled.
       if (size.canvasDisplay !== undefined) {
-        const display =
-          size.canvasDisplay === 'block' || size.canvasDisplay === 'none'
-            ? size.canvasDisplay
-            : 'inline-block';
-        result.style = `display:${display};width:${size.width};height:${size.height}`;
+        const flow =
+          display === 'block' || display === 'none' ? display : 'inline-block';
+        result.style = `display:${flow};width:${size.width};height:${size.height}`;
       }
     } else {
       // The measured size already includes flex layout. Use it as the basis
@@ -231,12 +273,54 @@ export function createReplaySanitizer(
       result.style =
         (result.style ? result.style + ';' : '') +
         `width:${size.width}!important;height:${size.height}!important;flex:none!important`;
-      // In rrweb's script-free iframe, an inline canvas can render as fallback
-      // text, where width and height have no effect.
-      if (size.canvasDisplay === 'inline')
-        result.style += ';display:inline-block!important';
+      if (size.canvasDisplay !== undefined) {
+        result.style += ';box-sizing:border-box!important';
+        if (
+          display === 'block' ||
+          display === 'inline-block' ||
+          display === 'none'
+        )
+          result.style += `;display:${display}!important`;
+      }
     }
     return result;
+  }
+
+  function sanitizeChanges(changes: attributeMutation[]) {
+    if (!changes.length) return [];
+    const updates: attributeMutation[] = [];
+    const descendants = new Set<HTMLCanvasElement>();
+    for (const change of changes) {
+      const element = record.mirror.getNode(change.id);
+      if (!(element instanceof Element) || isPrivate(element)) continue;
+      updates.push({
+        ...change,
+        attributes: sanitizeAttributes(change.id, change.attributes),
+      });
+      // A parent selector can switch display modes without resizing the
+      // canvas. Only search subtrees known to contain recorded canvases.
+      if (canvasAncestors.has(element))
+        for (const canvas of element.querySelectorAll('canvas'))
+          descendants.add(canvas);
+    }
+    for (const canvas of descendants) {
+      if (!mediaSizes.has(canvas) || !canvas.isConnected || isPrivate(canvas))
+        continue;
+      const id = record.mirror.getId(canvas);
+      if (record.mirror.getNode(id) !== canvas) continue;
+      const before = mediaSizes.get(canvas);
+      const attributes = sanitizeAttributes(id, {
+        style: canvas.getAttribute('style'),
+      });
+      const after = mediaSizes.get(canvas);
+      if (
+        before?.canvasDisplay !== after?.canvasDisplay ||
+        before?.width !== after?.width ||
+        before?.height !== after?.height
+      )
+        updates.push({ id, attributes });
+    }
+    return updates;
   }
 
   function sanitizeNode(node: serializedNodeWithId): serializedNodeWithId {
@@ -350,15 +434,7 @@ export function createReplaySanitizer(
                       text.value &&
                       sanitizeText(text.value, text.id, captureStyles),
                   })),
-                attributes: data.attributes
-                  .filter((change) => isVisible(change.id))
-                  .map((change) => ({
-                    ...change,
-                    attributes: sanitizeAttributes(
-                      change.id,
-                      change.attributes,
-                    ),
-                  })),
+                attributes: sanitizeChanges(data.attributes),
               },
             };
           case IncrementalSource.StyleSheetRule:

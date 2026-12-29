@@ -359,10 +359,19 @@ for (const captureStyles of [true, false]) {
     page,
   }) => {
     await page.setContent(`<!doctype html>
-      <style>.stacked, #stacked { display: block }</style>
+      <style>
+        .stacked, #stacked, [data-expanded] canvas { display: block }
+        [data-frame] { padding: 5px 10px; border: 2px solid }
+        [data-expanded] .extra { display: none }
+      </style>
       <canvas width="240" height="120" style="opacity:.5;background:url(/private.png)"></canvas>
       <canvas id="stacked" width="180" height="90"></canvas>
-      <canvas width="400" height="200" style="width:100px;height:50px"></canvas>
+      <canvas data-frame width="400" height="200" style="width:100px;height:50px"></canvas>
+      <section>
+        <canvas width="150" height="75"></canvas>
+        <canvas class="extra"></canvas>
+      </section>
+      <canvas style="box-sizing:border-box;width:120px;height:60px;padding:5px;border:2px solid"></canvas>
       <main></main>`);
     await loadReplay(page);
     const result = await page.evaluate(async (captureStyles) => {
@@ -387,6 +396,8 @@ for (const captureStyles of [true, false]) {
       // Switch the two display modes without changing either canvas's dimensions.
       first.className = 'stacked';
       second.removeAttribute('id');
+      // A parent can change the layout without a canvas mutation or resize.
+      document.querySelector('section')!.setAttribute('data-expanded', '');
       await frame();
       await frame();
       recording.stop();
@@ -408,10 +419,19 @@ for (const captureStyles of [true, false]) {
       return { live, playback, displays, opacity, batches };
     }, captureStyles);
     expect(result.playback).toEqual(result.live);
-    expect(result.displays).toEqual(['block', 'inline-block', 'inline-block']);
+    expect(result.displays).toEqual([
+      'block',
+      'inline-block',
+      'inline-block',
+      'block',
+      'none',
+      'inline-block',
+    ]);
     expect(result.opacity).toBe(captureStyles ? '0.5' : '');
     expect(result.batches.join('')).not.toContain('private.png');
     if (!captureStyles)
-      expect(result.batches.join('')).not.toMatch(/stacked|opacity|background/);
+      expect(result.batches.join('')).not.toMatch(
+        /stacked|expanded|opacity|background|padding|border/,
+      );
   });
 }
