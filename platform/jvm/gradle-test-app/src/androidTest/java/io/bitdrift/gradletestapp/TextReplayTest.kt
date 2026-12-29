@@ -19,6 +19,8 @@ import io.bitdrift.capture.replay.ReplayCaptureMetrics
 import io.bitdrift.capture.replay.ReplayPreviewClient
 import io.bitdrift.capture.replay.ReplayType
 import io.bitdrift.capture.replay.internal.ReplayRect
+import io.bitdrift.gradletestapp.ReplayDeviceProfile.Companion.contentTop
+import io.bitdrift.gradletestapp.TestUtils.assertThatTextRects
 import org.junit.Assume
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -90,20 +92,20 @@ class TextReplayTest {
             instrumentation.runOnMainSync { replayClient.captureScreen() }
             assertThat(captured.await(5, TimeUnit.SECONDS)).isTrue()
 
-            assertThat(frame.filter { it.type == ReplayType.Label })
+            assertThatTextRects(frame.filter { it.type == ReplayType.Label })
                 .containsExactly(
                     // "Single line"
-                    ReplayRect(ReplayType.Label, 1, 95, 220, 48),
+                    ReplayRect(ReplayType.Label, 1, contentTop + 11, 220, 48),
                     // "first", then nothing for the blank line, then "third after a blank line"
-                    ReplayRect(ReplayType.Label, 0, 151, 84, 39),
-                    ReplayRect(ReplayType.Label, 0, 237, 472, 39),
+                    ReplayRect(ReplayType.Label, 0, contentTop + 67, 84, 39),
+                    ReplayRect(ReplayType.Label, 0, contentTop + 153, 472, 39),
                     // The long text, wrapped onto four lines
-                    ReplayRect(ReplayType.Label, 1, 341, 1376, 49),
-                    ReplayRect(ReplayType.Label, 2, 394, 1389, 49),
-                    ReplayRect(ReplayType.Label, 2, 447, 1278, 49),
-                    ReplayRect(ReplayType.Label, 1, 499, 290, 47),
+                    ReplayRect(ReplayType.Label, 1, contentTop + 257, 1376, 49),
+                    ReplayRect(ReplayType.Label, 2, contentTop + 310, 1389, 49),
+                    ReplayRect(ReplayType.Label, 2, contentTop + 363, 1278, 49),
+                    ReplayRect(ReplayType.Label, 1, contentTop + 415, 290, 47),
                     // "ALL CAPS TRANSFORMED"
-                    ReplayRect(ReplayType.Label, 0, 568, 579, 37),
+                    ReplayRect(ReplayType.Label, 0, contentTop + 484, 579, 37),
                 ).inOrder()
         }
     }
