@@ -1,12 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "Bitdrift Capture DevTools",
+  "name": "Try bitdrift",
   "version": "0.1.0",
-  "description": "Start the Bitdrift web SDK on configured sites.",
+  "description": "Try Bitdrift Capture on websites you configure.",
+  "icons": { "128": "assets/bitdrift-mark.png" },
   "minimum_chrome_version": "106",
   "permissions": ["scripting", "storage", "webNavigation"],
   "optional_host_permissions": ["*://*/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "options_ui": { "page": "options.html", "open_in_tab": true },
-  "action": { "default_title": "Bitdrift Capture settings" }
+  "action": {
+    "default_title": "Try bitdrift",
+    "default_icon": "assets/bitdrift-mark.png"
+  }
 }

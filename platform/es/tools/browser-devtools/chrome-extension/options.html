@@ -3,43 +3,132 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Bitdrift Capture settings</title>
+    <title>Try bitdrift · Capture settings</title>
+    <link rel="icon" type="image/png" href="assets/bitdrift-mark.png" />
     <link rel="stylesheet" href="options.css" />
     <script type="module" src="options.js"></script>
   </head>
   <body>
-    <main>
-      <h1>Bitdrift Capture settings</h1>
-      <p>Capture starts when you open or reload a saved domain.</p>
-      <form id="site-form" autocomplete="off">
-        <fieldset id="site-fields">
-          <label for="domain">Domain</label>
-          <input id="domain" type="text" placeholder="example.com" required />
-          <label for="app-id">App ID</label>
-          <input id="app-id" type="text" required />
-          <label for="api-key">Web SDK key</label>
-          <input id="api-key" type="password" required />
-          <label for="entity-id">Entity ID (optional)</label>
-          <input id="entity-id" type="text" value="Jackson" />
-          <div class="actions">
-            <button type="submit">Save site</button>
-            <button id="cancel" type="button" hidden>Cancel edit</button>
-          </div>
-        </fieldset>
-      </form>
-      <p id="status" role="status"></p>
-      <h2>Saved sites</h2>
-      <p id="empty" hidden>No sites configured.</p>
-      <ul id="sites"></ul>
-      <template id="site-row">
-        <li>
-          <div class="site-info"><strong></strong><span></span></div>
-          <div class="actions">
-            <button type="button" data-action="edit">Edit</button>
-            <button type="button" data-action="remove">Remove</button>
-          </div>
-        </li>
-      </template>
+    <header class="masthead">
+      <div class="page-width masthead-inner">
+        <div class="brand">
+          <img src="assets/bitdrift-mark.png" width="28" height="28" alt="" />
+          <span>bitdrift</span>
+        </div>
+      </div>
+    </header>
+    <main class="page-width settings">
+      <div class="hero">
+        <div class="hero-copy">
+          <h1 class="hero-title">Capture settings</h1>
+          <p class="hero-description">
+            Choose which sites Capture instruments when they open or reload.
+          </p>
+        </div>
+        <div class="hero-chippy" aria-hidden="true">
+          <img
+            class="chippy-pose chippy-wave"
+            src="assets/chippy.webp"
+            width="207"
+            height="250"
+            alt=""
+          />
+          <img
+            class="chippy-pose chippy-cover"
+            src="assets/chippy-eyes-covered.webp"
+            width="414"
+            height="500"
+            alt=""
+          />
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <section class="panel" aria-labelledby="configure-title">
+          <h2 class="panel-title" id="configure-title">Configure a site</h2>
+          <form id="site-form" autocomplete="off">
+            <fieldset class="site-fields" id="site-fields">
+              <div class="field">
+                <label class="field-label" for="domain">Domain</label>
+                <input
+                  class="field-input"
+                  id="domain"
+                  type="text"
+                  placeholder="www.example.com"
+                  aria-describedby="domain-hint"
+                  required
+                />
+                <p class="field-hint" id="domain-hint">
+                  Use the hostname shown in Chrome after any redirects.
+                </p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="app-id">App ID</label>
+                <input class="field-input" id="app-id" type="text" required />
+              </div>
+              <div class="field sdk-key-field">
+                <label class="field-label" for="api-key">Web SDK key</label>
+                <input
+                  class="field-input"
+                  id="api-key"
+                  type="password"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label class="field-label" for="entity-id">
+                  Entity ID <span class="field-optional">(optional)</span>
+                </label>
+                <input
+                  class="field-input"
+                  id="entity-id"
+                  type="text"
+                  value="Jackson"
+                />
+              </div>
+              <div class="actions">
+                <button class="button button-primary" type="submit">
+                  Save site
+                </button>
+                <button class="button" id="cancel" type="button" hidden>
+                  Cancel edit
+                </button>
+              </div>
+            </fieldset>
+            <p class="form-status" id="status" role="status"></p>
+          </form>
+        </section>
+
+        <section class="panel" aria-labelledby="saved-title">
+          <h2 class="panel-title" id="saved-title">Saved sites</h2>
+          <p class="empty-sites" id="empty" hidden>No sites configured.</p>
+          <ul class="site-list" id="sites"></ul>
+          <template id="site-row">
+            <li class="site-row">
+              <div class="site-info">
+                <strong class="site-domain"></strong>
+                <span class="site-app"></span>
+              </div>
+              <div class="actions">
+                <button
+                  class="button button-small"
+                  type="button"
+                  data-action="edit"
+                >
+                  Edit
+                </button>
+                <button
+                  class="button button-small button-remove"
+                  type="button"
+                  data-action="remove"
+                >
+                  Remove
+                </button>
+              </div>
+            </li>
+          </template>
+        </section>
+      </div>
     </main>
   </body>
 </html>

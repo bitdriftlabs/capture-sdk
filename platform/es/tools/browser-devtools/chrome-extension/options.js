@@ -18,6 +18,8 @@ const status = document.querySelector('#status');
 const sites = document.querySelector('#sites');
 const empty = document.querySelector('#empty');
 const template = document.querySelector('#site-row');
+const siteSettingsLock = 'try-bitdrift-site-settings';
+let editingDomain;
 
 function domainFromInput(value) {
   const domain = value.trim().replace(/\.$/, '');
@@ -39,14 +41,53 @@ function domainFromInput(value) {
 
 function resetForm() {
   form.reset();
-  domainInput.readOnly = false;
+  editingDomain = undefined;
   cancel.hidden = true;
+}
+
+async function revokeAccess(domain) {
+  const permission = hostPermission(domain);
+  try {
+    await chrome.permissions.remove(permission);
+    return !(await chrome.permissions.contains(permission));
+  } catch {
+    return false;
+  }
+}
+
+async function saveSite(domain, originalDomain, site) {
+  return navigator.locks.request(siteSettingsLock, async () => {
+    const key = siteKey(domain);
+    if (originalDomain !== undefined) {
+      const originalKey = siteKey(originalDomain);
+      const stored = await chrome.storage.local.get([originalKey, key]);
+      if (!stored[originalKey]) {
+        return {
+          error: `${originalDomain} was removed. Cancel the edit to add a new site.`,
+        };
+      }
+      if (originalKey !== key) {
+        if (stored[key]) {
+          return {
+            error: `${domain} already has a saved configuration. Choose a different domain or edit that site.`,
+          };
+        }
+
+        // Switch both hostnames in one write so navigation never picks up both configurations.
+        await chrome.storage.local.set({ [key]: site, [originalKey]: null });
+        await chrome.storage.local.remove(originalKey).catch(() => {});
+        return { previousAccessRevoked: await revokeAccess(originalDomain) };
+      }
+    }
+    await chrome.storage.local.set({ [key]: site });
+    return {};
+  });
 }
 
 async function renderSites() {
   const stored = await chrome.storage.local.get(null);
   const keys = Object.keys(stored)
-    .filter((key) => key.startsWith(sitePrefix))
+    .filter((key) => key.startsWith(sitePrefix) && stored[key])
     .sort();
   const rows = keys.map((key) => {
     const domain = key.slice(sitePrefix.length);
@@ -59,26 +100,36 @@ async function renderSites() {
     edit.setAttribute('aria-label', `Edit ${domain}`);
     remove.setAttribute('aria-label', `Remove ${domain}`);
     edit.addEventListener('click', () => {
+      if (fields.disabled) return;
+      editingDomain = domain;
       domainInput.value = domain;
-      domainInput.readOnly = true;
       appInput.value = site.appId;
       keyInput.value = site.apiKey;
       entityInput.value = site.entityId ?? '';
       cancel.hidden = false;
-      appInput.focus();
+      domainInput.focus();
     });
     remove.addEventListener('click', async () => {
+      if (fields.disabled) return;
+      fields.disabled = true;
       remove.disabled = true;
       try {
-        await chrome.storage.local.remove(key);
-        if (domainInput.readOnly && domainInput.value === domain) resetForm();
+        const accessRevoked = await navigator.locks.request(
+          siteSettingsLock,
+          async () => {
+            await chrome.storage.local.remove(key);
+            return revokeAccess(domain);
+          },
+        );
+        if (editingDomain === domain) resetForm();
         await renderSites();
-        status.textContent = `Removed ${domain}. Reload open tabs to end capture.`;
-        await chrome.permissions.remove(hostPermission(domain)).catch(() => {
-          status.textContent = `Removed ${domain}. Site access can be revoked in Chrome’s extension settings.`;
-        });
+        status.textContent = accessRevoked
+          ? `Removed ${domain}. Reload open tabs to end capture.`
+          : `Removed ${domain}. Site access can be revoked in Chrome’s extension settings.`;
       } catch {
         status.textContent = `Could not remove ${domain}.`;
+      } finally {
+        fields.disabled = false;
         remove.disabled = false;
       }
     });
@@ -91,6 +142,8 @@ async function renderSites() {
 cancel.addEventListener('click', resetForm);
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (fields.disabled) return;
+  const originalDomain = editingDomain;
   const domain = domainFromInput(domainInput.value);
   const appId = appInput.value.trim();
   const apiKey = keyInput.value.trim();
@@ -109,12 +162,25 @@ form.addEventListener('submit', async (event) => {
       status.textContent = `Allow access to ${domain} to save this site.`;
       return;
     }
-    await chrome.storage.local.set({
-      [siteKey(domain)]: { appId, apiKey, entityId },
-    });
+    const { error, previousAccessRevoked } = await saveSite(
+      domain,
+      originalDomain,
+      {
+        appId,
+        apiKey,
+        entityId,
+      },
+    );
+    if (error) {
+      status.textContent = error;
+      return;
+    }
     resetForm();
     await renderSites();
-    status.textContent = `Saved ${domain}. Open or reload the site to start capture.`;
+    status.textContent =
+      previousAccessRevoked === false
+        ? `Saved ${domain}. Access to ${originalDomain} can be revoked in Chrome’s extension settings.`
+        : `Saved ${domain}. Open or reload the site to start capture.`;
   } catch {
     status.textContent = `Could not save ${domain}.`;
   } finally {
