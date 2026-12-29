@@ -148,6 +148,79 @@ it('omits styles when explicitly disabled', () => {
   expect(JSON.stringify(decode())).not.toMatch(/badge|color|5px|_cssText/);
 });
 
+it('flushes pending canvas layout on stop without capturing page styles', () => {
+  document.body.innerHTML = `<style>canvas { display: block }</style>
+    <canvas style="width:120px;height:60px;background:url(/secret)"></canvas>`;
+  begin(false);
+  expect(JSON.stringify(decode())).toContain('display:block');
+  logs.length = 0;
+  document.querySelector('style')!.textContent =
+    'canvas { display: inline-block; color: red }';
+  replay.stop();
+  const changes = JSON.stringify(decode());
+  expect(changes).toContain('display:inline-block;width:120px;height:60px');
+  expect(changes).not.toMatch(/secret|color|background/);
+});
+
+it('keeps media dimensions without capturing page styles, sources or blocked identifiers', () => {
+  document.body.innerHTML = `<video style="width:640px;height:360px" poster="/secret"><source src="/secret"></video>
+    <img style="width:128px;height:96px" srcset="/secret 2x" alt="secret">
+    <canvas width="1200" height="600" style="width:480px;height:240px;padding:4px 8px;border:2px solid;opacity:.5;background:url(/secret)"></canvas>
+    <img data-redacted class="secret" style="width:720px;height:400px">
+    <div data-redacted><canvas style="width:510px;height:300px"></canvas></div>`;
+  begin(false);
+  const json = JSON.stringify(decode());
+  expect(json).toContain('"width":"640"');
+  expect(json).toContain('"height":"360"');
+  expect(json).toContain('"width":"128","height":"96"');
+  expect(json).toContain('"width":"500","height":"252"');
+  expect(json.match(/"style":"[^"]*"/g)).toEqual([
+    '"style":"display:inline-block;width:500px;height:252px"',
+  ]);
+  expect(json).not.toMatch(
+    /secret|opacity|background|padding|border|"width":"(720|510)"|"height":"(400|300)"/,
+  );
+});
+
+it.each(['video', 'img', 'canvas'])(
+  'preserves inserted %s sizes across sanitized style changes',
+  async (tag) => {
+    begin();
+    const element = document.createElement(tag);
+    element.style.cssText = 'width:320.5px;height:200px;object-fit:cover';
+    if (tag !== 'canvas') element.setAttribute('src', '/secret');
+    document.body.append(element);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    replay.flush();
+    const added = JSON.stringify(decode().slice(2));
+    expect(added).toContain('width:320.5px!important;height:200px!important');
+    expect(added).toContain('object-fit');
+    expect(added).not.toContain('secret');
+
+    logs.length = 0;
+    element.style.backgroundImage = 'url(/secret)';
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    replay.flush();
+    const edited = JSON.stringify(decode());
+    expect(edited).toContain('width:320.5px!important;height:200px!important');
+    expect(edited).not.toMatch(/secret|url\(/);
+  },
+);
+
+it('remeasures border-box media on inline style edits without a resize notification', async () => {
+  document.body.innerHTML =
+    '<canvas style="box-sizing:border-box;width:300px;height:100px;padding:0 50px"></canvas>';
+  begin();
+  const canvas = document.querySelector('canvas')!;
+  canvas.style.width = '400px';
+  canvas.style.padding = '0 100px';
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  replay.flush();
+  const updates = JSON.stringify(decode().slice(2));
+  expect(updates).toContain('width:400px!important');
+  expect(updates).not.toContain('width:300px!important');
+});
+
 it('keeps CSS and layout mutations while masking content, inputs and blocked identifiers', async () => {
   document.body.innerHTML = `<style>.card { color: red; background: url("/secret"); } .card::before {content: "secret"}</style>
     <p id="title" class="card" style="margin:8px;background:url(/secret)">secret</p>
@@ -326,7 +399,7 @@ it('prunes former stylesheet adopters while keeping updates blocked for current 
     .spyOn(record.mirror, 'getNode')
     .mockImplementation((id) => owners[id - 1] ?? null);
   try {
-    const sanitize = createReplaySanitizer(true);
+    const { sanitize } = createReplaySanitizer(true, jest.fn());
     const adopt = (id: number, styleIds: number[]) =>
       sanitize({
         type: EventType.IncrementalSnapshot,

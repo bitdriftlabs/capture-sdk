@@ -73,6 +73,7 @@
 
 **Fixed**
 
+- Preserve video, image, and canvas dimensions in session replay so content stays aligned when scrolling.
 - Retry failed metric uploads with the original upload ID, send signed histogram
   samples, and discard unencodable stored samples without blocking the upload queue.
 - Report the full duration of backdated spans that end without an explicit timestamp.

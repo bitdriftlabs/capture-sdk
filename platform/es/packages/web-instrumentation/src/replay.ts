@@ -98,7 +98,7 @@ export function startReplay(
   if (recording) throw new Error('bitdrift replay is already running');
   const recordingId = generateId();
   const encoder = new TextEncoder();
-  const sanitize = createReplaySanitizer(captureStyles);
+  const sanitizer = createReplaySanitizer(captureStyles, enqueue);
   let sequence = 0;
   let baseline: string | undefined;
   let events: string[] = [];
@@ -182,7 +182,7 @@ export function startReplay(
 
   function enqueue(raw: eventWithTime) {
     if (stopped) return;
-    const event = sanitize(raw);
+    const event = sanitizer.sanitize(raw);
     if (!event) return;
     const page = getPageSpanId?.();
     if (event.type === EventType.Meta || page !== parentSpanId) flush();
@@ -224,25 +224,32 @@ export function startReplay(
     }),
   );
   if (!stopRecorder) {
+    sanitizer.disconnect();
     recording = false;
     window.clearTimeout(timer);
     throw new Error('bitdrift could not start replay');
   }
+  function flushRecording() {
+    sanitizer.flushCanvasRefresh();
+    flush();
+  }
   function visibility() {
-    if (document.hidden) flush();
+    if (document.hidden) flushRecording();
   }
   document.addEventListener('visibilitychange', visibility);
-  window.addEventListener('pagehide', flush);
+  window.addEventListener('pagehide', flushRecording);
   return {
-    flush,
+    flush: flushRecording,
     takeSnapshot() {
       if (!stopped) record.takeFullSnapshot(true);
     },
     stop() {
       if (stopped) return;
+      sanitizer.flushCanvasRefresh();
       stopped = true;
+      sanitizer.disconnect();
       document.removeEventListener('visibilitychange', visibility);
-      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('pagehide', flushRecording);
       safeCall(stopRecorder);
       try {
         flush();
