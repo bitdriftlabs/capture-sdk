@@ -326,6 +326,156 @@ class CaptureOkHttpEventListenerFactoryTest {
     }
 
     @Test
+    fun testCacheHitLogsResponse() {
+        val request =
+            Request
+                .Builder()
+                .url(endpoint)
+                .build()
+        val call: Call = mock()
+        whenever(call.request()).thenReturn(request)
+
+        val response =
+            Response
+                .Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .header("response_header", "response_header_value")
+                .build()
+
+        val listener = createListenerFactory().create(call)
+        listener.callStart(call)
+        listener.cacheHit(call, response)
+        listener.callEnd(call)
+
+        val httpResponseInfoCapture = argumentCaptor<HttpResponseInfo>()
+        verify(logger).log(any<HttpRequestInfo>())
+        verify(logger).log(httpResponseInfoCapture.capture())
+
+        val httpResponseInfo = httpResponseInfoCapture.firstValue
+        assertThat(httpResponseInfo.arrayFields["_result"].toString()).isEqualTo("success")
+        assertThat(httpResponseInfo.arrayFields["_status_code"].toString()).isEqualTo("200")
+        assertThat(httpResponseInfo.arrayFields["_protocol"].toString()).isEqualTo("http/1.1")
+        assertThat(httpResponseInfo.matchingArrayFields["_headers.response_header"].toString())
+            .isEqualTo("response_header_value")
+    }
+
+    @Test
+    fun testSatisfactionFailureLogsResponse() {
+        val request =
+            Request
+                .Builder()
+                .url(endpoint)
+                .build()
+        val call: Call = mock()
+        whenever(call.request()).thenReturn(request)
+
+        val response =
+            Response
+                .Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(504)
+                .message("Unsatisfiable Request (only-if-cached)")
+                .build()
+
+        val listener = createListenerFactory().create(call)
+        listener.callStart(call)
+        listener.satisfactionFailure(call, response)
+        listener.callEnd(call)
+
+        val httpResponseInfoCapture = argumentCaptor<HttpResponseInfo>()
+        verify(logger).log(any<HttpRequestInfo>())
+        verify(logger).log(httpResponseInfoCapture.capture())
+
+        val httpResponseInfo = httpResponseInfoCapture.firstValue
+        assertThat(httpResponseInfo.arrayFields["_result"].toString()).isEqualTo("failure")
+        assertThat(httpResponseInfo.arrayFields["_status_code"].toString()).isEqualTo("504")
+    }
+
+    @Test
+    fun testCacheConditionalHitLogsCachedResponse() {
+        val request =
+            Request
+                .Builder()
+                .url(endpoint)
+                .build()
+        val call: Call = mock()
+        whenever(call.request()).thenReturn(request)
+
+        val networkResponse =
+            Response
+                .Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_2)
+                .code(304)
+                .message("Not Modified")
+                .build()
+
+        val cachedResponse =
+            Response
+                .Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_2)
+                .code(200)
+                .message("OK")
+                .header("response_header", "cached_value")
+                .build()
+
+        val listener = createListenerFactory().create(call)
+        listener.callStart(call)
+        listener.cacheConditionalHit(call, cachedResponse)
+        listener.responseHeadersEnd(call, networkResponse)
+        listener.cacheHit(call, cachedResponse)
+        listener.callEnd(call)
+
+        val httpResponseInfoCapture = argumentCaptor<HttpResponseInfo>()
+        verify(logger).log(any<HttpRequestInfo>())
+        verify(logger).log(httpResponseInfoCapture.capture())
+
+        val httpResponseInfo = httpResponseInfoCapture.firstValue
+        assertThat(httpResponseInfo.arrayFields["_result"].toString()).isEqualTo("success")
+        assertThat(httpResponseInfo.arrayFields["_status_code"].toString()).isEqualTo("200")
+        assertThat(httpResponseInfo.matchingArrayFields["_headers.response_header"].toString())
+            .isEqualTo("cached_value")
+    }
+
+    @Test
+    fun testCacheConditionalHitThenCallFailedDoesNotLeakCachedResponse() {
+        val request =
+            Request
+                .Builder()
+                .url(endpoint)
+                .build()
+        val call: Call = mock()
+        whenever(call.request()).thenReturn(request)
+
+        val cachedResponse =
+            Response
+                .Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_2)
+                .code(200)
+                .message("OK")
+                .build()
+
+        val listener = createListenerFactory().create(call)
+        listener.callStart(call)
+        listener.cacheConditionalHit(call, cachedResponse)
+        listener.callFailed(call, IOException("network error"))
+
+        val httpResponseInfoCapture = argumentCaptor<HttpResponseInfo>()
+        verify(logger).log(any<HttpRequestInfo>())
+        verify(logger).log(httpResponseInfoCapture.capture())
+
+        val httpResponseInfo = httpResponseInfoCapture.firstValue
+        assertThat(httpResponseInfo.arrayFields["_result"].toString()).isEqualTo("failure")
+        assertThat(httpResponseInfo.arrayFields["_protocol"]).isNull()
+    }
+
+    @Test
     fun testRequestAndErrorThrown() {
         // ARRANGE
         val request =

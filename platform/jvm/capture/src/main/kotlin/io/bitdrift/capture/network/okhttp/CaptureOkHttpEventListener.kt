@@ -471,6 +471,8 @@ internal class CaptureOkHttpEventListener internal constructor(
         response: Response,
     ) {
         runCatching { targetEventListener?.satisfactionFailure(call, response) }
+
+        lastResponse = response
     }
 
     override fun cacheHit(
@@ -478,6 +480,8 @@ internal class CaptureOkHttpEventListener internal constructor(
         response: Response,
     ) {
         runCatching { targetEventListener?.cacheHit(call, response) }
+
+        lastResponse = response
     }
 
     override fun cacheMiss(call: Call) {
