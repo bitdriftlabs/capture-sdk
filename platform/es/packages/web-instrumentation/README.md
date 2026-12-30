@@ -83,7 +83,7 @@ const instrumentation = startBrowserInstrumentation({
 });
 ```
 
-`ignoreRequest` receives the original request URL. The optional `sanitizeEvent` hook receives the event after the URL policy has been applied and before the event is queued. Return the event with fields removed or return `undefined` to drop it. Pass `omitDiagnosticDetails` to remove free-form errors, long-task attribution, raw Web Vitals entries, and server timing descriptions while retaining event categories and measurements.
+`ignoreRequest` receives the original request URL. The optional `sanitizeEvent` hook receives the event after the URL policy has been applied and before the event is queued. Return the event with fields removed or return `undefined` to drop it.
 
 Replay records DOM snapshots and changes with rrweb. It masks text and inputs, strips URLs and resource references, and omits image, font, canvas, and iframe content. Mark private subtrees with `data-bitdrift-replay-block`, `data-redacted`, or `.rr-block`. Sanitized CSS is captured by default. It can include classes, IDs, and CSS values. Set `captureStyles: false` in `registerReplay()` to omit page styles, classes, and IDs. Replay still records media dimensions and generates sizing and display rules for canvas placeholders.
 

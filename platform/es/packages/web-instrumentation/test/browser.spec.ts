@@ -7,8 +7,8 @@
 
 import { TextEncoder } from 'node:util';
 import {
-  omitDiagnosticDetails,
   startBrowserInstrumentation,
+  type InstrumentationEvent,
   type QueryParameterCapture,
 } from '../src/browser.js';
 
@@ -102,7 +102,7 @@ it('reserves the resumed page ID before the backpressured start is submitted', a
   expect(start).toHaveBeenCalledTimes(1);
 });
 
-it('sanitizes startup and live events before sending them to the SDK', async () => {
+it('sanitizes startup and live URLs before sending them to the SDK', async () => {
   const sdk = target();
   const oldUrl = window.location.href;
   const oldFetch = window.fetch;
@@ -111,9 +111,8 @@ it('sanitizes startup and live events before sending them to the SDK', async () 
   history.replaceState(null, '', '/start?code=private#fragment');
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   const ignoreRequest = jest.fn((url: string) => url.startsWith('/telemetry?'));
-  const sanitizeEvent = jest.fn(
-    (event: Parameters<typeof omitDiagnosticDetails>[0]) =>
-      event.type === 'console' ? undefined : omitDiagnosticDetails(event),
+  const sanitizeEvent = jest.fn((event: InstrumentationEvent) =>
+    event.type === 'console' ? undefined : event,
   );
   try {
     instrumentation = startBrowserInstrumentation({
@@ -122,7 +121,7 @@ it('sanitizes startup and live events before sending them to the SDK', async () 
     });
     await window.fetch('/telemetry?key=private');
     await window.fetch('/api?token=private#fragment');
-    window.dispatchEvent(new ErrorEvent('error', { message: 'private error' }));
+    window.dispatchEvent(new ErrorEvent('error', { message: 'startup error' }));
     console.warn('private console');
 
     await instrumentation.attach(sdk);
@@ -149,9 +148,12 @@ it('sanitizes startup and live events before sending them to the SDK', async () 
         expect.anything(),
       ],
     ]);
-    expect(
-      sdk.log.mock.calls.filter(([, message]) => message === 'web_error')[0][2],
-    ).not.toHaveProperty('message');
+    expect(sdk.log).toHaveBeenCalledWith(
+      'error',
+      'web_error',
+      expect.objectContaining({ message: 'startup error' }),
+      expect.anything(),
+    );
     expect(sanitizeEvent).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'console' }),
     );

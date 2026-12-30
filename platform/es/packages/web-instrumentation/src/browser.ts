@@ -70,29 +70,6 @@ export interface BrowserInstrumentationOptions {
   sanitizeEvent?: InstrumentationEventSanitizer;
 }
 
-/** Keep counters and classifications while omitting free-form diagnostics. */
-export function omitDiagnosticDetails(
-  event: InstrumentationEvent,
-): InstrumentationEvent {
-  switch (event.type) {
-    case 'error':
-      return { ...event, message: undefined };
-    case 'promiseRejection':
-      return { ...event, reason: undefined };
-    case 'networkRequest': {
-      const timing = event.timing && { ...event.timing };
-      if (timing) delete timing.serverTiming;
-      return { ...event, error: undefined, timing };
-    }
-    case 'longTask':
-      return { ...event, attribution: undefined };
-    case 'webVital':
-      return { ...event, metric: { ...event.metric, entries: [] } };
-    default:
-      return event;
-  }
-}
-
 const MAX_STAGED_EVENTS = 256;
 const MAX_STAGED_BYTES = 256 * 1024;
 const MAX_PAGE_SPANS = 256;
