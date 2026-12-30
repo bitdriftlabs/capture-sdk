@@ -44,6 +44,7 @@ final class WebViewSmokeTests: XCTestCase {
 
     func testManualInstrumentationDeliversOneSetOfEventsPerDocument() throws {
         let logger = try self.makeLogger()
+        Integration.webView().start(with: logger, disableSwizzling: true)
         let view = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         logger.instrument(webView: view)
         logger.instrument(webView: view)
@@ -52,6 +53,22 @@ final class WebViewSmokeTests: XCTestCase {
         view.reload()
         let reloaded = try self.waitForDocument(startingAt: offset)
         try self.assertPageEvents(reloaded, path: "/next")
+    }
+
+    func testAutomaticInstrumentationCapturesAllQueryParameters() throws {
+        try self.assertQueryCapture(.all, expectedQuery: Fixture.query, manual: false)
+    }
+
+    func testAutomaticInstrumentationCapturesAllowedQueryParameters() throws {
+        try self.assertQueryCapture(.allowList(["page"]), expectedQuery: "page=1", manual: false)
+    }
+
+    func testManualInstrumentationCapturesAllQueryParameters() throws {
+        try self.assertQueryCapture(.all, expectedQuery: Fixture.query, manual: true)
+    }
+
+    func testManualInstrumentationCapturesAllowedQueryParameters() throws {
+        try self.assertQueryCapture(.allowList(["page"]), expectedQuery: "page=1", manual: true)
     }
 
     func testInjectedConfigurationDisablesConsoleCapture() throws {
@@ -70,13 +87,31 @@ final class WebViewSmokeTests: XCTestCase {
         try Logger.testLogger(loggerBridgingFactoryProvider: MockLoggerBridgingFactory(logger: self.bridge))
     }
 
+    private func assertQueryCapture(
+        _ policy: WebViewQueryParameters,
+        expectedQuery: String,
+        manual: Bool
+    ) throws {
+        let logger = try self.makeLogger()
+        Integration.webView(captureQueryParameters: policy).start(with: logger, disableSwizzling: manual)
+        let view = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+        if manual {
+            logger.instrument(webView: view)
+        }
+        try self.loadAndAssert(view, capturedQuery: expectedQuery)
+    }
+
     @discardableResult
-    private func loadAndAssert(_ view: WKWebView, captureConsole: Bool = true) throws -> Int {
+    private func loadAndAssert(
+        _ view: WKWebView,
+        captureConsole: Bool = true,
+        capturedQuery: String? = nil
+    ) throws -> Int {
         self.webView = view
         let offset = self.bridge.logs.count
-        view.load(URLRequest(url: Self.server.url(path: "/start")))
+        view.load(URLRequest(url: Self.server.url(path: "/start", query: Fixture.query)))
         let logs = try self.waitForDocument(startingAt: offset)
-        try self.assertPageEvents(logs, path: "/start", captureConsole: captureConsole)
+        try self.assertPageEvents(logs, path: "/start", captureConsole: captureConsole, capturedQuery: capturedQuery)
         return offset + logs.count
     }
 
@@ -101,17 +136,19 @@ final class WebViewSmokeTests: XCTestCase {
     private func assertPageEvents(
         _ logs: [MockLoggerBridging.Log],
         path: String,
-        captureConsole: Bool = true
+        captureConsole: Bool = true,
+        capturedQuery: String? = nil
     ) throws {
-        let url = Self.server.url(path: path).absoluteString
+        let url = Self.server.url(path: path, query: capturedQuery).absoluteString
         let initialized = logs.indices.filter { logs[$0].message == "webview.initialized" }
         XCTAssertEqual(initialized.count, 1)
         let readyIndex = try XCTUnwrap(initialized.first)
         let ready = logs[readyIndex]
         XCTAssertEqual(ready.field("_url"), url)
+        XCTAssertEqual(ready.field("_query"), capturedQuery)
         let config = try XCTUnwrap(ready.field("_config"))
-        let flags = try JSONDecoder().decode([String: Bool].self, from: Data(config.utf8))
-        XCTAssertEqual(flags["captureConsoleLogs"], captureConsole)
+        let flags = try JSONSerialization.jsonObject(with: Data(config.utf8)) as? [String: Any]
+        XCTAssertEqual(flags?["captureConsoleLogs"] as? Bool, captureConsole)
 
         let initialPage = try XCTUnwrap(logs.first { $0.isPageView("start", url: url) })
         let initialSpan = try XCTUnwrap(initialPage.field("_span_id"))
@@ -135,6 +172,7 @@ final class WebViewSmokeTests: XCTestCase {
         XCTAssertEqual(responses.count, 1)
         let request = try XCTUnwrap(requests.first)
         XCTAssertEqual(logs[request].field("_span_parent_id"), initialSpan)
+        XCTAssertEqual(logs[request].field("_query"), capturedQuery)
         let response = try XCTUnwrap(responses.first)
         XCTAssertEqual(logs[response].field("_span_parent_id"), initialSpan)
         XCTAssertEqual(logs[response].field("_status_code"), "200")
@@ -167,11 +205,12 @@ private extension MockLoggerBridging.Log {
 private enum Fixture {
     static let inlineMessage = "webview fixture first inline script"
     static let doneMessage = "webview fixture complete"
+    static let query = "page=1&token=private"
     static let html = """
     <!doctype html><html><head><script>
     console.info('\(inlineMessage)');
     const loaded = new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
-    const response = fetch('/probe', { cache: 'no-store' }).then(result => result.text());
+    const response = fetch('/probe?\(query)', { cache: 'no-store' }).then(result => result.text());
     if (location.pathname === '/start') history.pushState({}, '', '/next');
     Promise.all([loaded, response]).then(() => {
         window.bitdrift.log('info', '\(doneMessage)', {});

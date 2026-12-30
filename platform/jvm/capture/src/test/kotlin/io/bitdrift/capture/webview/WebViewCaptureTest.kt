@@ -122,6 +122,7 @@ class WebViewCaptureTest {
 
         val script = ShadowWebViewCompat.lastInjectedScript
         assertThat(script).isNotNull()
+        assertThat(script).doesNotContain("\"captureQueryParameters\":")
         listOf(
             "capturePageViews",
             "captureNetworkRequests",
@@ -134,6 +135,38 @@ class WebViewCaptureTest {
         ).forEach { feature ->
             assertThat(script).contains("\"$feature\":true")
         }
+    }
+
+    @Test
+    fun instrument_withAllQueryParameters_shouldInjectTrue() {
+        startSdk(Configuration(webViewQueryParameters = WebViewQueryParameters.All))
+
+        WebViewCapture.instrument(webView)
+
+        assertThat(ShadowWebViewCompat.lastInjectedScript).contains("\"captureQueryParameters\":true")
+    }
+
+    @Test
+    fun instrument_withQueryAllowList_shouldInjectEscapedNames() {
+        startSdk(
+            Configuration(
+                webViewQueryParameters = WebViewQueryParameters.AllowList(listOf("page", "quoted\"name", "back\\slash")),
+            ),
+        )
+
+        WebViewCapture.instrument(webView)
+
+        assertThat(ShadowWebViewCompat.lastInjectedScript)
+            .contains("\"captureQueryParameters\":[\"page\",\"quoted\\\"name\",\"back\\\\slash\"]")
+    }
+
+    @Test
+    fun instrument_withEmptyQueryAllowList_shouldInjectEmptyArray() {
+        startSdk(Configuration(webViewQueryParameters = WebViewQueryParameters.AllowList(emptyList())))
+
+        WebViewCapture.instrument(webView)
+
+        assertThat(ShadowWebViewCompat.lastInjectedScript).contains("\"captureQueryParameters\":[]")
     }
 
     @Test
@@ -293,12 +326,12 @@ class WebViewCaptureTest {
     }
 
     @Suppress("DEPRECATION")
-    private fun startSdk() {
+    private fun startSdk(configuration: Configuration = Configuration()) {
         Capture.Logger.start(
             apiKey = "test",
             initialFields = emptyMap(),
             sessionStrategy = SessionStrategy.Configuration(SessionConfiguration()),
-            configuration = Configuration(),
+            configuration = configuration,
             dateProvider = SystemDateProvider(),
             context = appContext,
         )

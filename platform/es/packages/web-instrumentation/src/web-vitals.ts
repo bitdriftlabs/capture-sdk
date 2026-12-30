@@ -27,6 +27,31 @@ const MAX_RETAINED_METRIC_PARENTS = 512;
 let report: ((metric: MetricType) => void) | undefined;
 let installed = false;
 
+type NotRestoredReasons = {
+  url?: string | null;
+  src?: string | null;
+  children?: readonly NotRestoredReasons[] | null;
+  toJSON?: () => NotRestoredReasons;
+};
+
+function filterNotRestoredReasons(
+  entry: NotRestoredReasons,
+  captureQueryParameters?: QueryParameterCapture,
+): NotRestoredReasons {
+  // Navigation timing snapshots can still contain native, prototype-backed entries.
+  const snapshot = { ...(entry.toJSON?.() ?? entry) };
+  if (typeof snapshot.url === 'string')
+    snapshot.url = filterUrlQuery(snapshot.url, captureQueryParameters);
+  if (typeof snapshot.src === 'string')
+    snapshot.src = filterUrlQuery(snapshot.src, captureQueryParameters);
+  if (snapshot.children) {
+    snapshot.children = snapshot.children.map((child) =>
+      filterNotRestoredReasons(child, captureQueryParameters),
+    );
+  }
+  return snapshot;
+}
+
 export const makeCloneableMetric = (
   metric: MetricType,
   captureQueryParameters?: QueryParameterCapture,
@@ -45,6 +70,16 @@ export const makeCloneableMetric = (
       }
       if (typeof snapshot.url === 'string') {
         snapshot.url = filterUrlQuery(snapshot.url, captureQueryParameters);
+      }
+      if (
+        entry.entryType === 'navigation' &&
+        snapshot.notRestoredReasons &&
+        captureQueryParameters !== true
+      ) {
+        snapshot.notRestoredReasons = filterNotRestoredReasons(
+          snapshot.notRestoredReasons,
+          captureQueryParameters,
+        );
       }
       return snapshot;
     }),
