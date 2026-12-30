@@ -10,6 +10,7 @@ import { safeCall } from './safe-call.js';
 import type {
   InstrumentationEvent,
   InstrumentationEventSanitizer,
+  QueryParameterCapture,
 } from './types.js';
 
 export type EventSink = (event: InstrumentationEvent) => void;
@@ -18,6 +19,7 @@ export type CollectorOptions = {
   getPageSpanId: () => string | null;
   ignoreConsole?: (value: unknown) => boolean;
   ignoreRequest?: (url: string) => boolean;
+  captureQueryParameters?: QueryParameterCapture;
   sanitizeEvent?: InstrumentationEventSanitizer;
   originalConsole?: Pick<
     Console,
@@ -36,6 +38,12 @@ export function bindCollectors(
 ): () => void {
   if (active)
     throw new Error('bitdrift auto-instrumentation is already running');
+  if (Array.isArray(options.captureQueryParameters)) {
+    options = {
+      ...options,
+      captureQueryParameters: [...options.captureQueryParameters],
+    };
+  }
   const attachment = { sink, options, cleanup: [] as (() => void)[] };
   active = attachment;
 
@@ -123,7 +131,10 @@ export function emit(event: InstrumentationEvent): void {
       )
         return;
 
-      const safeEvent = sanitizeEventUrls(event);
+      const safeEvent = sanitizeEventUrls(
+        event,
+        options.captureQueryParameters,
+      );
       const sanitized = options.sanitizeEvent
         ? options.sanitizeEvent(safeEvent)
         : safeEvent;

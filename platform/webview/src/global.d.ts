@@ -5,7 +5,7 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-import type { InstrumentationConfig } from '../../es/packages/web-instrumentation/src/types.js';
+import type { InstrumentationConfig, QueryParameterCapture } from '../../es/packages/web-instrumentation/src/types.js';
 import type { AnyBridgeMessage, CustomLogMessage } from './types';
 
 /**
@@ -35,7 +35,7 @@ declare global {
         };
         // Our global namespace
         bitdrift?: Partial<{
-            config: InstrumentationConfig;
+            config: InstrumentationConfig & { captureQueryParameters?: QueryParameterCapture };
             log: {
                 (message: AnyBridgeMessage): void;
                 (level: CustomLogMessage['level'], message: string, fields: CustomLogMessage['fields']): void;

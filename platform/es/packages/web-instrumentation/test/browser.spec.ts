@@ -9,6 +9,7 @@ import { TextEncoder } from 'node:util';
 import {
   omitDiagnosticDetails,
   startBrowserInstrumentation,
+  type QueryParameterCapture,
 } from '../src/browser.js';
 
 Object.assign(globalThis, { TextEncoder });
@@ -182,6 +183,57 @@ it('sanitizes startup and live events before sending them to the SDK', async () 
     history.replaceState(null, '', oldUrl);
   }
 });
+
+it.each<{ policy: QueryParameterCapture; expectedQuery: string }>([
+  {
+    policy: true,
+    expectedQuery: '?%70age=2&token=private&page=3&PAGE=4&?page=5&empty=',
+  },
+  { policy: ['page', 'empty'], expectedQuery: '?%70age=2&page=3&empty=' },
+  { policy: [], expectedQuery: '' },
+])(
+  'uses query policy $policy for page and network URLs',
+  async ({ policy, expectedQuery }) => {
+    const sdk = target();
+    const oldUrl = window.location.href;
+    const oldFetch = window.fetch;
+    window.fetch = jest.fn().mockResolvedValue({ status: 204, ok: true });
+    const queryAndFragment =
+      '?%70age=2&token=private&page=3&PAGE=4&?page=5&empty=#fragment';
+    history.replaceState(null, '', '/start' + queryAndFragment);
+
+    try {
+      instrumentation = startBrowserInstrumentation({
+        captureQueryParameters: policy,
+      });
+      await window.fetch(
+        'https://user:secret@example.com/api' + queryAndFragment,
+      );
+      await window.fetch('/relative?token=private#fragment');
+      await instrumentation.attach(sdk);
+
+      expect(sdk.startSpan).toHaveBeenCalledWith('web_page_view', {
+        fields: {
+          url: window.location.origin + '/start' + expectedQuery,
+          reason: 'initial',
+        },
+        startTimeMs: expect.any(Number),
+      });
+      expect(
+        sdk.log.mock.calls
+          .filter(([, message]) => message === 'web_networkRequest')
+          .map(([, , fields]) => fields.url),
+      ).toEqual([
+        'https://example.com/api' + expectedQuery,
+        policy === true ? '/relative?token=private' : '/relative',
+      ]);
+    } finally {
+      await instrumentation?.stop();
+      window.fetch = oldFetch;
+      history.replaceState(null, '', oldUrl);
+    }
+  },
+);
 
 it('records sanitized startup events with timestamps and page links once the SDK is ready', async () => {
   const sdk = target();

@@ -75,7 +75,15 @@ On teardown, await `instrumentation.stop()` before calling `sdk.shutdown()`, jus
 
 Auto-instrumentation records page spans and lifecycle events, History API navigation, fetch and XHR, resource timing, Web Vitals, long tasks, console calls, clicks and rage clicks, and script, promise, and resource failures. Payloads include the details captured by WebView, such as URLs, console arguments, and click labels. Set individual flags under `collectors` to `false` to disable them. Use `ignoreRequest` to exclude network URLs that belong to your application's telemetry.
 
-Browser and WebView collectors strip query strings, fragments, and credentials from structured URLs before forwarding events. In the browser, `ignoreRequest` still receives the original request URL. The optional `sanitizeEvent` hook receives the URL-sanitized event before it is queued. Return the event with fields removed or return `undefined` to drop it. Pass `omitDiagnosticDetails` to remove free-form errors, long-task attribution, raw Web Vitals entries, and server timing descriptions while retaining event categories and measurements.
+Automatic instrumentation removes credentials and fragments from URL fields. Query parameters are omitted by default. Pass `captureQueryParameters: true` to include all parameters, or pass an array of case-sensitive, decoded names to include only those parameters and their values.
+
+```ts
+const instrumentation = startBrowserInstrumentation({
+  captureQueryParameters: ['page', 'sort'],
+});
+```
+
+`ignoreRequest` receives the original request URL. The optional `sanitizeEvent` hook receives the event after the URL policy has been applied and before the event is queued. Return the event with fields removed or return `undefined` to drop it. Pass `omitDiagnosticDetails` to remove free-form errors, long-task attribution, raw Web Vitals entries, and server timing descriptions while retaining event categories and measurements.
 
 Replay records DOM snapshots and changes with rrweb. It masks text and inputs, strips URLs and resource references, and omits image, font, canvas, and iframe content. Mark private subtrees with `data-bitdrift-replay-block`, `data-redacted`, or `.rr-block`. Sanitized CSS is captured by default. It can include classes, IDs, and CSS values. Set `captureStyles: false` in `registerReplay()` to omit page styles, classes, and IDs. Replay still records media dimensions and generates sizing and display rules for canvas placeholders.
 

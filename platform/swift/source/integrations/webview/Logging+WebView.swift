@@ -21,7 +21,10 @@ public extension Logging {
     /// - parameter webView: The web view to instrument.
     func instrument(webView: WKWebView) {
         WebViewInstrumenter
-            .make(loggingProvider: WebViewLoggingProvider(logger: self))
+            .make(
+                loggingProvider: WebViewLoggingProvider(logger: self),
+                instrumentationConfig: WebViewIntegration.shared.getScriptConfiguration()
+            )
             .captureInstrument(webView.configuration)
     }
 }

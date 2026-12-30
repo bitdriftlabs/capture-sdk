@@ -7,11 +7,11 @@
 
 **Added**
 
-- Nothing yet!
+- Web and WebView: Opt into capturing all query parameters or an allow-list of parameter names in automatic URL fields.
 
 **Changed**
 
-- Web and WebView: Remove query strings, fragments, and credentials from automatically collected URL fields.
+- Web and WebView: Omit query strings by default and always remove fragments and credentials from automatic URL fields.
 
 **Fixed**
 

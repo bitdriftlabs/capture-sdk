@@ -62,7 +62,13 @@ The build process:
 
 ## URL collection
 
-The shared collectors remove query strings, fragments, and credentials from structured URLs before sending events across the native bridge. This also applies to the initial bridge-ready URL. Page paths and request timing remain available.
+The shared collectors remove fragments and credentials and omit query parameters by default. The policy applies to automatic URL fields, including the initial bridge-ready URL. On either platform, the setting applies to automatic and manual WebView instrumentation.
+
+On Android, pass `Configuration(webViewQueryParameters = WebViewQueryParameters.All)` to `Capture.Logger.start()` to include all parameters. Use `WebViewQueryParameters.AllowList(listOf("page", "sort"))` to capture only those parameters and their values.
+
+On iOS, use `.webView(captureQueryParameters: .all)` in the SDK integrations to include all parameters. Use `.webView(captureQueryParameters: .allowList(["page", "sort"]))` to capture an allow-list. If you instrument manually, also pass `disableSwizzling: true` as usual.
+
+Allow-lists match case-sensitive, decoded parameter names.
 
 ## Integration
 

@@ -5,8 +5,8 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { INPMetric, MetricType } from 'web-vitals';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { INPMetric, MetricType, TTFBMetric } from 'web-vitals';
 import { createMessageCollector } from './mocks';
 
 vi.mock('web-vitals', () => ({
@@ -108,6 +108,44 @@ describe('web-vitals', () => {
         } as unknown as INPMetric);
 
         expect(collector.getMessagesByType('webVital')[0].parentSpanId).toBe(firstPageSpanId);
+    });
+
+    it('applies the query allow-list to Web Vitals page and entry URLs', async () => {
+        const { startInstrumentation } = await import('../../../es/packages/web-instrumentation/src/index.js');
+        const { onTTFB } = await import('web-vitals');
+        const oldUrl = window.location.href;
+        const query = '?page=1&token=private#fragment';
+        history.replaceState(null, '', `/page${query}`);
+        const name = `${window.location.origin}/page${query}`;
+        const url = `${window.location.origin}/resource${query}`;
+        const sink = vi.fn();
+        const collectors = startInstrumentation({ captureWebVitals: true }, sink, { captureQueryParameters: ['page'] });
+
+        try {
+            vi.mocked(onTTFB).mock.calls[0][0]({
+                name: 'TTFB',
+                id: 'ttfb-query',
+                entries: [{ name, entryType: 'navigation', toJSON: () => ({ name, url }) }],
+            } as unknown as TTFBMetric);
+
+            expect(sink).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    type: 'webVital',
+                    url: `${window.location.origin}/page?page=1`,
+                    metric: expect.objectContaining({
+                        entries: [
+                            {
+                                name: `${window.location.origin}/page?page=1`,
+                                url: `${window.location.origin}/resource?page=1`,
+                            },
+                        ],
+                    }),
+                }),
+            );
+        } finally {
+            collectors.stop();
+            history.replaceState(null, '', oldUrl);
+        }
     });
 
     describe('makeCloneableMetric', () => {

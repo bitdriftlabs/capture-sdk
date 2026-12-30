@@ -7,6 +7,7 @@
 
 package io.bitdrift.capture.webview
 
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal data class WebViewScriptConfiguration(
@@ -18,6 +19,7 @@ internal data class WebViewScriptConfiguration(
     val captureConsoleLogs: Boolean = true,
     val captureUserInteractions: Boolean = true,
     val captureErrors: Boolean = true,
+    val captureQueryParameters: WebViewQueryParameters = WebViewQueryParameters.None,
 )
 
 internal fun WebViewScriptConfiguration.toJson(): String =
@@ -31,4 +33,10 @@ internal fun WebViewScriptConfiguration.toJson(): String =
             put("captureWebVitals", captureWebVitals)
             put("captureLongTasks", captureLongTasks)
             put("captureUserInteractions", captureUserInteractions)
+            when (val queryParameters = captureQueryParameters) {
+                WebViewQueryParameters.None -> Unit
+                WebViewQueryParameters.All -> put("captureQueryParameters", true)
+                is WebViewQueryParameters.AllowList ->
+                    put("captureQueryParameters", JSONArray(queryParameters.names))
+            }
         }.toString()

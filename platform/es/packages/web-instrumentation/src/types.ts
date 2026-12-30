@@ -18,6 +18,9 @@ export interface InstrumentationConfig {
   captureUserInteractions?: boolean;
 }
 
+/** Capture all query parameters, only the listed names, or none. */
+export type QueryParameterCapture = boolean | readonly string[];
+
 type ResourceTiming = Omit<
   PerformanceResourceTiming,
   'toJSON' | 'serverTiming'

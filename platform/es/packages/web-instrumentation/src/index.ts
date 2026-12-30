@@ -35,6 +35,7 @@ export type {
   InstrumentationConfig,
   InstrumentationEvent,
   InstrumentationEventSanitizer,
+  QueryParameterCapture,
 } from './types.js';
 export { safeCall, truncate } from './safe-call.js';
 export { getCurrentPageSpanId } from './page-view.js';

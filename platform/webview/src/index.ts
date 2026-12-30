@@ -11,7 +11,7 @@ import {
     sanitizeInstrumentationUrl,
     startInstrumentation,
 } from '../../es/packages/web-instrumentation/src/index.js';
-import { initBridge, log, createMessage, isAnyBridgeMessage, pristine, registerPageViewSpanIdProvider } from './bridge';
+import { createMessage, initBridge, isAnyBridgeMessage, log, pristine, registerPageViewSpanIdProvider } from './bridge';
 
 /**
  * Main entry point for the Bitdrift WebView SDK.
@@ -25,6 +25,7 @@ const init = (config?: Exclude<(typeof window)['bitdrift'], undefined>['config']
 
         window.bitdrift = window.bitdrift || {};
         window.bitdrift.config = config;
+        const { captureQueryParameters, ...collectors } = config ?? {};
 
         // Initialize the bridge first
         if (!initBridge()) {
@@ -36,13 +37,14 @@ const init = (config?: Exclude<(typeof window)['bitdrift'], undefined>['config']
         log(
             createMessage({
                 type: 'bridgeReady',
-                url: sanitizeInstrumentationUrl(window.location.href),
+                url: sanitizeInstrumentationUrl(window.location.href, captureQueryParameters),
                 instrumentationConfig: window.bitdrift.config,
             }),
         );
 
         registerPageViewSpanIdProvider(getCurrentPageSpanId);
-        startInstrumentation(config ?? {}, (event) => log({ tag: 'bitdrift-webview-sdk', v: 1, ...event }), {
+        startInstrumentation(collectors, (event) => log({ tag: 'bitdrift-webview-sdk', v: 1, ...event }), {
+            captureQueryParameters,
             originalConsole: pristine.console,
             ignoreConsole: isAnyBridgeMessage,
             onInstall: (event) => log(createMessage({ type: 'internalAutoInstrumentation', event })),

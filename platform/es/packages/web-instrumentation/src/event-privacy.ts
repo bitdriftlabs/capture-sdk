@@ -5,21 +5,47 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-import type { InstrumentationEvent } from './types.js';
+import type { InstrumentationEvent, QueryParameterCapture } from './types.js';
 
-/** Keep relative paths and event names while removing URL details. */
-export function sanitizeInstrumentationUrl(value: string): string {
-  const [path] = value?.split(/[?#]/, 1) ?? [];
-  if (!path) return '';
+/** Keep relative paths while removing credentials, fragments, and excluded parameters. */
+export function sanitizeInstrumentationUrl(
+  value: string,
+  captureQueryParameters?: QueryParameterCapture,
+): string {
+  const withoutFragment = value?.split('#', 1)[0];
+  if (!withoutFragment) return '';
+  const queryStart = withoutFragment.indexOf('?');
+  let path =
+    queryStart === -1 ? withoutFragment : withoutFragment.slice(0, queryStart);
   try {
-    const url = new URL(path, document.baseURI);
+    const url = new URL(path || withoutFragment, document.baseURI);
     if (['data:', 'blob:', 'javascript:'].includes(url.protocol)) return '';
     if (url.username || url.password) {
       url.username = '';
       url.password = '';
-      return url.href;
+      url.search = '';
+      path = url.href;
     }
-    return path;
+
+    if (queryStart === -1) return path;
+    const query = withoutFragment.slice(queryStart + 1);
+    if (!query) return path;
+    if (captureQueryParameters === true) return `${path}?${query}`;
+    if (
+      !Array.isArray(captureQueryParameters) ||
+      !captureQueryParameters.length
+    )
+      return path;
+
+    const allowedQuery = query
+      .split('&')
+      .filter((parameter) => {
+        // Add the leading '?' so a '?' in the parameter name is decoded as part of the name.
+        const [name] = new URLSearchParams(`?${parameter}`).keys();
+        return name !== undefined && captureQueryParameters.includes(name);
+      })
+      .join('&');
+    return allowedQuery ? `${path}?${allowedQuery}` : path;
   } catch {
     return '';
   }
@@ -27,23 +53,26 @@ export function sanitizeInstrumentationUrl(value: string): string {
 
 export function sanitizeEventUrls(
   event: InstrumentationEvent,
+  captureQueryParameters?: QueryParameterCapture,
 ): InstrumentationEvent {
+  const sanitizeUrl = (url: string) =>
+    sanitizeInstrumentationUrl(url, captureQueryParameters);
   switch (event.type) {
     case 'navigation':
       return {
         ...event,
-        fromUrl: sanitizeInstrumentationUrl(event.fromUrl),
-        toUrl: sanitizeInstrumentationUrl(event.toUrl),
+        fromUrl: sanitizeUrl(event.fromUrl),
+        toUrl: sanitizeUrl(event.toUrl),
       };
     case 'networkRequest':
       return {
         ...event,
-        url: sanitizeInstrumentationUrl(event.url),
+        url: sanitizeUrl(event.url),
         timing:
           typeof event.timing?.name === 'string'
             ? {
                 ...event.timing,
-                name: sanitizeInstrumentationUrl(event.timing.name),
+                name: sanitizeUrl(event.timing.name),
               }
             : event.timing,
       };
@@ -52,7 +81,7 @@ export function sanitizeEventUrls(
     case 'webVital':
       return event.url === undefined
         ? event
-        : { ...event, url: sanitizeInstrumentationUrl(event.url) };
+        : { ...event, url: sanitizeUrl(event.url) };
     case 'longTask': {
       const { attribution } = event;
       return attribution?.containerSrc === undefined
@@ -61,9 +90,7 @@ export function sanitizeEventUrls(
             ...event,
             attribution: {
               ...attribution,
-              containerSrc: sanitizeInstrumentationUrl(
-                attribution.containerSrc,
-              ),
+              containerSrc: sanitizeUrl(attribution.containerSrc),
             },
           };
     }

@@ -12,12 +12,14 @@ import {
   type InstrumentationConfig,
   type InstrumentationEvent,
   type InstrumentationEventSanitizer,
+  type QueryParameterCapture,
 } from './index.js';
 
 export type {
   InstrumentationConfig,
   InstrumentationEvent,
   InstrumentationEventSanitizer,
+  QueryParameterCapture,
 } from './index.js';
 
 type Level = 'trace' | 'debug' | 'info' | 'warning' | 'error';
@@ -62,6 +64,8 @@ export interface BrowserInstrumentationOptions {
   collectors?: InstrumentationConfig;
   /** Return true to exclude an app's own telemetry endpoints from network capture. */
   ignoreRequest?: (url: string) => boolean;
+  /** Capture all query parameters with true, or only the listed names. Defaults to false. */
+  captureQueryParameters?: QueryParameterCapture;
   /** Further sanitize an event before it is queued. Return undefined to drop it. */
   sanitizeEvent?: InstrumentationEventSanitizer;
 }
@@ -244,6 +248,7 @@ export function startBrowserInstrumentation(
     },
     {
       ignoreRequest: options.ignoreRequest,
+      captureQueryParameters: options.captureQueryParameters,
       sanitizeEvent: options.sanitizeEvent,
     },
   );

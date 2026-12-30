@@ -134,6 +134,7 @@ internal object WebViewCaptureInternals {
                 captureConsoleLogs = runtimeProvider.isRuntimeFeatureEnabled(RuntimeFeature.WEBVIEW_CONSOLE_LOGS),
                 captureUserInteractions = runtimeProvider.isRuntimeFeatureEnabled(RuntimeFeature.WEBVIEW_USER_INTERACTIONS),
                 captureErrors = runtimeProvider.isRuntimeFeatureEnabled(RuntimeFeature.WEBVIEW_ERRORS),
+                captureQueryParameters = loggerImpl.webViewQueryParameters,
             )
 
         injectScript(webview, effectiveLogger, scriptConfiguration)

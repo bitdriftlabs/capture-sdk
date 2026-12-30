@@ -37,10 +37,24 @@ extension Integration {
     ///
     /// - returns: The webview integration.
     public static func webView(disableSwizzling: Bool? = nil) -> Integration {
+        webView(disableSwizzling: disableSwizzling, captureQueryParameters: .none)
+    }
+
+    /// Configures automatic URL collection for WebViews instrumented by Capture.
+    ///
+    /// - parameter disableSwizzling:       Overrides the global swizzling setting for this integration.
+    /// - parameter captureQueryParameters: The query parameters to include in captured URLs.
+    ///
+    /// - returns: The WebView integration.
+    public static func webView(
+        disableSwizzling: Bool? = nil,
+        captureQueryParameters: WebViewQueryParameters
+    ) -> Integration {
         .init { logger, globalDisableSwizzling, _ in
             WebViewIntegration.shared.start(
                 logger: logger,
-                disableSwizzling: disableSwizzling ?? globalDisableSwizzling
+                disableSwizzling: disableSwizzling ?? globalDisableSwizzling,
+                captureQueryParameters: captureQueryParameters
             )
         }
     }
@@ -48,16 +62,20 @@ extension Integration {
 
 final class WebViewIntegration {
     private var hasBeenConfigured = Atomic(false)
-    private let underlyingLogger = Atomic<Logging?>(nil)
+    private let configuration = Atomic<(logger: Logging, script: WebViewScriptConfiguration)?>(nil)
 
     static let shared: WebViewIntegration = .init()
 
     func start(
         logger: Logging,
-        disableSwizzling: Bool
+        disableSwizzling: Bool,
+        captureQueryParameters: WebViewQueryParameters = .none
     ) {
-        underlyingLogger.update { storedLogger in
-            storedLogger = logger
+        configuration.update { storedConfiguration in
+            storedConfiguration = (
+                logger,
+                .init(captureQueryParameters: captureQueryParameters == .none ? nil : captureQueryParameters)
+            )
         }
 
         hasBeenConfigured.update { hasSwizzled in
@@ -75,7 +93,11 @@ final class WebViewIntegration {
     }
 
     func getLogger() -> Logging? {
-        underlyingLogger.load()
+        configuration.load()?.logger
+    }
+
+    func getScriptConfiguration() -> WebViewScriptConfiguration {
+        configuration.load()?.script ?? .init()
     }
 }
 
@@ -102,7 +124,10 @@ extension WKWebView {
     @objc
     func cap_init(frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
         WebViewInstrumenter
-            .make(loggingProvider: WebViewLoggingProvider())
+            .make(
+                loggingProvider: WebViewLoggingProvider(),
+                instrumentationConfig: WebViewIntegration.shared.getScriptConfiguration()
+            )
             .captureInstrument(configuration)
 
         let webView = cap_init(frame: frame, configuration: configuration)
