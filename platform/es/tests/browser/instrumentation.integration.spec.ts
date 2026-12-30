@@ -162,9 +162,10 @@ for (const install of ['script tags', 'npm imports']) {
     const requests = uploaded.filter(
       ({ message, stringFields }) =>
         message === 'web_networkRequest' &&
-        stringFields.url?.endsWith('/startup-request?feature=example'),
+        /\/startup-request(?:[?#]|$)/.test(stringFields.url ?? ''),
     );
     expect(requests).toHaveLength(1);
+    expect(requests[0].stringFields.url).toMatch(/\/startup-request$/);
     const parent = requests[0].stringFields._span_parent_id;
     expect(parent).toBeTruthy();
     const errors = uploaded.filter(
