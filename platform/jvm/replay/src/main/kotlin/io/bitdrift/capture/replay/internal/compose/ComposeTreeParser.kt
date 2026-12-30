@@ -156,7 +156,7 @@ internal object ComposeTreeParser {
         this.children.fastForEach { it.visit(window) }
     }
 
-    private fun SemanticsConfiguration.toReplayType(): ReplayType {
+    internal fun SemanticsConfiguration.toReplayType(): ReplayType {
         val role = this.getOrNull(SemanticsProperties.Role)
         return if (this.contains(SemanticsProperties.Text)) {
             ReplayType.Label
@@ -166,7 +166,7 @@ internal object ComposeTreeParser {
             ReplayType.Button
         } else if (role == Role.Image) {
             ReplayType.Image
-        } else if (role == Role.Checkbox) {
+        } else if (role == Role.Checkbox || role == Role.Switch) {
             if (this.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.On) {
                 ReplayType.SwitchOn
             } else {

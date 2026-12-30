@@ -30,6 +30,7 @@
 
 **Fixed**
 
+- Session Replay: Map Jetpack Compose `Role.Switch` semantics nodes to `SwitchOn`/`SwitchOff` instead of `View`.
 - OkHttp requests canceled with `Call.cancel()`, including the ones canceled by a coroutine, are now
   reported with a `canceled` result instead of `failure`.
 
