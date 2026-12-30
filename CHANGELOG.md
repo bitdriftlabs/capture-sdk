@@ -32,6 +32,8 @@
 
 - OkHttp requests canceled with `Call.cancel()`, including the ones canceled by a coroutine, are now
   reported with a `canceled` result instead of `failure`.
+- OkHttp responses served from cache (`cacheHit`) or failing cache-only satisfaction (`satisfactionFailure`)
+  are now recorded in `CaptureOkHttpEventListener`.
 
 ### iOS
 
