@@ -6,9 +6,9 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import {
+    filterUrlQuery,
     getCurrentPageSpanId,
     safeCall,
-    sanitizeInstrumentationUrl,
     startInstrumentation,
 } from '../../es/packages/web-instrumentation/src/index.js';
 import { createMessage, initBridge, isAnyBridgeMessage, log, pristine, registerPageViewSpanIdProvider } from './bridge';
@@ -37,7 +37,7 @@ const init = (config?: Exclude<(typeof window)['bitdrift'], undefined>['config']
         log(
             createMessage({
                 type: 'bridgeReady',
-                url: sanitizeInstrumentationUrl(window.location.href, captureQueryParameters),
+                url: filterUrlQuery(window.location.href, captureQueryParameters),
                 instrumentationConfig: window.bitdrift.config,
             }),
         );

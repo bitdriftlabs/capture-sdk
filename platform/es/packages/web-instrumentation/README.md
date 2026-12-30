@@ -75,7 +75,7 @@ On teardown, await `instrumentation.stop()` before calling `sdk.shutdown()`, jus
 
 Auto-instrumentation records page spans and lifecycle events, History API navigation, fetch and XHR, resource timing, Web Vitals, long tasks, console calls, clicks and rage clicks, and script, promise, and resource failures. Payloads include the details captured by WebView, such as URLs, console arguments, and click labels. Set individual flags under `collectors` to `false` to disable them. Use `ignoreRequest` to exclude network URLs that belong to your application's telemetry.
 
-Automatic instrumentation removes credentials and fragments from URL fields. Query parameters are omitted by default. Pass `captureQueryParameters: true` to include all parameters, or pass an array of case-sensitive, decoded names to include only those parameters and their values.
+Automatic instrumentation omits query parameters from URL fields by default. Pass `captureQueryParameters: true` to include all parameters, or pass an array of case-sensitive, decoded names to include only those parameters and their values.
 
 ```ts
 const instrumentation = startBrowserInstrumentation({
@@ -83,7 +83,7 @@ const instrumentation = startBrowserInstrumentation({
 });
 ```
 
-`ignoreRequest` receives the original request URL. The optional `sanitizeEvent` hook receives the event after the URL policy has been applied and before the event is queued. Return the event with fields removed or return `undefined` to drop it.
+`ignoreRequest` receives the original request URL.
 
 Replay records DOM snapshots and changes with rrweb. It masks text and inputs, strips URLs and resource references, and omits image, font, canvas, and iframe content. Mark private subtrees with `data-bitdrift-replay-block`, `data-redacted`, or `.rr-block`. Sanitized CSS is captured by default. It can include classes, IDs, and CSS values. Set `captureStyles: false` in `registerReplay()` to omit page styles, classes, and IDs. Replay still records media dimensions and generates sizing and display rules for canvas placeholders.
 

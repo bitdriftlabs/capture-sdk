@@ -135,8 +135,8 @@ describe('web-vitals', () => {
                     metric: expect.objectContaining({
                         entries: [
                             {
-                                name: `${window.location.origin}/page?page=1`,
-                                url: `${window.location.origin}/resource?page=1`,
+                                name: `${window.location.origin}/page?page=1#fragment`,
+                                url: `${window.location.origin}/resource?page=1#fragment`,
                             },
                         ],
                     }),

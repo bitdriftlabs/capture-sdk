@@ -312,7 +312,7 @@ describe('error monitoring', () => {
 
             const messages = collector.getMessagesByType('error');
             expect(messages.length).toBe(1);
-            expect(messages[0].message?.length).toBeLessThan(100_000);
+            expect(messages[0].message.length).toBeLessThan(100_000);
             expect(messages[0].message).toContain('...<truncated>');
 
             window.addEventListener = originalAddEventListener;

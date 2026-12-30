@@ -7,6 +7,7 @@
 
 import { emit, createEvent, onStop, isAttachmentActive } from './collectors.js';
 import { makeSafe, safeCall } from './safe-call.js';
+import type { LongTaskMessage } from './types.js';
 
 let hasObservedLongTasks = false;
 
@@ -32,13 +33,7 @@ export const initLongTaskMonitoring = (): void => {
           if (entry.startTime < minimumStartTime) continue;
           safeCall(() => {
             const taskEntry = entry as PerformanceEntry & {
-              attribution?: {
-                name?: string;
-                containerType?: string;
-                containerSrc?: string;
-                containerId?: string;
-                containerName?: string;
-              }[];
+              attribution?: NonNullable<LongTaskMessage['attribution']>[];
             };
 
             const attribution = taskEntry.attribution?.[0];

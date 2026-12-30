@@ -5,13 +5,9 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-import { sanitizeEventUrls } from './event-privacy.js';
+import { filterEventQueryParameters } from './query-parameters.js';
 import { safeCall } from './safe-call.js';
-import type {
-  InstrumentationEvent,
-  InstrumentationEventSanitizer,
-  QueryParameterCapture,
-} from './types.js';
+import type { InstrumentationEvent, QueryParameterCapture } from './types.js';
 
 export type EventSink = (event: InstrumentationEvent) => void;
 
@@ -20,7 +16,6 @@ export type CollectorOptions = {
   ignoreConsole?: (value: unknown) => boolean;
   ignoreRequest?: (url: string) => boolean;
   captureQueryParameters?: QueryParameterCapture;
-  sanitizeEvent?: InstrumentationEventSanitizer;
   originalConsole?: Pick<
     Console,
     'log' | 'warn' | 'error' | 'info' | 'debug' | 'trace'
@@ -131,14 +126,7 @@ export function emit(event: InstrumentationEvent): void {
       )
         return;
 
-      const safeEvent = sanitizeEventUrls(
-        event,
-        options.captureQueryParameters,
-      );
-      const sanitized = options.sanitizeEvent
-        ? options.sanitizeEvent(safeEvent)
-        : safeEvent;
-      if (sanitized) sink(sanitized);
+      sink(filterEventQueryParameters(event, options.captureQueryParameters));
     }),
   );
 }

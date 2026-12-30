@@ -34,12 +34,11 @@ export type { EventSink } from './collectors.js';
 export type {
   InstrumentationConfig,
   InstrumentationEvent,
-  InstrumentationEventSanitizer,
   QueryParameterCapture,
 } from './types.js';
 export { safeCall, truncate } from './safe-call.js';
 export { getCurrentPageSpanId } from './page-view.js';
-export { sanitizeInstrumentationUrl } from './event-privacy.js';
+export { filterUrlQuery } from './query-parameters.js';
 
 const installers = {
   capturePageViews: initPageViewTracking,
@@ -73,9 +72,8 @@ export function startInstrumentation(
 ): { stop: () => void; getPageSpanId: () => string | null } {
   if (typeof window === 'undefined')
     throw new Error('bitdrift instrumentation requires a browser window');
-  const { onInstall, ...collectorOptions } = options;
   const dispose = bindCollectors(sink, {
-    ...collectorOptions,
+    ...options,
     getPageSpanId: getCurrentPageSpanId,
   });
   for (const name of Object.keys(
@@ -83,7 +81,7 @@ export function startInstrumentation(
   ) as (keyof InstrumentationConfig)[]) {
     if (!config[name]) continue;
     safeCall(() => installers[name](config));
-    safeCall(() => onInstall?.(name));
+    safeCall(() => options.onInstall?.(name));
   }
 
   let stopped = false;

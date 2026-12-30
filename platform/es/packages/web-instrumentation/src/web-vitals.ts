@@ -14,7 +14,7 @@ import {
   type MetricType,
 } from 'web-vitals';
 import { emit, createEvent, collectorOptions, onStop } from './collectors.js';
-import { sanitizeInstrumentationUrl } from './event-privacy.js';
+import { filterUrlQuery } from './query-parameters.js';
 import { safeCall, makeSafe } from './safe-call.js';
 import type { QueryParameterCapture } from './types.js';
 import {
@@ -37,17 +37,14 @@ export const makeCloneableMetric = (
     ...rest,
     entries: metric.entries.map((entry) => {
       const snapshot = entry.toJSON();
-      if (entry.entryType === 'resource' || entry.entryType === 'navigation') {
-        snapshot.name = sanitizeInstrumentationUrl(
-          entry.name,
-          captureQueryParameters,
-        );
+      if (
+        (entry.entryType === 'resource' || entry.entryType === 'navigation') &&
+        typeof snapshot.name === 'string'
+      ) {
+        snapshot.name = filterUrlQuery(snapshot.name, captureQueryParameters);
       }
       if (typeof snapshot.url === 'string') {
-        snapshot.url = sanitizeInstrumentationUrl(
-          snapshot.url,
-          captureQueryParameters,
-        );
+        snapshot.url = filterUrlQuery(snapshot.url, captureQueryParameters);
       }
       return snapshot;
     }),
@@ -101,7 +98,7 @@ export const initWebVitals = (): void => {
           collectorOptions()?.captureQueryParameters,
         ),
         ...(parentSpanId && { parentSpanId }),
-        url: window.location.href,
+        url: `${window.location.origin}${window.location.pathname}${window.location.search}`,
       });
       emit(message);
     });

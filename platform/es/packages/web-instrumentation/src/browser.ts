@@ -11,16 +11,10 @@ import {
   startInstrumentation,
   type InstrumentationConfig,
   type InstrumentationEvent,
-  type InstrumentationEventSanitizer,
   type QueryParameterCapture,
 } from './index.js';
 
-export type {
-  InstrumentationConfig,
-  InstrumentationEvent,
-  InstrumentationEventSanitizer,
-  QueryParameterCapture,
-} from './index.js';
+export type { InstrumentationConfig, QueryParameterCapture } from './index.js';
 
 type Level = 'trace' | 'debug' | 'info' | 'warning' | 'error';
 type Field =
@@ -66,8 +60,6 @@ export interface BrowserInstrumentationOptions {
   ignoreRequest?: (url: string) => boolean;
   /** Capture all query parameters with true, or only the listed names. Defaults to false. */
   captureQueryParameters?: QueryParameterCapture;
-  /** Further sanitize an event before it is queued. Return undefined to drop it. */
-  sanitizeEvent?: InstrumentationEventSanitizer;
 }
 
 const MAX_STAGED_EVENTS = 256;
@@ -226,7 +218,6 @@ export function startBrowserInstrumentation(
     {
       ignoreRequest: options.ignoreRequest,
       captureQueryParameters: options.captureQueryParameters,
-      sanitizeEvent: options.sanitizeEvent,
     },
   );
 

@@ -90,6 +90,38 @@ describe('long task monitoring', () => {
             expect(messages[0].attribution).toBeUndefined();
         });
 
+        it('preserves native attribution fields when filtering the container URL', async () => {
+            const collector = createMessageCollector();
+            const { initLongTaskMonitoring } = await import('./collectors');
+            const fields = {
+                name: 'unknown',
+                entryType: 'taskattribution',
+                startTime: 0,
+                duration: 0,
+                containerType: 'iframe',
+                containerSrc: 'https://example.com/frame?token=private#section',
+                containerId: 'frame-id',
+                containerName: 'frame-name',
+            };
+            const attribution = Object.create({
+                get containerSrc() {
+                    return fields.containerSrc;
+                },
+                toJSON() {
+                    return fields;
+                },
+            });
+
+            initLongTaskMonitoring();
+            perfObserverMock.triggerEntries(
+                [{ entryType: 'longtask', duration: 120, startTime: 1000, name: 'self', attribution: [attribution] }],
+                'longtask',
+            );
+
+            const [message] = collector.getMessagesByType('longTask');
+            expect(message.attribution).toEqual({ ...fields, containerSrc: 'https://example.com/frame#section' });
+        });
+
         it('should not crash when PerformanceObserver is unavailable', async () => {
             vi.stubGlobal('PerformanceObserver', undefined);
             createMessageCollector();

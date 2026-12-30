@@ -66,7 +66,7 @@ describe('integration: message structure validation', () => {
     });
 
     describe('bridgeReady message', () => {
-        it('sends a sanitized bridgeReady URL to the native bridge', async () => {
+        it('omits query parameters from the bridgeReady URL', async () => {
             const collector = createMessageCollector();
             window.location.href = 'https://user:secret@example.com/callback?code=private#fragment';
 
@@ -81,7 +81,7 @@ describe('integration: message structure validation', () => {
             expect(typeof message.timestamp).toBe('number');
 
             // bridgeReady specific fields
-            expect(message.url).toBe('https://example.com/callback');
+            expect(message.url).toBe('https://user:secret@example.com/callback#fragment');
         });
     });
 
@@ -100,7 +100,7 @@ describe('integration: message structure validation', () => {
             expect(message.action).toBe('start');
             expect(message.spanId).toBeDefined();
             expect(typeof message.spanId).toBe('string');
-            expect(message.url).toBe('https://example.com/page');
+            expect(message.url).toBe('https://example.com/page#fragment');
             expect(message.reason).toBe('initial');
         });
 
@@ -347,7 +347,7 @@ describe('integration: network interception', () => {
             const message = messages[0];
             expect(message.type).toBe('networkRequest');
             expect(message.method).toBe('GET');
-            expect(message.url).toBe('https://api.example.com/data');
+            expect(message.url).toBe('https://api.example.com/data#fragment');
             expect(message.statusCode).toBe(200);
             expect(message.success).toBe(true);
             expect(message.requestType).toBe('fetch');
@@ -457,8 +457,8 @@ describe('integration: network interception', () => {
             const messages = collector.getMessagesByType('networkRequest') as NetworkRequestMessage[];
             expect(messages).toHaveLength(1);
             expect(messages[0].parentSpanId).toBe(initiatingPageSpanId);
-            expect(messages[0].url).toBe('https://example.com/image.png');
-            expect(messages[0].timing?.name).toBe('https://example.com/image.png');
+            expect(messages[0].url).toBe('https://example.com/image.png#fragment');
+            expect(messages[0].timing?.name).toBe('https://example.com/image.png#fragment');
             now.mockRestore();
         });
 

@@ -62,7 +62,7 @@ The build process:
 
 ## URL collection
 
-The shared collectors remove fragments and credentials and omit query parameters by default. The policy applies to automatic URL fields, including the initial bridge-ready URL. On either platform, the setting applies to automatic and manual WebView instrumentation.
+The shared collectors omit query parameters from automatic URL fields by default, including the initial bridge-ready URL. On either platform, the setting applies to automatic and manual WebView instrumentation.
 
 On Android, pass `Configuration(webViewQueryParameters = WebViewQueryParameters.All)` to `Capture.Logger.start()` to include all parameters. Use `WebViewQueryParameters.AllowList(listOf("page", "sort"))` to capture only those parameters and their values.
 

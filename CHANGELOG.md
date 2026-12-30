@@ -11,7 +11,7 @@
 
 **Changed**
 
-- WebView: Omit query strings by default and always remove fragments and credentials from automatic URL fields.
+- WebView: Omit query strings from automatically collected URLs by default.
 
 **Fixed**
 
@@ -51,7 +51,6 @@
 
 **Added**
 
-- Optionally sanitize automatic instrumentation events before queuing them.
 - Opt in to WebView-equivalent browser auto-instrumentation and a separate rrweb replay add-on.
 - Warn about WebSocket connection failures and report server-side log drops through diagnostics.
 - Stream matching browser logs to `bd tail` using the installation ID.
@@ -65,7 +64,7 @@
 
 **Changed**
 
-- Automatic instrumentation strips credentials and fragments from URL fields and omits query strings by default.
+- Automatic instrumentation omits query strings from URL fields by default.
   Opt in to capture all query parameters or only those on an allow-list.
 - Remove `setApplicationState` and `clearApplicationState` to align with the shared API.
   Feature flag exposures and persistent log fields remain supported.

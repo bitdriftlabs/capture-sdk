@@ -21,12 +21,7 @@ export interface InstrumentationConfig {
 /** Capture all query parameters, only the listed names, or none. */
 export type QueryParameterCapture = boolean | readonly string[];
 
-type ResourceTiming = Omit<
-  PerformanceResourceTiming,
-  'toJSON' | 'serverTiming'
-> & {
-  serverTiming?: PerformanceResourceTiming['serverTiming'];
-};
+type ResourceTiming = Omit<PerformanceResourceTiming, 'toJSON'>;
 
 interface InstrumentationEventBase {
   timestamp: number;
@@ -106,7 +101,7 @@ export interface ErrorMessage extends InstrumentationEventBase {
   /** Error name (e.g., "TypeError", "ReferenceError") */
   name: string;
   /** Error message */
-  message?: string;
+  message: string;
 }
 
 /**
@@ -155,6 +150,7 @@ export interface LongTaskMessage extends InstrumentationEventBase {
     containerSrc?: string;
     containerId?: string;
     containerName?: string;
+    toJSON?: () => Record<string, unknown>;
   };
 }
 
@@ -190,7 +186,7 @@ export interface ConsoleMessage extends InstrumentationEventBase {
 export interface PromiseRejectionMessage extends InstrumentationEventBase {
   type: 'promiseRejection';
   /** Rejection reason/message */
-  reason?: string;
+  reason: string;
 }
 
 /**
@@ -217,10 +213,6 @@ export interface UserInteractionMessage extends InstrumentationEventBase {
   /** Actual duration of the rage click time window in ms */
   duration?: number;
 }
-
-export type InstrumentationEventSanitizer = (
-  event: InstrumentationEvent,
-) => InstrumentationEvent | undefined;
 
 export type InstrumentationEvent =
   | WebVitalMessage
