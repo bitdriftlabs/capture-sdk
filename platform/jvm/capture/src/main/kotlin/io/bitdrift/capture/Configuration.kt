@@ -12,6 +12,7 @@ import io.bitdrift.capture.experimental.ExperimentalBitdriftApi
 import io.bitdrift.capture.replay.SessionReplayConfiguration
 import io.bitdrift.capture.reports.IssueCallbackConfiguration
 import io.bitdrift.capture.reports.profiling.CrashProfilingMode
+import io.bitdrift.capture.webview.WebViewQueryParameters
 
 /**
  * A configuration object representing the feature set enabled for Capture.
@@ -34,6 +35,7 @@ import io.bitdrift.capture.reports.profiling.CrashProfilingMode
  *                                including [BuiltinCommandType.DUMP_DEVICE_BUFFER], have no effect. An empty set
  *                                preserves default registration. Custom commands still run, but cannot use omitted
  *                                built-ins as attachments. Session replay is unaffected.
+ * @param webViewQueryParameters Controls query parameter capture in automatically collected WebView URLs.
  */
 data class Configuration
     @JvmOverloads
@@ -45,4 +47,5 @@ data class Configuration
         val issueCallbackConfiguration: IssueCallbackConfiguration? = null,
         val crashProfilingMode: CrashProfilingMode? = null,
         val disabledBuiltinCommands: Set<BuiltinCommandType> = emptySet(),
+        val webViewQueryParameters: WebViewQueryParameters = WebViewQueryParameters.None,
     )

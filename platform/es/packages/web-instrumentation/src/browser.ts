@@ -11,9 +11,10 @@ import {
   startInstrumentation,
   type InstrumentationConfig,
   type InstrumentationEvent,
+  type QueryParameterCapture,
 } from './index.js';
 
-export type { InstrumentationConfig } from './index.js';
+export type { InstrumentationConfig, QueryParameterCapture } from './index.js';
 
 type Level = 'trace' | 'debug' | 'info' | 'warning' | 'error';
 type Field =
@@ -57,6 +58,8 @@ export interface BrowserInstrumentationOptions {
   collectors?: InstrumentationConfig;
   /** Return true to exclude an app's own telemetry endpoints from network capture. */
   ignoreRequest?: (url: string) => boolean;
+  /** Capture all query parameters with true, or only the listed names. Defaults to false. */
+  captureQueryParameters?: QueryParameterCapture;
 }
 
 const MAX_STAGED_EVENTS = 256;
@@ -188,11 +191,6 @@ export function startBrowserInstrumentation(
   const collectors = startInstrumentation(
     { ...allCollectors, ...options.collectors },
     (event) => {
-      if (
-        (event.type === 'networkRequest' || event.type === 'resourceError') &&
-        options.ignoreRequest?.(event.url)
-      )
-        return;
       const json = JSON.stringify(event);
       const bytes = encoder.encode(json).byteLength;
       if (bytes > MAX_STAGED_BYTES) return;
@@ -216,6 +214,10 @@ export function startBrowserInstrumentation(
         stagedBytes -= staging.shift()!.bytes;
       }
       if (target && !draining) void drain(target).catch(stop);
+    },
+    {
+      ignoreRequest: options.ignoreRequest,
+      captureQueryParameters: options.captureQueryParameters,
     },
   );
 

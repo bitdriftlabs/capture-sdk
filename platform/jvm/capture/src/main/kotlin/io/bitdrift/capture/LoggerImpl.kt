@@ -103,6 +103,7 @@ import io.bitdrift.capture.reports.profiling.SystemTriggerProfiler
 import io.bitdrift.capture.threading.CaptureDispatchers
 import io.bitdrift.capture.utils.BuildTypeChecker
 import io.bitdrift.capture.utils.SdkDirectory
+import io.bitdrift.capture.webview.WebViewQueryParameters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asExecutor
 import okhttp3.HttpUrl
@@ -169,6 +170,12 @@ internal class LoggerImpl(
 ) : IInternalLogger,
     ICompletedReportsProcessor,
     IRuntimeProvider {
+    val webViewQueryParameters: WebViewQueryParameters =
+        when (val queryParameters = configuration.webViewQueryParameters) {
+            is WebViewQueryParameters.AllowList -> WebViewQueryParameters.AllowList(queryParameters.names.toList())
+            else -> queryParameters
+        }
+
     private val timestampProvider = dateProvider?.let(::TimestampProvider)
     private val customFieldsProvider =
         customFieldGetters.takeIf { it.isNotEmpty() }?.let {

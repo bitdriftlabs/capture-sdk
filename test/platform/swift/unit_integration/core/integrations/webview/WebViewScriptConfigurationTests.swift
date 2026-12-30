@@ -61,6 +61,16 @@ final class WebViewScriptConfigurationTests: XCTestCase {
 
         XCTAssertEqual(sut, decoded)
     }
+
+    func testQueryParameterPolicyUsesTheBridgeBooleanOrArray() throws {
+        let all = WebViewScriptConfiguration(captureQueryParameters: .all)
+        let allowed = WebViewScriptConfiguration(captureQueryParameters: .allowList(["page", "sort"]))
+
+        XCTAssertTrue(all.toJSONString().contains(#""captureQueryParameters":true"#))
+        XCTAssertTrue(allowed.toJSONString().contains(#""captureQueryParameters":["page","sort"]"#))
+        XCTAssertEqual(try decodeConfiguration(from: all.toJSONString()), all)
+        XCTAssertEqual(try decodeConfiguration(from: allowed.toJSONString()), allowed)
+    }
 }
 
 private extension WebViewScriptConfigurationTests {

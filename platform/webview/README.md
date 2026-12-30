@@ -60,6 +60,16 @@ The build process:
 2. Embeds the bundle as a string constant in the Android SDK source file:
    - `platform/jvm/capture/src/main/kotlin/io/bitdrift/capture/webview/WebViewBridgeScript.kt`
 
+## URL collection
+
+The shared collectors omit query parameters from automatic URL fields by default, including the initial bridge-ready URL. On either platform, the setting applies to automatic and manual WebView instrumentation.
+
+On Android, pass `Configuration(webViewQueryParameters = WebViewQueryParameters.All)` to `Capture.Logger.start()` to include all parameters. Use `WebViewQueryParameters.AllowList(listOf("page", "sort"))` to capture only those parameters and their values.
+
+On iOS, use `.webView(captureQueryParameters: .all)` in the SDK integrations to include all parameters. Use `.webView(captureQueryParameters: .allowList(["page", "sort"]))` to capture an allow-list. If you instrument manually, also pass `disableSwizzling: true` as usual.
+
+Allow-lists match case-sensitive, decoded parameter names.
+
 ## Integration
 
 The generated native files are automatically included in the SDK build. The JavaScript is injected into WebViews at runtime by the native SDK when WebView capture is enabled.

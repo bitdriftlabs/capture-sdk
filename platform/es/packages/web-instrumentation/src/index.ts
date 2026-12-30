@@ -31,9 +31,14 @@ import { initWebVitals } from './web-vitals.js';
 import type { InstrumentationConfig } from './types.js';
 
 export type { EventSink } from './collectors.js';
-export type { InstrumentationConfig, InstrumentationEvent } from './types.js';
+export type {
+  InstrumentationConfig,
+  InstrumentationEvent,
+  QueryParameterCapture,
+} from './types.js';
 export { safeCall, truncate } from './safe-call.js';
 export { getCurrentPageSpanId } from './page-view.js';
+export { filterUrlQuery } from './query-parameters.js';
 
 const installers = {
   capturePageViews: initPageViewTracking,

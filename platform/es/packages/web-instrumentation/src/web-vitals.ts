@@ -13,8 +13,10 @@ import {
   onTTFB,
   type MetricType,
 } from 'web-vitals';
-import { emit, createEvent, onStop } from './collectors.js';
+import { emit, createEvent, collectorOptions, onStop } from './collectors.js';
+import { filterUrlQuery } from './query-parameters.js';
 import { safeCall, makeSafe } from './safe-call.js';
+import type { QueryParameterCapture } from './types.js';
 import {
   getCurrentPageSpanId,
   getLatestPageSpanId,
@@ -25,12 +27,62 @@ const MAX_RETAINED_METRIC_PARENTS = 512;
 let report: ((metric: MetricType) => void) | undefined;
 let installed = false;
 
-export const makeCloneableMetric = (metric: MetricType): MetricType => {
+type NotRestoredReasons = {
+  url?: string | null;
+  src?: string | null;
+  children?: readonly NotRestoredReasons[] | null;
+  toJSON?: () => NotRestoredReasons;
+};
+
+function filterNotRestoredReasons(
+  entry: NotRestoredReasons,
+  captureQueryParameters?: QueryParameterCapture,
+): NotRestoredReasons {
+  // Navigation timing snapshots can still contain native, prototype-backed entries.
+  const snapshot = { ...(entry.toJSON?.() ?? entry) };
+  if (typeof snapshot.url === 'string')
+    snapshot.url = filterUrlQuery(snapshot.url, captureQueryParameters);
+  if (typeof snapshot.src === 'string')
+    snapshot.src = filterUrlQuery(snapshot.src, captureQueryParameters);
+  if (snapshot.children) {
+    snapshot.children = snapshot.children.map((child) =>
+      filterNotRestoredReasons(child, captureQueryParameters),
+    );
+  }
+  return snapshot;
+}
+
+export const makeCloneableMetric = (
+  metric: MetricType,
+  captureQueryParameters?: QueryParameterCapture,
+): MetricType => {
   const { entries, ...rest } = metric;
   // The Metric object from web-vitals contains some cloneable properties, namely PerformanceResourceTiming instances, which have circular references and non-enumerable properties that cause issues when we try to serialize the metric to send it across the native bridge. To work around this, we create a shallow clone of the metric object that only includes the enumerable properties, which are sufficient for our use case.
   return {
     ...rest,
-    entries: metric.entries.map((entry) => entry.toJSON()),
+    entries: metric.entries.map((entry) => {
+      const snapshot = entry.toJSON();
+      if (
+        (entry.entryType === 'resource' || entry.entryType === 'navigation') &&
+        typeof snapshot.name === 'string'
+      ) {
+        snapshot.name = filterUrlQuery(snapshot.name, captureQueryParameters);
+      }
+      if (typeof snapshot.url === 'string') {
+        snapshot.url = filterUrlQuery(snapshot.url, captureQueryParameters);
+      }
+      if (
+        entry.entryType === 'navigation' &&
+        snapshot.notRestoredReasons &&
+        captureQueryParameters !== true
+      ) {
+        snapshot.notRestoredReasons = filterNotRestoredReasons(
+          snapshot.notRestoredReasons,
+          captureQueryParameters,
+        );
+      }
+      return snapshot;
+    }),
   };
 };
 
@@ -76,11 +128,12 @@ export const initWebVitals = (): void => {
       }
       const message = createEvent({
         type: 'webVital',
-        metric: makeCloneableMetric(metric),
+        metric: makeCloneableMetric(
+          metric,
+          collectorOptions()?.captureQueryParameters,
+        ),
         ...(parentSpanId && { parentSpanId }),
-        // Include the URL of the page where the metric was recorded
-        // We're purposefully stripping query params and fragments to reduce PII and cardinality.
-        url: `${window.location.origin}${window.location.pathname}`,
+        url: `${window.location.origin}${window.location.pathname}${window.location.search}`,
       });
       emit(message);
     });

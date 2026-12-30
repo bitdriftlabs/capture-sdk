@@ -5,14 +5,17 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
+import { filterEventQueryParameters } from './query-parameters.js';
 import { safeCall } from './safe-call.js';
-import type { InstrumentationEvent } from './types.js';
+import type { InstrumentationEvent, QueryParameterCapture } from './types.js';
 
 export type EventSink = (event: InstrumentationEvent) => void;
 
 export type CollectorOptions = {
   getPageSpanId: () => string | null;
   ignoreConsole?: (value: unknown) => boolean;
+  ignoreRequest?: (url: string) => boolean;
+  captureQueryParameters?: QueryParameterCapture;
   originalConsole?: Pick<
     Console,
     'log' | 'warn' | 'error' | 'info' | 'debug' | 'trace'
@@ -30,6 +33,12 @@ export function bindCollectors(
 ): () => void {
   if (active)
     throw new Error('bitdrift auto-instrumentation is already running');
+  if (Array.isArray(options.captureQueryParameters)) {
+    options = {
+      ...options,
+      captureQueryParameters: [...options.captureQueryParameters],
+    };
+  }
   const attachment = { sink, options, cleanup: [] as (() => void)[] };
   active = attachment;
 
@@ -108,6 +117,16 @@ export function withoutCollecting<T>(callback: () => T): T {
 
 export function emit(event: InstrumentationEvent): void {
   if (!active || sending) return;
-  const { sink } = active;
-  withoutCollecting(() => safeCall(() => sink(event)));
+  const { sink, options } = active;
+  withoutCollecting(() =>
+    safeCall(() => {
+      if (
+        (event.type === 'networkRequest' || event.type === 'resourceError') &&
+        options.ignoreRequest?.(event.url)
+      )
+        return;
+
+      sink(filterEventQueryParameters(event, options.captureQueryParameters));
+    }),
+  );
 }

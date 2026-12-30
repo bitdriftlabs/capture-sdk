@@ -5,8 +5,8 @@
 // LICENSE file or at:
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { INPMetric, MetricType } from 'web-vitals';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { INPMetric, MetricType, TTFBMetric } from 'web-vitals';
 import { createMessageCollector } from './mocks';
 
 vi.mock('web-vitals', () => ({
@@ -110,7 +110,95 @@ describe('web-vitals', () => {
         expect(collector.getMessagesByType('webVital')[0].parentSpanId).toBe(firstPageSpanId);
     });
 
+    it('applies the query allow-list to Web Vitals page and entry URLs', async () => {
+        const { startInstrumentation } = await import('../../../es/packages/web-instrumentation/src/index.js');
+        const { onTTFB } = await import('web-vitals');
+        const oldUrl = window.location.href;
+        const query = '?page=1&token=private#fragment';
+        history.replaceState(null, '', `/page${query}`);
+        const name = `${window.location.origin}/page${query}`;
+        const url = `${window.location.origin}/resource${query}`;
+        const sink = vi.fn();
+        const collectors = startInstrumentation({ captureWebVitals: true }, sink, { captureQueryParameters: ['page'] });
+
+        try {
+            vi.mocked(onTTFB).mock.calls[0][0]({
+                name: 'TTFB',
+                id: 'ttfb-query',
+                entries: [{ name, entryType: 'navigation', toJSON: () => ({ name, url }) }],
+            } as unknown as TTFBMetric);
+
+            expect(sink).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    type: 'webVital',
+                    url: `${window.location.origin}/page?page=1`,
+                    metric: expect.objectContaining({
+                        entries: [
+                            {
+                                name: `${window.location.origin}/page?page=1#fragment`,
+                                url: `${window.location.origin}/resource?page=1#fragment`,
+                            },
+                        ],
+                    }),
+                }),
+            );
+        } finally {
+            collectors.stop();
+            history.replaceState(null, '', oldUrl);
+        }
+    });
+
     describe('makeCloneableMetric', () => {
+        it.each([
+            { policy: undefined, retainedQuery: '' },
+            { policy: ['page'], retainedQuery: '?page=1' },
+            { policy: true, retainedQuery: '?page=1&token=private' },
+        ] as const)('applies the query policy to nested navigation reasons ($policy)', async ({
+            policy,
+            retainedQuery,
+        }) => {
+            const { makeCloneableMetric } = await import('./collectors');
+            const query = '?page=1&token=private';
+            const frame = {
+                url: `https://example.com/frame${query}#fragment`,
+                src: `/frame${query}#fragment`,
+                children: [{ url: null, src: `/nested${query}`, children: null }],
+            };
+            const reasons = {
+                url: `https://example.com/page${query}`,
+                src: null,
+                reasons: [{ reason: 'masked' }],
+                children: [Object.create({ toJSON: () => frame })],
+            };
+            const metric = {
+                name: 'TTFB',
+                entries: [
+                    {
+                        entryType: 'navigation',
+                        toJSON: () => ({
+                            notRestoredReasons: Object.create({ toJSON: () => reasons }),
+                        }),
+                    },
+                ],
+            } as unknown as TTFBMetric;
+
+            const [entry] = makeCloneableMetric(metric, policy).entries;
+            expect(JSON.parse(JSON.stringify(entry)).notRestoredReasons).toEqual({
+                url: `https://example.com/page${retainedQuery}`,
+                src: null,
+                reasons: [{ reason: 'masked' }],
+                children: [
+                    {
+                        url: `https://example.com/frame${retainedQuery}#fragment`,
+                        src: `/frame${retainedQuery}#fragment`,
+                        children: [{ url: null, src: `/nested${retainedQuery}`, children: null }],
+                    },
+                ],
+            });
+            expect(reasons.url).toBe(`https://example.com/page${query}`);
+            expect(frame.src).toBe(`/frame${query}#fragment`);
+        });
+
         it('should call toJSON on each performance entry', async () => {
             const { makeCloneableMetric } = await import('./collectors');
 

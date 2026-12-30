@@ -18,6 +18,11 @@ export interface InstrumentationConfig {
   captureUserInteractions?: boolean;
 }
 
+/** Capture all query parameters, only the listed names, or none. */
+export type QueryParameterCapture = boolean | readonly string[];
+
+type ResourceTiming = Omit<PerformanceResourceTiming, 'toJSON'>;
+
 interface InstrumentationEventBase {
   timestamp: number;
   parentSpanId?: string;
@@ -54,7 +59,7 @@ export interface NetworkRequestMessage extends InstrumentationEventBase {
   /** Request type: 'fetch' | 'xhr' */
   requestType: PerformanceResourceTiming['initiatorType'];
   /** Resource timing data if available */
-  timing?: PerformanceResourceTiming;
+  timing?: ResourceTiming;
 }
 
 /**
@@ -145,6 +150,7 @@ export interface LongTaskMessage extends InstrumentationEventBase {
     containerSrc?: string;
     containerId?: string;
     containerName?: string;
+    toJSON?: () => Record<string, unknown>;
   };
 }
 

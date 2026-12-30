@@ -6,7 +6,10 @@
 // https://polyformproject.org/wp-content/uploads/2020/06/PolyForm-Shield-1.0.0.txt
 
 import { TextEncoder } from 'node:util';
-import { startBrowserInstrumentation } from '../src/browser.js';
+import {
+  startBrowserInstrumentation,
+  type QueryParameterCapture,
+} from '../src/browser.js';
 
 Object.assign(globalThis, { TextEncoder });
 
@@ -98,7 +101,128 @@ it('reserves the resumed page ID before the backpressured start is submitted', a
   expect(start).toHaveBeenCalledTimes(1);
 });
 
-it('records full startup events with timestamps and page links once the SDK is ready', async () => {
+it('omits query parameters from startup and live URLs', async () => {
+  const sdk = target();
+  const oldUrl = window.location.href;
+  const oldFetch = window.fetch;
+  const fetch = jest.fn().mockResolvedValue({ status: 204, ok: true });
+  window.fetch = fetch;
+  history.replaceState(null, '', '/start?code=private#fragment');
+  const ignoreRequest = jest.fn((url: string) => url.startsWith('/telemetry?'));
+  try {
+    instrumentation = startBrowserInstrumentation({ ignoreRequest });
+    await window.fetch('/telemetry?key=private');
+    await window.fetch('/api?token=private#fragment');
+    window.dispatchEvent(new ErrorEvent('error', { message: 'startup error' }));
+
+    await instrumentation.attach(sdk);
+    expect(ignoreRequest).toHaveBeenCalledWith('/telemetry?key=private');
+    expect(sdk.startSpan).toHaveBeenCalledWith('web_page_view', {
+      fields: {
+        url: window.location.origin + '/start#fragment',
+        reason: 'initial',
+      },
+      startTimeMs: expect.any(Number),
+    });
+    expect(
+      sdk.log.mock.calls.filter(
+        ([, message]) => message === 'web_networkRequest',
+      ),
+    ).toEqual([
+      [
+        'info',
+        'web_networkRequest',
+        expect.objectContaining({ url: '/api#fragment' }),
+        expect.anything(),
+      ],
+    ]);
+    expect(sdk.log).toHaveBeenCalledWith(
+      'error',
+      'web_error',
+      expect.objectContaining({ message: 'startup error' }),
+      expect.anything(),
+    );
+    history.pushState(null, '', '/next?query=private#fragment?route=keep');
+    await instrumentation.stop();
+    expect(sdk.log).toHaveBeenCalledWith(
+      'info',
+      'web_navigation',
+      expect.objectContaining({
+        fromUrl: window.location.origin + '/start#fragment',
+        toUrl: window.location.origin + '/next#fragment?route=keep',
+      }),
+      expect.anything(),
+    );
+    expect(sdk.end).toHaveBeenCalledWith(
+      'success',
+      expect.objectContaining({
+        url: window.location.origin + '/next#fragment?route=keep',
+      }),
+      expect.any(Number),
+    );
+  } finally {
+    await instrumentation?.stop();
+    window.fetch = oldFetch;
+    history.replaceState(null, '', oldUrl);
+  }
+});
+
+it.each<{ policy: QueryParameterCapture; expectedQuery: string }>([
+  {
+    policy: true,
+    expectedQuery: '?%70age=2&token=private&page=3&PAGE=4&?page=5&empty=',
+  },
+  { policy: ['page', 'empty'], expectedQuery: '?%70age=2&page=3&empty=' },
+  { policy: [], expectedQuery: '' },
+])(
+  'uses query policy $policy for page and network URLs',
+  async ({ policy, expectedQuery }) => {
+    const sdk = target();
+    const oldUrl = window.location.href;
+    const oldFetch = window.fetch;
+    window.fetch = jest.fn().mockResolvedValue({ status: 204, ok: true });
+    const queryAndFragment =
+      '?%70age=2&token=private&page=3&PAGE=4&?page=5&empty=#fragment';
+    history.replaceState(null, '', '/start' + queryAndFragment);
+
+    try {
+      instrumentation = startBrowserInstrumentation({
+        captureQueryParameters: policy,
+      });
+      await window.fetch(
+        'https://user:secret@example.com/api' + queryAndFragment,
+      );
+      await window.fetch('/relative?token=private#fragment');
+      await window.fetch('/fragment-only#client?route=preview');
+      await instrumentation.attach(sdk);
+
+      expect(sdk.startSpan).toHaveBeenCalledWith('web_page_view', {
+        fields: {
+          url: window.location.origin + '/start' + expectedQuery + '#fragment',
+          reason: 'initial',
+        },
+        startTimeMs: expect.any(Number),
+      });
+      expect(
+        sdk.log.mock.calls
+          .filter(([, message]) => message === 'web_networkRequest')
+          .map(([, , fields]) => fields.url),
+      ).toEqual([
+        'https://user:secret@example.com/api' + expectedQuery + '#fragment',
+        policy === true
+          ? '/relative?token=private#fragment'
+          : '/relative#fragment',
+        '/fragment-only#client?route=preview',
+      ]);
+    } finally {
+      await instrumentation?.stop();
+      window.fetch = oldFetch;
+      history.replaceState(null, '', oldUrl);
+    }
+  },
+);
+
+it('records sanitized startup events with timestamps and page links once the SDK is ready', async () => {
   const sdk = target();
   const originalFetch = window.fetch;
   const mockFetch = jest.fn().mockResolvedValue({ status: 200, ok: true });
@@ -131,7 +255,7 @@ it('records full startup events with timestamps and page links once the SDK is r
         'info',
         'web_networkRequest',
         expect.objectContaining({
-          url: '/startup?feature=enabled#section',
+          url: '/startup#section',
           _span_parent_id: 'sdk-page',
         }),
         { timestampMs: 1000 },

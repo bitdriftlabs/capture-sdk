@@ -7,11 +7,11 @@
 
 **Added**
 
-- Nothing yet!
+- WebView: Opt into capturing all query parameters or an allow-list of parameter names in automatic URL fields.
 
 **Changed**
 
-- Nothing yet!
+- WebView: Omit query strings from automatically collected URLs by default.
 
 **Fixed**
 
@@ -64,6 +64,8 @@
 
 **Changed**
 
+- Automatic instrumentation omits query strings from URL fields by default.
+  Opt in to capture all query parameters or only those on an allow-list.
 - Remove `setApplicationState` and `clearApplicationState` to align with the shared API.
   Feature flag exposures and persistent log fields remain supported.
 - Derive the MUX WebSocket URL from the API endpoint. Set `webSocketUrl` to `null` for local-only logging.
