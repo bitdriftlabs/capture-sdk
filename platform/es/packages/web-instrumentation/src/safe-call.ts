@@ -52,6 +52,7 @@ export const makeSafe = <TArgs extends unknown[], TReturn>(
 export const MAX_STRING_LENGTH = 4096;
 
 const MAX_JSON_STRINGIFY_DEPTH = 20;
+const MAX_JSON_STRINGIFY_NODES = 1000;
 
 /**
  * Truncate a string to a safe length to prevent excessive memory allocation
@@ -69,28 +70,62 @@ export const truncate = (
  * Safely JSON.stringify an object with protection against:
  * - Circular references (returns fallback instead of throwing)
  * - Deeply nested objects (limited by maxDepth)
+ * - Exponentially expanding shared-reference graphs (limited by maxNodes)
  * - Excessively large output (truncated to maxLength)
  */
 export const safeStringify = (
   value: unknown,
   maxLength: number = MAX_STRING_LENGTH,
   maxDepth: number = MAX_JSON_STRINGIFY_DEPTH,
+  maxNodes: number = MAX_JSON_STRINGIFY_NODES,
 ): string => {
   try {
-    let depth = 0;
-    const seen = new WeakSet();
-    const result = JSON.stringify(value, (_key, val: unknown) => {
-      if (typeof val === 'object' && val !== null) {
-        if (seen.has(val)) return '[Circular]';
-        seen.add(val);
-        depth++;
-        if (depth > maxDepth) {
-          depth--;
-          return '[MaxDepth]';
+    const ancestors: unknown[] = [];
+    let visitedNodes = 0;
+    let estimatedLength = 0;
+    const result = JSON.stringify(
+      value,
+      function (this: unknown, key, val: unknown) {
+        if (estimatedLength > maxLength) return undefined;
+
+        if (typeof val === 'object' && val !== null) {
+          while (
+            ancestors.length > 0 &&
+            ancestors[ancestors.length - 1] !== this
+          ) {
+            ancestors.pop();
+          }
+          if (ancestors.includes(val)) {
+            estimatedLength += 12; // '"[Circular]"'
+            return '[Circular]';
+          }
+          if (ancestors.length >= maxDepth) {
+            estimatedLength += 12; // '"[MaxDepth]"'
+            return '[MaxDepth]';
+          }
+          if (visitedNodes >= maxNodes) {
+            estimatedLength += 12; // '"[MaxNodes]"'
+            return '[MaxNodes]';
+          }
+          visitedNodes++;
+          ancestors.push(val);
+          estimatedLength += 2; // '{}' or '[]'
+        } else if (typeof val === 'string') {
+          estimatedLength += val.length + 2;
+        } else if (typeof val === 'number') {
+          estimatedLength += 1;
+        } else if (typeof val === 'boolean' || val === null) {
+          estimatedLength += 4;
+        } else {
+          return val;
         }
-      }
-      return val;
-    });
+
+        if (key !== '' && !Array.isArray(this)) {
+          estimatedLength += key.length + 3; // '"key":'
+        }
+        return val;
+      },
+    );
     if (result && result.length > maxLength) {
       return truncate(result, maxLength);
     }
