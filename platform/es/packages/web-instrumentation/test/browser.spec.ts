@@ -514,3 +514,52 @@ it('captures startup long tasks once and parents new tasks to the restarted page
     window.PerformanceObserver = originalObserver;
   }
 });
+
+it('prefers init.method over Request.method when intercepting fetch', async () => {
+  const sdk = target();
+  const oldFetch = window.fetch;
+  const oldRequest = globalThis.Request;
+  if (typeof globalThis.Request === 'undefined') {
+    class FakeRequest {
+      url: string;
+      method: string;
+      constructor(url: string, init?: RequestInit) {
+        this.url = url;
+        this.method = (init?.method ?? 'GET').toUpperCase();
+      }
+    }
+    globalThis.Request = FakeRequest as unknown as typeof Request;
+  }
+  window.fetch = jest.fn().mockResolvedValue({ status: 200, ok: true });
+
+  try {
+    instrumentation = startBrowserInstrumentation();
+    await instrumentation.attach(sdk);
+
+    await window.fetch(
+      new Request('https://example.com/override', { method: 'GET' }),
+      { method: 'post' },
+    );
+    await window.fetch(
+      new Request('https://example.com/fallback-no-init', { method: 'PUT' }),
+    );
+    await window.fetch(
+      new Request('https://example.com/fallback-init', { method: 'DELETE' }),
+      { headers: { 'X-Test': '1' } },
+    );
+
+    const methods = sdk.log.mock.calls
+      .filter(([, message]) => message === 'web_networkRequest')
+      .map(([, , fields]) => [fields.url, fields.method]);
+
+    expect(methods).toEqual([
+      ['https://example.com/override', 'POST'],
+      ['https://example.com/fallback-no-init', 'PUT'],
+      ['https://example.com/fallback-init', 'DELETE'],
+    ]);
+  } finally {
+    await instrumentation?.stop();
+    window.fetch = oldFetch;
+    globalThis.Request = oldRequest;
+  }
+});

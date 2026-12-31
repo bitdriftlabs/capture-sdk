@@ -223,7 +223,7 @@ const interceptFetch = (): void => {
           let m: string;
           if (typeof Request !== 'undefined' && input instanceof Request) {
             u = input.url;
-            m = input.method;
+            m = init?.method ?? input.method;
           } else {
             u = input.toString();
             m = init?.method ?? 'GET';
