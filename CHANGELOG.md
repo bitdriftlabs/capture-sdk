@@ -15,6 +15,7 @@
 
 **Fixed**
 
+- WebView: Record the overridden `init.method` when `fetch()` is called with a `Request` object and a `RequestInit` method override.
 - WebView: Deduplicate relative network requests that finish after an SPA navigation changes the page URL.
 
 ### Android
@@ -75,6 +76,7 @@
 
 **Fixed**
 
+- Record the overridden `init.method` when `fetch()` is called with a `Request` object and a `RequestInit` method override.
 - Preserve video, image, and canvas dimensions in session replay so content stays aligned when scrolling.
 - Retry failed metric uploads with the original upload ID, send signed histogram
   samples, and discard unencodable stored samples without blocking the upload queue.
