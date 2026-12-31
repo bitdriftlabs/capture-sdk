@@ -142,6 +142,64 @@ describe('safeStringify', () => {
         expect(result).toContain('[MaxDepth]');
     });
 
+    it('should not treat sibling objects as nested depth', () => {
+        const items = Array.from({ length: 25 }, (_, i) => ({ id: i }));
+        const result = safeStringify(items);
+        expect(result).not.toContain('[MaxDepth]');
+        expect(JSON.parse(result)).toEqual(items);
+    });
+
+    it('should allow multiple branches up to maxDepth', () => {
+        const obj = {
+            a: { b: { value: 1 } },
+            c: { d: { value: 2 } },
+        };
+        const result = safeStringify(obj, 4096, 3);
+        expect(result).not.toContain('[MaxDepth]');
+        expect(JSON.parse(result)).toEqual(obj);
+    });
+
+    it('should serialize shared non-circular references without marking them circular', () => {
+        const shared = { x: 1 };
+        const result = safeStringify({ a: shared, b: shared });
+        expect(result).toBe('{"a":{"x":1},"b":{"x":1}}');
+    });
+
+    it('should detect nested circular references', () => {
+        const child: Record<string, unknown> = { name: 'child' };
+        const parent: Record<string, unknown> = { name: 'parent', child };
+        child.parent = parent;
+        const result = safeStringify(parent);
+        expect(result).toBe('{"name":"parent","child":{"name":"child","parent":"[Circular]"}}');
+    });
+
+    it('should cap total visited nodes for shared-reference DAGs', () => {
+        let node: Record<string, unknown> = { leaf: 1 };
+        for (let i = 0; i < 20; i++) {
+            node = { a: node, b: node };
+        }
+        const bounded = safeStringify(node, 4096, 20, 10);
+        expect(bounded).toContain('[MaxNodes]');
+
+        const defaultBounded = safeStringify(node);
+        expect(defaultBounded.length).toBeLessThanOrEqual(MAX_STRING_LENGTH + '...<truncated>'.length);
+    });
+
+    it('should stop expanding shared large payloads once maxLength is exceeded', () => {
+        let accesses = 0;
+        const bigPayload = {
+            get data() {
+                accesses++;
+                return 'x'.repeat(2000);
+            },
+        };
+        const repeated = Array.from({ length: 500 }, () => bigPayload);
+        const result = safeStringify(repeated, 500);
+        expect(result.length).toBeLessThanOrEqual(500 + '...<truncated>'.length);
+        expect(result).toContain('...<truncated>');
+        expect(accesses).toBe(1);
+    });
+
     it('should truncate excessively large output', () => {
         const bigArray = Array.from({ length: 10000 }, (_, i) => `item-${i}`);
         const result = safeStringify(bigArray, 500);

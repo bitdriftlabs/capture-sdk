@@ -16,6 +16,7 @@
 **Fixed**
 
 - WebView: Deduplicate relative network requests that finish after an SPA navigation changes the page URL.
+- WebView: Track actual nesting depth and active ancestor stack in `safeStringify` so sibling objects and shared non-circular references are not replaced with `[MaxDepth]` or `[Circular]`.
 
 ### Android
 
@@ -75,6 +76,7 @@
 
 **Fixed**
 
+- Track actual nesting depth and active ancestor stack in `safeStringify` so sibling objects and shared non-circular references are not replaced with `[MaxDepth]` or `[Circular]`.
 - Preserve video, image, and canvas dimensions in session replay so content stays aligned when scrolling.
 - Retry failed metric uploads with the original upload ID, send signed histogram
   samples, and discard unencodable stored samples without blocking the upload queue.
